@@ -1,0 +1,52 @@
+"""Incognito mode defaults — UWB pulse tagging and dark-map stealth play."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Any
+
+from app.errors import ApiError, ErrorCode
+from app.presets.classic import CLASSIC_MODULES, validate_overrides
+
+INCOGNITO_ID = "incognito"
+INCOGNITO_BLURB = "Blend in and pulse-tag up close — best for crowded areas."
+
+INCOGNITO_MODULES: dict[str, dict[str, Any]] = deepcopy(CLASSIC_MODULES)
+INCOGNITO_MODULES["tag_policy"].update(
+    {
+        "method": "uwb_pulse",
+        "radius_m": 3,
+        "pulse_cooldown_s": 20,
+        "volume": "bubble",
+    }
+)
+INCOGNITO_MODULES["reveal_fuzzy"]["location_mode"] = "off"
+INCOGNITO_MODULES["reveal_seekers"]["location_mode"] = "off"
+INCOGNITO_MODULES["hot_cold"]["enabled"] = False
+INCOGNITO_MODULES["power_ups"]["enabled"] = False
+INCOGNITO_MODULES["roles"].update(
+    {
+        "show_roles_globally": False,
+        "hunt_structure": "teams",
+    }
+)
+
+
+def incognito_preset(
+    overrides: dict[str, dict[str, Any]] | None = None,
+    *,
+    validate: bool = False,
+) -> dict[str, Any]:
+    modules = deepcopy(INCOGNITO_MODULES)
+    if overrides:
+        if validate:
+            validate_overrides(overrides)
+        for module_id, fields in overrides.items():
+            if module_id not in modules:
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    f"Unknown module {module_id}.",
+                    status_code=422,
+                )
+            modules[module_id].update(fields)
+    return {"id": INCOGNITO_ID, "name": "Incognito", "modules": modules}

@@ -49,7 +49,8 @@ from app.games.join_code import SAMPLE_CODE, generate, is_valid, normalize
 from app.games.join_limit import JoinRateLimiter
 from app.limits import MAX_GAME_PLAYERS
 from app.playtest_log import get_playtest_log
-from app.presets.classic import CLASSIC_ID, classic_preset, validate_rule_edits
+from app.presets.classic import classic_preset, validate_rule_edits
+from app.presets.registry import resolve_preset
 from app.realtime.manager import SessionManager, envelope
 
 log = logging.getLogger("manhunt.games")
@@ -179,9 +180,7 @@ class GameService:
             raise ApiError(ErrorCode.ARENA_NOT_FOUND, "Arena not found.", status_code=404)
         if arena_row.owner_id != host.id:
             raise ApiError(ErrorCode.FORBIDDEN, "Not your arena.", status_code=403)
-        if preset_id != CLASSIC_ID:
-            raise ApiError(ErrorCode.PRESET_NOT_FOUND, "Unknown preset.", status_code=404)
-        preset = classic_preset(overrides, validate=True)
+        preset = resolve_preset(preset_id, overrides, validate=True)
         arena = arena_from_dict(arena_row.data)
         issues = validate_arena(arena)
         if issues:
@@ -219,7 +218,7 @@ class GameService:
             player_id=host.id,
             join_code=join_code,
             host_name=host.display_name,
-            preset_id=CLASSIC_ID,
+            preset_id=preset_id,
         )
         return row
 

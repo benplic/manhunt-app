@@ -58,7 +58,15 @@ def bind_game_routes(get_session, current_user, service: GameService):
         user=Depends(current_user),
     ) -> dict:
         row = await service.create(session, user, body.arena_id, body.preset_id, body.overrides)
-        return {"id": str(row.id), "join_code": row.join_code, "status": row.status}
+        tag_method = str(
+            row.preset_snapshot["modules"]["tag_policy"].get("method", "qr")
+        )
+        return {
+            "id": str(row.id),
+            "join_code": row.join_code,
+            "status": row.status,
+            "tag_method": tag_method,
+        }
 
     @router.post("/games/join")
     async def join_game(
