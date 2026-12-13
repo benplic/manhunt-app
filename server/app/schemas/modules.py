@@ -120,10 +120,30 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "version": 1,
         "title": "Roles",
         "blurb": "How hiders and seekers are chosen in the lobby.",
-        "field_order": ["mode", "seeker_count"],
+        "field_order": ["mode", "seeker_count", "show_roles_globally", "hunt_structure"],
         "fields": {
             "mode": _enum("Assignment", ["random", "manual"], "random", ["Random", "Manual"]),
             "seeker_count": _int("Seekers", 1, MAX_GAME_PLAYERS, 1),
+            # Default on so the shared editor does not hide Classic labels.
+            # Incognito's preset sets this false; Classic ignores the flag in the view.
+            "show_roles_globally": _bool(
+                "Show roles",
+                True,
+                help_text=(
+                    "When off, Incognito hides other players' roles. "
+                    "Classic ignores this and keeps role labels."
+                ),
+            ),
+            # P1 accepts teams only. ffa and assigned_targets are rejected at create.
+            "hunt_structure": _enum(
+                "Hunt structure",
+                ["teams"],
+                "teams",
+                ["Teams"],
+                help_text=(
+                    "P1 accepts teams only. Free-for-all and assigned targets are P2/P3."
+                ),
+            ),
         },
     },
     "head_start": {

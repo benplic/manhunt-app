@@ -60,6 +60,12 @@ class RevealFuzzyModule(BaseModule):
 
         settings = self.settings
         location_mode = str(settings.get("location_mode", "fuzzy"))
+        # Dark map: no hunt pins and no pulse bookkeeping. "off" must not fall
+        # through into the fuzzy pin path the way an unknown mode would.
+        if location_mode == "off":
+            s.state.reveals = []
+            return
+
         persistence = str(settings.get("persistence", "timed"))
         interval = int(settings.get("interval", 60))
         display = int(settings.get("display", 10))

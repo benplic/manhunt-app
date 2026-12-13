@@ -41,6 +41,7 @@ def incognito_preset(
     if overrides:
         if validate:
             validate_overrides(overrides)
+            _reject_hunt_structure(overrides)
         for module_id, fields in overrides.items():
             if module_id not in modules:
                 raise ApiError(
@@ -50,3 +51,19 @@ def incognito_preset(
                 )
             modules[module_id].update(fields)
     return {"id": INCOGNITO_ID, "name": "Incognito", "modules": modules}
+
+
+def _reject_hunt_structure(overrides: dict[str, dict[str, Any]]) -> None:
+    """P1 plays teams only. FFA and assigned targets stay P2/P3."""
+    roles = overrides.get("roles")
+    if not isinstance(roles, dict) or "hunt_structure" not in roles:
+        return
+    if roles["hunt_structure"] == "teams":
+        return
+    raise ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        "Incognito P1 only accepts hunt_structure 'teams'. "
+        "Free-for-all and assigned targets are P2/P3.",
+        status_code=422,
+        details={"field": "roles.hunt_structure"},
+    )

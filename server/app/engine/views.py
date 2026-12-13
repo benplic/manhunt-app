@@ -21,15 +21,22 @@ def build_view(
     state = session.state
     viewer = state.players[viewer_id]
     players = [
-        _player_row(state, viewer, player) for player in state.players.values()
+        _player_row(session, viewer, player) for player in state.players.values()
     ]
-    reveals = [
-        _reveal_row(state, pin)
-        for pin in state.reveals
-        if viewer.role == "seeker" or pin.player_id == viewer_id
-    ]
+    reveal_settings = session.module_settings("reveal_fuzzy")
+    seeker_reveal_settings = session.module_settings("reveal_seekers")
+    # Dark (location_mode off) never ships hunt pins, even if a tick left one behind.
+    hider_pins_off = str(reveal_settings.get("location_mode", "fuzzy")) == "off"
+    seeker_pins_off = str(seeker_reveal_settings.get("location_mode", "off")) == "off"
+    reveals: list[dict] = []
+    if not hider_pins_off:
+        reveals = [
+            _reveal_row(state, pin)
+            for pin in state.reveals
+            if viewer.role == "seeker" or pin.player_id == viewer_id
+        ]
     # Seeker pins are for hiders. Seekers keep seeing only hider pins.
-    if viewer.role == "hider":
+    if viewer.role == "hider" and not seeker_pins_off:
         reveals.extend(_reveal_row(state, pin) for pin in state.seeker_reveals)
     you_safe = None
     if viewer.safe_zone_id is not None:
@@ -106,21 +113,39 @@ def build_view(
     }
 
 
-def _player_row(state, viewer: PlayerState, player: PlayerState) -> dict:
+def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) -> dict:
+    # Incognito secrecy contract: other players' role is JSON null (Python None).
+    # The viewer still gets their own role on you.role and on their own row.
+    # Classic ignores show_roles_globally and keeps labels. A missing flag means show.
+    role = player.role
+    if _hide_other_role(session, viewer, player):
+        role = None
     return {
         "player_id": str(player.player_id),
         "display_name": player.display_name,
         # Wired for clients; photo upload is intentionally not shipped yet.
         "avatar_url": None,
-        "role": player.role,
+        "role": role,
         "status": player.status,
         "is_host": player.is_host,
         "points": player.points,
         "points_earned": player.points_earned,
         # Hiders need this to pick a Rescue target; seekers gain nothing sensitive.
         "converted_from_hider": bool(player.converted_from_hider),
-        "location": _visible_location(state, viewer, player),
+        "location": _visible_location(session.state, viewer, player),
     }
+
+
+def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerState) -> bool:
+    """True when this row must omit role for Incognito secrecy."""
+    if player.player_id == viewer.player_id:
+        return False
+    roles = session.module_settings("roles")
+    if roles.get("show_roles_globally", True) is not False:
+        return False
+    tag_method = str(session.module_settings("tag_policy").get("method", "qr"))
+    preset_id = str(session.state.preset.get("id", ""))
+    return tag_method == "uwb_pulse" or preset_id == "incognito"
 
 
 def _reveal_row(state, pin) -> dict:
@@ -365,7 +390,9 @@ def _build_timers(session: GameSession) -> dict:
     win = session.module_settings("win")
     time_limit_s = int(win.get("time_limit", 30)) * 60
     reveal = session.module_settings("reveal_fuzzy")
-    reveal_enabled = bool(reveal.get("enabled", True))
+    reveal_mode = str(reveal.get("location_mode", "fuzzy"))
+    # Dark has no hunt pulse, so the countdown stays null (same rule as seeker Off).
+    reveal_enabled = bool(reveal.get("enabled", True)) and reveal_mode != "off"
     reveal_interval_s = int(reveal.get("interval", 60)) if reveal_enabled else None
     next_reveal_in_s = _next_pulse_in_s(state, reveal_interval_s, state.last_reveal_at_s)
     seeker_reveal = session.module_settings("reveal_seekers")
