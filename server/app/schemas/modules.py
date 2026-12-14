@@ -120,7 +120,13 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "version": 1,
         "title": "Roles",
         "blurb": "How hiders and seekers are chosen in the lobby.",
-        "field_order": ["mode", "seeker_count", "show_roles_globally", "hunt_structure"],
+        "field_order": [
+            "mode",
+            "seeker_count",
+            "show_roles_globally",
+            "teammates_know_teams",
+            "hunt_structure",
+        ],
         "fields": {
             "mode": _enum("Assignment", ["random", "manual"], "random", ["Random", "Manual"]),
             "seeker_count": _int("Seekers", 1, MAX_GAME_PLAYERS, 1),
@@ -132,6 +138,14 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                 help_text=(
                     "When off, Incognito hides other players' roles. "
                     "Classic ignores this and keeps role labels."
+                ),
+            ),
+            "teammates_know_teams": _bool(
+                "Teammates know teams",
+                True,
+                help_text=(
+                    "When Show roles is off, same-role teammates still see each other's "
+                    "role. When off, every other player's role is hidden."
                 ),
             ),
             # P1 accepts teams only. ffa and assigned_targets are rejected at create.

@@ -172,7 +172,17 @@ def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerSt
     roles = session.module_settings("roles")
     if roles.get("show_roles_globally", True) is not False:
         return False
-    return _is_incognito(session)
+    if not _is_incognito(session):
+        return False
+    if roles.get("teammates_know_teams", True) is not False:
+        # Teammates share a role label; unassigned is not a team.
+        if (
+            viewer.role == player.role
+            and viewer.role != "unassigned"
+            and player.role != "unassigned"
+        ):
+            return False
+    return True
 
 
 def _lobby_proximity_warning(session: GameSession, viewer: PlayerState) -> bool:

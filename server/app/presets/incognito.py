@@ -28,6 +28,7 @@ INCOGNITO_MODULES["power_ups"]["enabled"] = False
 INCOGNITO_MODULES["roles"].update(
     {
         "show_roles_globally": False,
+        "teammates_know_teams": True,
         "hunt_structure": "teams",
     }
 )
