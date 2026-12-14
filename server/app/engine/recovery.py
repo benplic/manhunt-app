@@ -168,8 +168,14 @@ def _apply(session: GameSession, item: dict[str, Any]) -> None:
                 seeker_range=payload.get("seeker_range"),
                 hider_range=payload.get("hider_range"),
                 qr_token=payload.get("qr_token"),
+                peer_range_m=payload.get("peer_range_m"),
             )
         )
+    elif kind == "pulse_cooldown":
+        seeker = session.state.players.get(UUID(str(payload["seeker_id"])))
+        if seeker is None:
+            raise GameRuleError(ErrorCode.NOT_A_MEMBER)
+        seeker.pulse_ready_at_s = int(payload["ready_at_s"])
     elif kind == "purchase":
         player_id = UUID(str(payload.pop("player_id")))
         power_id = str(payload.pop("power_id"))

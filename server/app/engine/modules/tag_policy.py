@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
+from app.engine.geo import ACCURACY_CUTOFF_M, distance_m
 from app.engine.modules.base import BaseModule, TagClaim
 from app.engine.modules.points import grant_points
 from app.engine.qr import parse_qr_token
@@ -9,34 +10,19 @@ from app.errors import ErrorCode, GameRuleError
 
 if TYPE_CHECKING:
     from app.engine.session import GameSession
+    from app.engine.state import PlayerState
+
 
 class TagPolicyModule(BaseModule):
     module_id: ClassVar[str] = "tag_policy"
 
     def check_tag(self, s: GameSession, claim: TagClaim) -> ErrorCode | None:
-        seeker = s.state.players.get(claim.seeker_id)
-        hider = s.state.players.get(claim.hider_id)
-        if seeker is None or hider is None:
-            return ErrorCode.TARGET_NOT_ACTIVE
-        if seeker.role != "seeker":
-            return ErrorCode.WRONG_ROLE
-        if hider.role != "hider" or hider.status != "active":
-            return ErrorCode.TARGET_NOT_ACTIVE
-        if s.state.phase not in {"active"}:
-            return ErrorCode.WRONG_PHASE
-        # The scanned code is the proximity check. GPS distance used to reject
-        # a real tag when the web pin was stuck on a desk seed.
-        if not claim.qr_token:
-            return ErrorCode.TOKEN_INVALID
-        hid = parse_qr_token(
-            claim.qr_token,
-            game_id=s.state.game_id,
-            key=s.qr_signing_key,
-            now=s.clock.now(),
-        )
-        if hid != claim.hider_id:
-            return ErrorCode.TOKEN_INVALID
-        return None
+        code = _check_participants(s, claim)
+        if code is not None:
+            return code
+        if str(self.settings.get("method", "qr")) == "uwb_pulse":
+            return _check_pulse(s, claim, self.settings)
+        return _check_qr(s, claim)
 
     def apply_tag(self, s: GameSession, claim: TagClaim) -> None:
         result = self.settings.get("result", "eliminate")
@@ -58,6 +44,8 @@ class TagPolicyModule(BaseModule):
         # reads these ids and drops names for everyone else. Classic QR stays
         # a single named announce, so it does not carry the marker.
         if str(self.settings.get("method", "qr")) == "uwb_pulse":
+            # A hit clears the miss timer so the next shot can go immediately.
+            seeker.pulse_ready_at_s = None
             payload["tag_method"] = "uwb_pulse"
             payload["tagger_id"] = str(seeker.player_id)
             payload["target_id"] = str(hider.player_id)
@@ -74,3 +62,136 @@ def require_tag_ok(s: GameSession, claim: TagClaim) -> None:
         code = module.check_tag(s, claim)
         if code is not None:
             raise GameRuleError(code)
+
+
+def resolve_pulse_target(
+    s: GameSession,
+    seeker_id: Any,
+    candidates: list[tuple[Any, ...]],
+) -> tuple[Any, float]:
+    """Pick the nearest eligible hider in the bubble.
+
+    `candidates` are `(player_id, peer_range_m, ...)`. A trailing cone heading
+    is ignored: P1 volume is bubble only, whatever `volume` says.
+
+    Nobody inside the radius is NEEDS_TARGET and does not spend the cooldown.
+    Someone inside the radius who fails GPS pairing is NOT_IN_PAIRING_RANGE
+    and does spend it. Teams P1 tags hiders only; a teammate in the bubble
+    is skipped so the failure stays "no target" rather than an ally tell.
+    """
+    seeker = s.state.players.get(seeker_id)
+    if seeker is None:
+        raise GameRuleError(ErrorCode.TARGET_NOT_ACTIVE)
+    if seeker.role != "seeker":
+        raise GameRuleError(ErrorCode.WRONG_ROLE)
+    if s.state.phase != "active":
+        raise GameRuleError(ErrorCode.WRONG_PHASE)
+    if pulse_is_cooling(s, seeker):
+        raise GameRuleError(ErrorCode.COOLING_DOWN)
+
+    radius, pairing_m, _cooldown = _pulse_limits(s)
+    in_bubble: list[tuple[float, Any, PlayerState]] = []
+    for raw in candidates:
+        player_id = raw[0]
+        range_m = float(raw[1])
+        if range_m < 0 or range_m > radius:
+            continue
+        hider = s.state.players.get(player_id)
+        if hider is None or hider.role != "hider" or hider.status != "active":
+            continue
+        in_bubble.append((range_m, player_id, hider))
+    if not in_bubble:
+        raise GameRuleError(ErrorCode.NEEDS_TARGET)
+
+    eligible = [
+        (range_m, player_id)
+        for range_m, player_id, hider in in_bubble
+        if gps_pairing_ok(seeker, hider, pairing_m)
+    ]
+    if not eligible:
+        arm_pulse_cooldown(s, seeker)
+        raise GameRuleError(ErrorCode.NOT_IN_PAIRING_RANGE)
+    eligible.sort(key=lambda item: (item[0], str(item[1])))
+    range_m, player_id = eligible[0]
+    return player_id, range_m
+
+
+def arm_pulse_cooldown(s: GameSession, seeker: PlayerState) -> None:
+    """Start the miss timer. A later successful pulse clears it."""
+    _radius, _pairing, cooldown_s = _pulse_limits(s)
+    seeker.pulse_ready_at_s = s.state.game_elapsed_s + cooldown_s
+    s._note_input(
+        "pulse_cooldown",
+        {"seeker_id": str(seeker.player_id), "ready_at_s": seeker.pulse_ready_at_s},
+    )
+
+
+def pulse_is_cooling(s: GameSession, seeker: PlayerState) -> bool:
+    ready = seeker.pulse_ready_at_s
+    return ready is not None and s.state.game_elapsed_s < ready
+
+
+def gps_pairing_ok(seeker: PlayerState, hider: PlayerState, pairing_m: float) -> bool:
+    """Recorded fixes only. A claim cannot supply its own coordinates."""
+    seeker_fix = seeker.location
+    hider_fix = hider.location
+    if seeker_fix is None or hider_fix is None:
+        return False
+    if seeker_fix.accuracy_m > ACCURACY_CUTOFF_M or hider_fix.accuracy_m > ACCURACY_CUTOFF_M:
+        return False
+    return distance_m(seeker_fix.point, hider_fix.point) <= pairing_m
+
+
+def _pulse_limits(s: GameSession) -> tuple[float, float, int]:
+    settings = s.module_settings("tag_policy")
+    return (
+        float(settings.get("radius_m", 3)),
+        float(settings.get("pairing_m", 30)),
+        int(settings.get("pulse_cooldown_s", 20)),
+    )
+
+
+def _check_participants(s: GameSession, claim: TagClaim) -> ErrorCode | None:
+    seeker = s.state.players.get(claim.seeker_id)
+    hider = s.state.players.get(claim.hider_id)
+    if seeker is None or hider is None:
+        return ErrorCode.TARGET_NOT_ACTIVE
+    if seeker.role != "seeker":
+        return ErrorCode.WRONG_ROLE
+    if hider.role != "hider" or hider.status != "active":
+        return ErrorCode.TARGET_NOT_ACTIVE
+    if s.state.phase not in {"active"}:
+        return ErrorCode.WRONG_PHASE
+    return None
+
+
+def _check_qr(s: GameSession, claim: TagClaim) -> ErrorCode | None:
+    # The scanned code is the proximity check. GPS distance used to reject
+    # a real tag when the web pin was stuck on a desk seed.
+    if not claim.qr_token:
+        return ErrorCode.TOKEN_INVALID
+    hid = parse_qr_token(
+        claim.qr_token,
+        game_id=s.state.game_id,
+        key=s.qr_signing_key,
+        now=s.clock.now(),
+    )
+    if hid != claim.hider_id:
+        return ErrorCode.TOKEN_INVALID
+    return None
+
+
+def _check_pulse(s: GameSession, claim: TagClaim, settings: dict[str, Any]) -> ErrorCode | None:
+    seeker = s.state.players[claim.seeker_id]
+    hider = s.state.players[claim.hider_id]
+    if pulse_is_cooling(s, seeker):
+        return ErrorCode.COOLING_DOWN
+    radius = float(settings.get("radius_m", 3))
+    peer = claim.peer_range_m
+    # Missing range is a malformed claim, not a spent shot. Out of radius is a miss.
+    if peer is None or peer < 0 or peer > radius:
+        return ErrorCode.NOT_IN_RANGE
+    pairing_m = float(settings.get("pairing_m", 30))
+    if not gps_pairing_ok(seeker, hider, pairing_m):
+        return ErrorCode.NOT_IN_PAIRING_RANGE
+    return None

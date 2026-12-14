@@ -10,7 +10,7 @@ from app.engine.session import GameSession
 from app.presets.classic import classic_preset
 from app.presets.incognito import incognito_preset
 from app.realtime.manager import serialize_event_for
-from tests.engine.helpers import run_for, square
+from tests.engine.helpers import meters, reading, run_for, square
 
 HIDER_NAME = "Riley"
 TAGGER_NAME = "Jordan"
@@ -40,15 +40,21 @@ def _started(preset: dict) -> tuple[GameSession, FakeClock, UUID, UUID, UUID]:
     session.start()
     run_for(session, clock, 1)
     session.drain_events()
-    # Pulse claims land in a later task. QR still reaches apply_tag, which is
-    # what stamps the announce. This stays valid until that claim path rejects QR.
-    token = make_qr_token(
-        game_id=session.state.game_id,
-        hider_id=hider,
-        expires_at=clock.now() + timedelta(seconds=30),
-        key=session.qr_signing_key,
-    )
-    session.claim_tag(TagClaim(tagger, hider, qr_token=token))
+    method = str(preset.get("modules", {}).get("tag_policy", {}).get("method", "qr"))
+    if method == "uwb_pulse":
+        # Pulse claims need a bubble range plus GPS pairing. QR is not a pulse.
+        session.record_location(tagger, reading(meters(100, 100), clock))
+        session.record_location(hider, reading(meters(100, 101), clock))
+        session.drain_events()
+        session.claim_tag(TagClaim(tagger, hider, peer_range_m=1.0))
+    else:
+        token = make_qr_token(
+            game_id=session.state.game_id,
+            hider_id=hider,
+            expires_at=clock.now() + timedelta(seconds=30),
+            key=session.qr_signing_key,
+        )
+        session.claim_tag(TagClaim(tagger, hider, qr_token=token))
     return session, clock, hider, tagger, bystander
 
 

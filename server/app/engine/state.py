@@ -87,6 +87,9 @@ class PlayerState:
     taunt_until_s: int | None = None
     # Game second when another taunt is allowed. Separate from the reveal window.
     taunt_cooldown_until_s: int | None = None
+    # Game second when the next UWB pulse is allowed. None means ready now.
+    # A rejected in-bubble pulse sets this; a successful pulse clears it.
+    pulse_ready_at_s: int | None = None
     cooldowns: dict[str, int] = field(default_factory=dict)
     close_near_since_s: int | None = None
     last_survival_award_s: int = 0

@@ -86,7 +86,9 @@ Out of bounds is role-specific. A player is confidently outside only when the di
 
 ## Tags, win, and names
 
-Tag method in the classic preset is `qr`. Ultra Wideband and Nearby Interaction were removed on 2026-11-18 (playtest 2). Do not put them back. A QR claim still needs a GPS pairing check (default 30 m) plus signature, expiry, game, role, and active status. The hider token rotates about every 30 seconds.
+Tag method in the classic preset is `qr`. The scanned token is the proximity check (signature, expiry, game, role, active status). Classic `check_tag` does not consult GPS distance; `pairing_m` stays in the snapshot for old clients. The hider token rotates about every 30 seconds. Ultra Wideband was removed from Classic on 2026-11-18 (playtest 2). Do not put it back on Classic.
+
+Incognito uses `uwb_pulse`, bubble only. The server tags the nearest active hider whose `peer_range_m` is at most `radius_m` and whose recorded fixes are within `pairing_m` at accuracy ≤ 30 m. Cone heading is ignored. A rejected in-bubble attempt sets `PlayerState.pulse_ready_at_s`; a hit clears it. Nobody inside the radius is `NEEDS_TARGET` and does not start that timer.
 
 `WinModule` treats only `status == "eliminated"` as caught. `signal_lost` is still in the game. Seekers do not win because a hider went dark. The signal-loss module can eliminate a hider later, only when its `penalty` setting is `eliminate` and `penalty_after` has elapsed. Classic default penalty is `none`. An API host that still counts `signal_lost` as a tag ends the hunt early with "All hiders were tagged." The web README calls that out. Confirm the deployed server before blaming a client.
 
