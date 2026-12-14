@@ -36,22 +36,29 @@ def _put(session, player_id: str, point) -> None:
     )
 
 
-def _start_incognito_hunt(client: TestClient) -> tuple[str, dict, str, dict, dict[str, str]]:
+def _start_incognito_hunt(
+    client: TestClient,
+    *,
+    tag_policy_overrides: dict | None = None,
+) -> tuple[str, dict, str, dict, dict[str, str]]:
     """Two-player Incognito hunt in active phase."""
     seeker = _auth(client, "Seeker")
     hider = _auth(client, "Hider")
     headers = _hdr(seeker["access_token"])
     arena = client.post("/v1/arenas", json=arena_to_dict(square()), headers=headers)
     assert arena.status_code == 200, arena.text
+    overrides: dict = {
+        "head_start": {"enabled": False},
+        "signal_loss": {"enabled": False},
+    }
+    if tag_policy_overrides:
+        overrides["tag_policy"] = tag_policy_overrides
     game = client.post(
         "/v1/games",
         json={
             "arena_id": arena.json()["id"],
             "preset_id": "incognito",
-            "overrides": {
-                "head_start": {"enabled": False},
-                "signal_loss": {"enabled": False},
-            },
+            "overrides": overrides,
         },
         headers=headers,
     )
@@ -176,6 +183,42 @@ def test_incognito_pulse_miss_does_not_tag(client: TestClient) -> None:
     view = client.get(f"/v1/games/{gid}", headers=headers).json()
     players = {p["player_id"]: p for p in view["players"]}
     assert players[ids["Hider"]]["status"] == "active"
+
+
+def test_incognito_cone_pulse_heading_includes_and_excludes(client: TestClient) -> None:
+    gid, seeker, _code, _hider, ids = _start_incognito_hunt(
+        client,
+        tag_policy_overrides={"volume": "cone", "cone_half_angle_deg": 30},
+    )
+    headers = _hdr(seeker["access_token"])
+    manager = client.app.state.manager
+    session = manager.get(UUID(gid))
+    assert session is not None
+    _put(session, ids["Seeker"], meters(100, 100))
+    _put(session, ids["Hider"], meters(130, 100))
+
+    off_axis = client.post(
+        f"/v1/games/{gid}/tags/pulse",
+        json={
+            "candidates": [{"player_id": ids["Hider"], "range_m": 1.0}],
+            "heading_deg": 0,
+        },
+        headers=headers,
+    )
+    assert off_axis.status_code == 409
+    assert off_axis.json()["error"]["code"] == "NEEDS_TARGET"
+
+    on_axis = client.post(
+        f"/v1/games/{gid}/tags/pulse",
+        json={
+            "candidates": [{"player_id": ids["Hider"], "range_m": 1.0}],
+            "heading_deg": 90,
+        },
+        headers=headers,
+    )
+    assert on_axis.status_code == 200, on_axis.text
+    players = {p["player_id"]: p for p in on_axis.json()["players"]}
+    assert players[ids["Hider"]]["status"] == "eliminated"
 
 
 def test_classic_qr_still_tags(client: TestClient) -> None:

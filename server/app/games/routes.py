@@ -31,6 +31,8 @@ class PulseCandidateIn(BaseModel):
 
 class PulseIn(BaseModel):
     candidates: list[PulseCandidateIn] = Field(default_factory=list)
+    # Cone volume aim (degrees); omitted for bubble volume.
+    heading_deg: float | None = None
 
 
 class LobbyRulesIn(BaseModel):
@@ -201,7 +203,9 @@ def bind_game_routes(get_session, current_user, service: GameService):
         user=Depends(current_user),
     ) -> dict:
         candidates = [(item.player_id, item.range_m) for item in body.candidates]
-        game = await service.pulse_tag(session, user, game_id, candidates)
+        game = await service.pulse_tag(
+            session, user, game_id, candidates, heading_deg=body.heading_deg
+        )
         return _view(service, game, user.id)
 
     @router.post("/games/{game_id}/players/{player_id}/remove")
