@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from uuid import UUID
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -166,6 +167,7 @@ def bind_ws(manager: SessionManager, get_settings):
                     if not visible_to(event, user_id):
                         continue
                     await ws.send_json(envelope("event", serialize_event_for(event, user_id)))
+            last_uwb_token = 0.0
             manager.attach(game_id, user_id, ws, client)
             get_playtest_log().ws_connected(
                 game_id,
@@ -184,6 +186,18 @@ def bind_ws(manager: SessionManager, get_settings):
                     await ws.send_json(envelope("pong", {}))
                 elif kind == "location":
                     await handle_location(payload)
+                elif kind == "uwb_token":
+                    now = time.monotonic()
+                    if now - last_uwb_token < 10:
+                        continue
+                    try:
+                        session.set_uwb_token(user_id, str(payload.get("token", "")))
+                    except GameRuleError as exc:
+                        await ws.send_json(
+                            envelope("error", {"code": exc.code.value, "message": exc.message})
+                        )
+                        continue
+                    last_uwb_token = now
         except WebSocketDisconnect as exc:
             manager.detach(game_id, user_id, ws)
             # A socket the server already closed after failed sends was logged then.

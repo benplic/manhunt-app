@@ -137,6 +137,8 @@ final class AppStore {
     private let location = LocationReporter()
     private let defaults: UserDefaults
     private let torch: TorchControlling
+    /// Game we already uploaded an NI discovery token for.
+    private var uwbTokenFor: UUID?
     /// APNs device token waiting for auth, then PUT /v1/me/device-token.
     private var pendingDeviceToken: String?
     /// Consecutive WebSocket send failures. Hiccup toast needs ≥2.
@@ -2077,28 +2079,51 @@ final class AppStore {
     }
 
     private func refreshUWBRanging(from view: PlayerViewDTO) {
-        let shouldRange = TagChrome.usesPulseTagging(tagMethod: view.tagMethod)
-            && (view.phase == .active || view.phase == .headStart)
-            && view.you.role == .seeker
-        guard shouldRange else {
+        let usesPulse = TagChrome.usesPulseTagging(tagMethod: view.tagMethod)
+        let pulsePhase = view.phase == .active || view.phase == .headStart
+        guard usesPulse, pulsePhase else {
             stopUWB()
             return
         }
-        let peers = view.players
-            .filter { $0.role == .hider && $0.status == .active }
-            .map { UWBPeer(id: $0.playerId, name: $0.displayName, token: "") }
+        publishUWBTokenIfNeeded(gameID: view.gameId, tagMethod: view.tagMethod)
+        guard view.you.role == .seeker else {
+            ranger.stop()
+            uwbPeers = []
+            uwbDistance = [:]
+            return
+        }
+        let peers: [UWBPeer]
+        if let relayed = view.uwbPeers, !relayed.isEmpty {
+            peers = relayed.map {
+                UWBPeer(id: $0.playerId, name: $0.displayName, token: $0.token)
+            }
+        } else {
+            // Until NI tokens arrive from the server, keep roster rows for simulator tests.
+            peers = view.players
+                .filter { $0.role == .hider && $0.status == .active }
+                .map { UWBPeer(id: $0.playerId, name: $0.displayName, token: "") }
+        }
         let ids = Set(peers.map(\.id))
         uwbDistance = uwbDistance.filter { ids.contains($0.key) }
         uwbPeers = peers
         ranger.setPeers(peers)
-        // TODO: Populate `token` from server `uwb_peer` view fields when token relay ships.
-        _ = ranger.localToken()
+    }
+
+    private func publishUWBTokenIfNeeded(gameID: UUID, tagMethod: String?) {
+        guard TagChrome.usesPulseTagging(tagMethod: tagMethod),
+              live != nil,
+              uwbTokenFor != gameID,
+              let token = ranger.localToken()
+        else { return }
+        live?.sendUWBToken(token)
+        uwbTokenFor = gameID
     }
 
     private func stopUWB() {
         ranger.stop()
         uwbPeers = []
         uwbDistance = [:]
+        uwbTokenFor = nil
     }
 
     func submitQR(_ token: String) {

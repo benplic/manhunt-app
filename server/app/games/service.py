@@ -1066,6 +1066,9 @@ class GameService:
             if event.seq <= floor:
                 continue
             payload: dict = {"text": event.text, "tone": event.tone}
+            for field in ("announcement", "subject_name", "tag_method", "tagger_id", "target_id"):
+                if field in event.payload:
+                    payload[field] = event.payload[field]
             if event.hide_from_actor and event.player_id is not None:
                 # Stored so the timeline can drop it for the actor after a restart.
                 payload["hide_from_actor"] = True

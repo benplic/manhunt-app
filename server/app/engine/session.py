@@ -21,6 +21,7 @@ from app.engine.modules.tag_policy import (
     resolve_pulse_target,
 )
 from app.engine.state import GameState, LocationReading, PlayerState, WinResult
+from app.engine.uwb import token_ok
 from app.errors import ErrorCode, GameRuleError
 from app.limits import MAX_GAME_PLAYERS
 
@@ -227,6 +228,18 @@ class GameSession:
     def set_synthetic_location(self, player_id: UUID, reading: LocationReading) -> None:
         """Update a demo bot or virtual player location without event/input log bloat."""
         self._apply_location(self.state.players[player_id], reading)
+
+    def set_uwb_token(self, player_id: UUID, token: str) -> None:
+        """Store a Nearby Interaction discovery token for Incognito pulse only.
+
+        Not logged and not written to the input log.
+        """
+        method = str(self.module_settings("tag_policy").get("method", "qr"))
+        if method != "uwb_pulse":
+            raise GameRuleError(ErrorCode.WRONG_PHASE, "UWB relay is not used in this game.")
+        if player_id not in self.state.players or not token_ok(token):
+            raise GameRuleError(ErrorCode.VALIDATION_FAILED, "Discovery token length is invalid.")
+        self.state.players[player_id].uwb_token = token
 
     def claim_pulse(self, seeker_id: UUID, candidates: list[tuple[Any, ...]]) -> None:
         """Tag the nearest eligible hider in the UWB bubble.

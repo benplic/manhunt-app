@@ -684,6 +684,18 @@ def serialize_event_for(event: GameEvent, viewer_id: UUID | None) -> dict[str, A
     }
 
 
+def redact_timeline_payload(payload: dict[str, Any], viewer_id: UUID) -> dict[str, Any]:
+    """Stored timeline row for one viewer. Strips internal markers and pulse names."""
+    public = {k: v for k, v in payload.items() if k not in {"hide_from_actor", "actor_id"}}
+    if not _anonymous_pulse_tag(public, viewer_id):
+        return public
+    redacted = dict(public)
+    redacted["text"] = _ANONYMOUS_TAG_TEXT
+    if "subject_name" in redacted:
+        redacted["subject_name"] = None
+    return redacted
+
+
 def _anonymous_pulse_tag(payload: dict[str, Any], viewer_id: UUID | None) -> bool:
     if payload.get("tag_method") != "uwb_pulse":
         return False

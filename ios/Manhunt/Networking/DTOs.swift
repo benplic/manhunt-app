@@ -164,6 +164,18 @@ struct ActiveEffectDTO: Codable, Equatable, Identifiable {
     }
 }
 
+struct UWBPeerDTO: Codable, Equatable {
+    var playerId: UUID
+    var displayName: String
+    var token: String
+
+    enum CodingKeys: String, CodingKey {
+        case playerId = "player_id"
+        case displayName = "display_name"
+        case token
+    }
+}
+
 struct PlayerViewDTO: Codable {
     var gameId: UUID
     var joinCode: String
@@ -190,6 +202,8 @@ struct PlayerViewDTO: Codable {
     var powerUps: [PowerUpDTO]? = nil
     /// Public timed effects (shield, lockdown, …) with remaining seconds.
     var activeEffects: [ActiveEffectDTO]? = nil
+    /// Incognito pulse only: closest opposite-role NI discovery tokens.
+    var uwbPeers: [UWBPeerDTO]? = nil
 
     enum CodingKeys: String, CodingKey {
         case gameId = "game_id"
@@ -208,6 +222,7 @@ struct PlayerViewDTO: Codable {
         case demo
         case powerUps = "power_ups"
         case activeEffects = "active_effects"
+        case uwbPeers = "uwb_peers"
     }
 }
 

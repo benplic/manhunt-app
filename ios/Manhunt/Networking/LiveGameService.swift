@@ -241,6 +241,10 @@ final class LiveGameService: GameService {
         socket.connect(url: url, token: token)
     }
 
+    func sendUWBToken(_ token: String) {
+        socket.sendUWBToken(token)
+    }
+
     func sendLocation(
         lat: Double,
         lon: Double,

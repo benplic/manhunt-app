@@ -288,6 +288,7 @@ def bind_game_routes(get_session, current_user, service: GameService):
         from sqlalchemy import select as sel
 
         from app.db.models import GameEventRow
+        from app.realtime.manager import redact_timeline_payload
 
         rows = (
             await session.execute(
@@ -299,7 +300,11 @@ def bind_game_routes(get_session, current_user, service: GameService):
         me = str(user.id)
         return {
             "events": [
-                {"seq": r.seq, "type": r.type, "payload": _public_payload(r.payload)}
+                {
+                    "seq": r.seq,
+                    "type": r.type,
+                    "payload": redact_timeline_payload(r.payload, user.id),
+                }
                 for r in rows
                 # Mirrors engine.events.visible_to for rows read back from the database.
                 if not (r.payload.get("hide_from_actor") and r.payload.get("actor_id") == me)

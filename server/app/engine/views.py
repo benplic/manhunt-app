@@ -11,6 +11,7 @@ from app.engine.modules.zone_policy import safe_zones_active
 from app.engine.modules.zone_shrink import zone_shrink_schedule
 from app.engine.session import GameSession
 from app.engine.state import PlayerState
+from app.engine.uwb import select_uwb_peers
 
 # Incognito lobby only. iOS shows: "You may be too close to someone..."
 # No penalty, no other-player name, no map pins.
@@ -65,7 +66,7 @@ def build_view(
         for power_id, ready_at in viewer.cooldowns.items()
         if ready_at > now
     }
-    return {
+    view: dict = {
         "game_id": str(state.game_id),
         "join_code": state.join_code,
         "phase": state.phase,
@@ -117,6 +118,22 @@ def build_view(
         "power_ups": _power_ups_for(session, viewer),
         "demo": _build_demo(session, viewer, demo_controls_enabled=demo_controls_enabled),
     }
+    if peers := _uwb_peers_for_view(session, viewer_id):
+        view["uwb_peers"] = peers
+    return view
+
+
+def _uwb_peers_for_view(session: GameSession, viewer_id: UUID) -> list[dict[str, str]] | None:
+    """Closest opposite-role NI tokens during Incognito hunt phases only."""
+    if not _is_incognito(session):
+        return None
+    if session.state.phase not in {"head_start", "active"}:
+        return None
+    selected = select_uwb_peers(session.state.players.values())
+    peers = selected.get(viewer_id)
+    if not peers:
+        return None
+    return peers
 
 
 def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) -> dict:

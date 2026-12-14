@@ -104,6 +104,26 @@ final class PulseTagStoreTests: XCTestCase {
         _ = gameID
     }
 
+    func testIncognitoViewFillsUWBRangerTokens() async throws {
+        let fake = FakeGameService()
+        let ranger = FakeUWBRanger()
+        let (defaults, suite) = testDefaults()
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let (store, _, hiderID) = try await incognitoSeekerStore(
+            fake: fake,
+            ranger: ranger,
+            defaults: defaults
+        )
+        let token = String(repeating: "h", count: 20)
+        var active = try await fake.view(gameID: try XCTUnwrap(store.match?.snapshot.gameId))
+        active.uwbPeers = [
+            UWBPeerDTO(playerId: hiderID, displayName: "Hider", token: token),
+        ]
+        store.apply(active)
+        XCTAssertEqual(store.uwbPeers.count, 1)
+        XCTAssertEqual(store.uwbPeers[0].token, token)
+    }
+
     func testClassicTagMethodStopsRanger() throws {
         let fake = FakeGameService()
         let ranger = FakeUWBRanger()
