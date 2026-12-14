@@ -13,7 +13,7 @@ struct CreateGameView: View {
         let selectedSavedID = store.editingPresetID
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                ScreenHeader(title: "New game", subtitle: "Pick a park and a ruleset.", onBack: store.goHome)
+                ScreenHeader(title: "New game", subtitle: "Pick a park and a ruleset.", onBack: store.backFromCreate)
 
                 Text("ARENA")
                     .font(.caption.weight(.bold))

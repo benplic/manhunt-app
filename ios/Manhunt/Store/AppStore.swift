@@ -47,7 +47,13 @@ final class AppStore {
     var match: MatchHandle?
     var lastError: AppError?
     var arenas: [Arena] = []
-    var presets: [(id: String, name: String)] = [("classic", "Classic Manhunt")]
+    var presets: [(id: String, name: String)] = [
+        ("classic", "Classic Manhunt"),
+        ("incognito", "Incognito"),
+    ]
+    var homeRoute: HomeRoute = .families
+    /// Built-in preset id chosen on the home submode list; used when opening the lobby.
+    var createPresetID = HomeSubmode.classic.presetID
     var displayName = ""
     /// Fake sign-in and launch-screen seeding only; not prefilled on the sign-in form.
     static let previewDisplayName = "Morgan Reed"
@@ -831,6 +837,7 @@ final class AppStore {
         joinDraft = ""
         joinMessage = nil
         note = nil
+        homeRoute = .families
         alerts.reset()
         seenBannerIDs = []
         clearTagAnnouncements()
@@ -856,6 +863,7 @@ final class AppStore {
         match = nil
         pingPulse = nil
         screen = .home
+        homeRoute = .families
         note = nil
         alerts.reset()
         seenBannerIDs = []
@@ -866,10 +874,34 @@ final class AppStore {
             try? await service.leave(gameID: gameID)
         }
     }
-    func openCreate() {
+    func openHomeFamilies() {
+        homeRoute = .families
+    }
+
+    func openShortTermFamily() {
+        homeRoute = .shortTermSubmodes
+    }
+
+    func openLongTermFamily() {
+        homeRoute = .longTermSubmodes
+    }
+
+    /// Short-term submode → arena + ruleset create screen.
+    func beginCreate(submode: HomeSubmode) {
+        createPresetID = submode.presetID
+        // TODO: Task 8 — load Incognito module defaults from /v1/presets when submode is incognito.
         screen = .createGame
-        // Custom preset bubbles need the saved list before the row appears.
         Task { await refreshPresetEditor() }
+    }
+
+    func backFromCreate() {
+        screen = .home
+    }
+
+    /// Legacy entry; defaults to Classic short-term create.
+    func openCreate() {
+        homeRoute = .shortTermSubmodes
+        beginCreate(submode: .classic)
     }
     func openPreset() {
         presetManagementEnabled = true
@@ -1026,7 +1058,7 @@ final class AppStore {
             lastError = .missingArena
             return
         }
-        createMatch(arenaID: id, presetID: presets[0].id)
+        createMatch(arenaID: id, presetID: createPresetID)
     }
 
     func createMatch(arenaID: UUID, presetID: String) {
