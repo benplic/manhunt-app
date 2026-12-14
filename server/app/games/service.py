@@ -45,12 +45,20 @@ from app.engine.recovery import rebuild_session
 from app.engine.session import GameSession
 from app.engine.views import build_view
 from app.errors import ApiError, ErrorCode, GameRuleError
-from app.games.join_code import SAMPLE_CODE, generate, is_valid, normalize
+from app.games.join_code import (
+    INCOGNITO_SAMPLE_CODE,
+    RESERVED_SAMPLE_CODES,
+    SAMPLE_CODE,
+    generate,
+    is_reserved_sample,
+    is_valid,
+    normalize,
+)
 from app.games.join_limit import JoinRateLimiter
 from app.limits import MAX_GAME_PLAYERS
 from app.playtest_log import get_playtest_log
 from app.presets.classic import classic_preset, validate_rule_edits
-from app.presets.incognito import INCOGNITO_ID, apply_map_mode
+from app.presets.incognito import INCOGNITO_ID, apply_map_mode, incognito_preset
 from app.presets.registry import resolve_preset
 from app.realtime.manager import SessionManager, envelope
 
@@ -153,6 +161,50 @@ def _sample_arena() -> dict:
     return arena_to_dict(arena)
 
 
+def _sample_mall_arena() -> dict:
+    # Circle near Queens Center Mall so HIDE42 exercises incognito rules on a mall layout.
+    center = GeoPoint(lat=40.7348, lon=-73.8688)
+    radius_m = 210.0
+    spawn = [
+        offset_m(center, -7, -18),
+        offset_m(center, -7, 18),
+        offset_m(center, -43, 18),
+        offset_m(center, -43, -18),
+    ]
+    loading_dock = [
+        offset_m(center, 22, 113),
+        offset_m(center, 22, 147),
+        offset_m(center, -22, 147),
+        offset_m(center, -22, 113),
+    ]
+    arena = Arena(
+        name="Sample mall",
+        boundary=circle_sample_ring(center, radius_m, steps=PLAY_CIRCLE_STEPS),
+        boundary_circle=CircleShape(center=center, radius_m=radius_m),
+        zones=[
+            ArenaZone(
+                id=UUID("00000000-0000-0000-0000-00000000e001"),
+                name="Service Corridor",
+                kind=ZoneKind.SEEKER_SPAWN,
+                shape=PolygonShape(vertices=spawn),
+            ),
+            ArenaZone(
+                id=UUID("00000000-0000-0000-0000-00000000e002"),
+                name="Food Court",
+                kind=ZoneKind.SAFE,
+                shape=CircleShape(center=offset_m(center, 65, -25), radius_m=24.0),
+            ),
+            ArenaZone(
+                id=UUID("00000000-0000-0000-0000-00000000e003"),
+                name="Loading Dock",
+                kind=ZoneKind.OUT_OF_BOUNDS,
+                shape=PolygonShape(vertices=loading_dock),
+            ),
+        ],
+    )
+    return arena_to_dict(arena)
+
+
 def _http_for_rule(exc: GameRuleError) -> ApiError:
     status = 409
     if exc.code in {ErrorCode.UNAUTHORIZED, ErrorCode.TOKEN_INVALID, ErrorCode.TOKEN_EXPIRED}:
@@ -245,16 +297,18 @@ class GameService:
     ) -> GameRow:
         # Count the attempt before we look the code up, including misses.
         self.join_limiter.hit(user.id, client_ip=client_ip)
-        if not is_valid(code):
+        code_norm = normalize(code)
+        # HIDE42 uses letter I, which normal codes exclude to avoid confusion with 1.
+        if not is_valid(code) and not is_reserved_sample(code_norm):
             raise ApiError(ErrorCode.INVALID_JOIN_CODE, "Codes are 6 characters.", status_code=422)
-        if normalize(code) == SAMPLE_CODE:
+        if is_reserved_sample(code_norm):
             existing = await session.scalar(
                 select(GameRow).where(
-                    GameRow.join_code == SAMPLE_CODE,
+                    GameRow.join_code == code_norm,
                     GameRow.status.notin_(["ended", "abandoned"]),
                 )
             )
-            # PARK42 is a singleton demo code. Once the sample leaves lobby,
+            # Reserved sample codes are singleton demos. Once the sample leaves lobby,
             # new phones cannot sit down (WRONG_PHASE). Retire that hunt and
             # mint a fresh lobby unless this user is already on the roster.
             if existing is not None:
@@ -265,6 +319,8 @@ class GameService:
                     await self._retire_sample(session, existing, live)
                     existing = None
             if existing is None:
+                if code_norm == INCOGNITO_SAMPLE_CODE:
+                    return await self._create_incognito_sample(session, user)
                 return await self._create_sample(session, user)
         row = await session.scalar(
             select(GameRow).where(
@@ -679,9 +735,9 @@ class GameService:
         picked it up since, in which case the host gets a fresh code and the clients
         show whatever the response says.
         """
-        if ended.join_code == SAMPLE_CODE:
-            # PARK42 is the reserved demo code. join() treats any live PARK42 row as the
-            # sample and may retire it, so a real lobby must never sit on it.
+        if ended.join_code in RESERVED_SAMPLE_CODES:
+            # Reserved demo codes are singleton samples. join() may retire a live row, so
+            # a normal rematch lobby must never sit on PARK42 or HIDE42.
             return await self._unique_code(session)
         taken = await session.scalar(
             select(GameRow.id).where(
@@ -1235,9 +1291,12 @@ class GameService:
         row: GameRow,
         live: GameSession | None,
     ) -> None:
-        """End an in-progress PARK42 so the reserved code can open a new lobby."""
+        """End an in-progress sample so the reserved code can open a new lobby."""
         if live is not None and live.state.phase != "ended":
-            live.end("Sample lobby recycled for a new PARK42 join.", winner="none")
+            live.end(
+                f"Sample lobby recycled for a new {row.join_code} join.",
+                winner="none",
+            )
             await self._persist_events(session, live)
             self.finalize_persist(live)
         row.status = "ended"
@@ -1285,6 +1344,79 @@ class GameService:
         await session.commit()
         game = self.manager.register(
             row.id, row.arena_snapshot, row.preset_snapshot, seed, SAMPLE_CODE
+        )
+        game.add_player(host.id, host.display_name, is_host=True)
+        order = list(bots)
+        game.rng.shuffle(order)
+        for bot in order:
+            game.add_player(bot.id, bot.display_name, is_host=False)
+        roles = preset.get("modules", {}).get("roles", {})
+        player_count = len(game.state.players)
+        if player_count >= 2:
+            if "seeker_count" in roles:
+                seekers = max(1, min(int(roles["seeker_count"]), player_count - 1))
+                game.assign_roles_random(seekers)
+            else:
+                hiders = max(1, min(int(roles.get("hider_count", 1)), player_count - 1))
+                game.assign_hiders_random(hiders)
+        for player in game.state.players.values():
+            member = await session.get(GamePlayerRow, (row.id, player.player_id))
+            if member is not None:
+                member.role = player.role
+        game.sample_start_after_s = 30
+        game.state.lobby_starts_in_s = 30
+        game.demo = DemoState.initial(game, bot_ids=[b.id for b in order])
+        BotDriver.seed_positions(game)
+        # TODO: a restart during this countdown does not re-arm the 30s start.
+        await self.persist_inputs(session, game)
+        await session.commit()
+        await self.manager.broadcast(row.id)
+        return row
+
+    async def _create_incognito_sample(self, session: AsyncSession, host: User) -> GameRow:
+        """HIDE42: the host, five stable bots, incognito rules, start after 30 lobby seconds."""
+        bots = await self._sample_bots(session)
+        host_key = _norm_name(host.display_name)
+        for _, bot_name in _SAMPLE_BOTS:
+            if _norm_name(bot_name) == host_key:
+                raise ApiError(
+                    ErrorCode.DISPLAY_NAME_TAKEN,
+                    _name_taken_message(host.display_name),
+                    status_code=409,
+                )
+        seed = random.SystemRandom().randint(1, 2**31 - 1)
+        preset = incognito_preset(
+            {
+                "head_start": {"enabled": True, "duration": 60, "seeker_lock": "spawn_zone"},
+                "zone_shrink": {
+                    "enabled": True,
+                    "every": 1,
+                    "shrink_to": 75,
+                    "min_radius_m": 60,
+                },
+            }
+        )
+        row = GameRow(
+            id=uuid4(),
+            join_code=INCOGNITO_SAMPLE_CODE,
+            host_id=host.id,
+            status="lobby",
+            arena_snapshot=_sample_mall_arena(),
+            preset_snapshot=preset,
+            seed=seed,
+            inputs=[],
+        )
+        session.add(row)
+        session.add(GamePlayerRow(game_id=row.id, user_id=host.id, role="unassigned"))
+        for bot in bots:
+            session.add(GamePlayerRow(game_id=row.id, user_id=bot.id, role="unassigned"))
+        await session.commit()
+        game = self.manager.register(
+            row.id,
+            row.arena_snapshot,
+            row.preset_snapshot,
+            seed,
+            INCOGNITO_SAMPLE_CODE,
         )
         game.add_player(host.id, host.display_name, is_host=True)
         order = list(bots)

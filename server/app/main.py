@@ -24,6 +24,7 @@ from app.db.session import create_schema, lifespan_resources
 from app.demo.routes import bind_demo_routes
 from app.engine.session import GameSession
 from app.errors import ApiError, ErrorCode, GameRuleError
+from app.games.join_code import is_reserved_sample
 from app.games.routes import bind_game_routes
 from app.games.service import GameService
 from app.jobs.purge import purge_trails
@@ -92,7 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ).scalars()
             restored = 0
             for row in rows:
-                if row.join_code == "PARK42":
+                if is_reserved_sample(row.join_code):
                     # TODO: persist demo snapshot if sample lobbies ever need crash
                     # recovery across restarts.
                     row.status = "abandoned"
