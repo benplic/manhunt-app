@@ -106,6 +106,8 @@ CLASSIC_MODULES: dict[str, dict[str, Any]] = {
     },
     "effects": {},
     "blind_lobby": {"enabled": False},
+    # Incognito pack selector; Classic ignores it.
+    "map_mode": {"mode": "dark"},
     "blown_cover": {
         "enabled": False,
         "preset": "never",

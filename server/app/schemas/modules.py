@@ -515,6 +515,24 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "pin_s": _int("Pin duration", 5, 60, 15, step=5, suffix="s"),
         },
     },
+    "map_mode": {
+        "version": 1,
+        "title": "Map",
+        "blurb": "How much periodic hunt intel seekers get. Incognito only.",
+        "field_order": ["mode"],
+        "fields": {
+            "mode": _enum(
+                "Map mode",
+                ["dark", "quiet", "full"],
+                "dark",
+                ["Dark", "Quiet classic", "Full classic"],
+                help_text=(
+                    "Dark: no periodic hunt pins (kit and blown cover only). "
+                    "Quiet classic: rare short pulses. Full classic: normal Classic reveals."
+                ),
+            ),
+        },
+    },
     "blind_lobby": {
         "version": 1,
         "title": "Blind Lobby",

@@ -50,6 +50,7 @@ from app.games.join_limit import JoinRateLimiter
 from app.limits import MAX_GAME_PLAYERS
 from app.playtest_log import get_playtest_log
 from app.presets.classic import classic_preset, validate_rule_edits
+from app.presets.incognito import INCOGNITO_ID, apply_map_mode
 from app.presets.registry import resolve_preset
 from app.realtime.manager import SessionManager, envelope
 
@@ -501,6 +502,11 @@ class GameService:
         # swapping the preset.
         for module_id, fields in overrides.items():
             game.state.preset["modules"].setdefault(module_id, {}).update(fields)
+        if (
+            game.state.preset.get("id") == INCOGNITO_ID
+            and "map_mode" in overrides
+        ):
+            apply_map_mode(game.state.preset["modules"])
         # `_live` may have handed the session the row's own dict, in which case the in-place
         # update above already changed the row's value and SQLAlchemy would see no change.
         # Assign a copy and flag it so the UPDATE is always emitted.

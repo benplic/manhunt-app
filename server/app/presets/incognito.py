@@ -12,6 +12,49 @@ from app.presets.classic import CLASSIC_MODULES, validate_overrides
 INCOGNITO_ID = "incognito"
 INCOGNITO_BLURB = "Blend in and pulse-tag up close — best for crowded areas."
 
+QUIET_REVEAL_INTERVAL = 120
+QUIET_REVEAL_DISPLAY = 5
+
+
+def apply_map_mode(modules: dict[str, dict[str, Any]]) -> None:
+    """Apply Incognito pack map_mode onto reveal modules (mutates ``modules`` in place)."""
+    mode = str(modules.get("map_mode", {}).get("mode", "dark"))
+    reveal = modules.setdefault("reveal_fuzzy", {})
+    seeker = modules.setdefault("reveal_seekers", {})
+    hot = modules.setdefault("hot_cold", {})
+    if mode == "dark":
+        reveal["location_mode"] = "off"
+        seeker["location_mode"] = "off"
+        hot["enabled"] = False
+        return
+    if mode == "quiet":
+        reveal.update(
+            {
+                "location_mode": "fuzzy",
+                "persistence": "timed",
+                "interval": QUIET_REVEAL_INTERVAL,
+                "display": QUIET_REVEAL_DISPLAY,
+                "fuzz": 30,
+                "hints_enabled": True,
+                "hints_persistence": "persistent",
+                "hints_interval": 5,
+            }
+        )
+        seeker.update(deepcopy(CLASSIC_MODULES["reveal_seekers"]))
+        hot.update(deepcopy(CLASSIC_MODULES["hot_cold"]))
+        return
+    if mode == "full":
+        reveal.update(deepcopy(CLASSIC_MODULES["reveal_fuzzy"]))
+        seeker.update(deepcopy(CLASSIC_MODULES["reveal_seekers"]))
+        hot.update(deepcopy(CLASSIC_MODULES["hot_cold"]))
+        return
+    raise ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        f"Unknown map_mode {mode!r}.",
+        status_code=422,
+    )
+
+
 INCOGNITO_MODULES: dict[str, dict[str, Any]] = deepcopy(CLASSIC_MODULES)
 INCOGNITO_MODULES["tag_policy"].update(
     {
@@ -22,9 +65,6 @@ INCOGNITO_MODULES["tag_policy"].update(
         "friendly_fire": False,
     }
 )
-INCOGNITO_MODULES["reveal_fuzzy"]["location_mode"] = "off"
-INCOGNITO_MODULES["reveal_seekers"]["location_mode"] = "off"
-INCOGNITO_MODULES["hot_cold"]["enabled"] = False
 _INCOGNITO_KIT = frozenset({"scope", "shield", "listen", "tripwire", "footprints", "walkie"})
 _incognito_power_ups: dict[str, Any] = {
     "enabled": True,
@@ -68,6 +108,8 @@ INCOGNITO_MODULES["roles"].update(
         "hunt_structure": "teams",
     }
 )
+INCOGNITO_MODULES["map_mode"] = {"mode": "dark"}
+apply_map_mode(INCOGNITO_MODULES)
 
 
 def incognito_preset(
@@ -79,6 +121,9 @@ def incognito_preset(
     if overrides:
         if validate:
             validate_overrides(overrides)
+        if "map_mode" in overrides:
+            modules.setdefault("map_mode", {}).update(overrides["map_mode"])
+            apply_map_mode(modules)
         for module_id, fields in overrides.items():
             if module_id not in modules:
                 raise ApiError(
