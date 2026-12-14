@@ -19,6 +19,11 @@ def test_generate_skips_the_sample_code() -> None:
     assert generate(_Scripted("PARK42HUNT42")) == "HUNT42"  # type: ignore[arg-type]
 
 
+def test_generate_skips_reserved_sample_codes() -> None:
+    assert generate(_Scripted("PARK42HUNT42")) == "HUNT42"  # type: ignore[arg-type]
+    assert generate(_Scripted("HIDE42HUNT42")) == "HUNT42"  # type: ignore[arg-type]
+
+
 def _auth(client: TestClient, name: str) -> dict:
     return client.post(
         "/v1/auth/dev",
