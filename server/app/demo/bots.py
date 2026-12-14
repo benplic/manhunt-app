@@ -34,6 +34,16 @@ _HEAD_START_TAG_GRACE_S = 4
 _BOT_TAG_COOLDOWN_S = 6
 
 
+def _bot_location(session: GameSession, player_id, reading: LocationReading) -> None:
+    """Synthetic fixes for demo bots; stamp default floor when the arena defines one."""
+    floor_kw: dict = {}
+    default_floor = session.state.arena.default_floor_id
+    if default_floor:
+        floor_kw["floor_id"] = default_floor
+        floor_kw["apply_floor_id"] = True
+    session.set_synthetic_location(player_id, reading, **floor_kw)
+
+
 def _mean_point(points: list[GeoPoint]) -> GeoPoint:
     lat = sum(p.lat for p in points) / max(1, len(points))
     lon = sum(p.lon for p in points) / max(1, len(points))
@@ -178,7 +188,7 @@ class BotDriver:
             candidate = _step_heading(center, angle, hider_ring_m)
             if not _in_play(candidate, arena):
                 candidate = center
-            session.set_synthetic_location(player.player_id, _reading(candidate, session))
+            _bot_location(session,player.player_id, _reading(candidate, session))
 
         for idx, player in enumerate(session.state.players.values()):
             if player.location is not None:
@@ -191,10 +201,10 @@ class BotDriver:
                 pt = _step_heading(center, (idx * 1.3) % _TWO_PI, 8.0)
                 if not _in_play(pt, arena):
                     pt = center
-            session.set_synthetic_location(player.player_id, _reading(pt, session))
+            _bot_location(session,player.player_id, _reading(pt, session))
             # Spawn lock needs two consecutive in-spawn fixes before the clock runs.
             if player.role == "seeker" and spawn is not None:
-                session.set_synthetic_location(player.player_id, _reading(pt, session))
+                _bot_location(session,player.player_id, _reading(pt, session))
 
     @staticmethod
     def step(session: GameSession) -> None:
@@ -222,7 +232,7 @@ class BotDriver:
                 if distance_m(next_pt, target) < 0.5:
                     demo.human_targets.pop(player.player_id, None)
                     next_pt = target
-                session.set_synthetic_location(player.player_id, _reading(next_pt, session))
+                _bot_location(session,player.player_id, _reading(next_pt, session))
             elif (
                 session.state.phase == "head_start"
                 and player.role == "seeker"
@@ -233,9 +243,9 @@ class BotDriver:
                 # The countdown will not run until this seeker is in spawn.
                 # Walk an idle demo human there; a manual target above still wins.
                 next_pt = _step_toward(current, _zone_center(spawn), demo.walk_speed_mps)
-                session.set_synthetic_location(player.player_id, _reading(next_pt, session))
+                _bot_location(session,player.player_id, _reading(next_pt, session))
             elif player.status != "signal_lost":
-                session.set_synthetic_location(player.player_id, _reading(current, session))
+                _bot_location(session,player.player_id, _reading(current, session))
 
         # Advance bots in deterministic order.
         for bot_id in demo.bot_ids:
@@ -264,11 +274,11 @@ class BotDriver:
         arena = session.state.arena
         out_dist = distance_outside_m(current, arena.boundary)
         if not contains(current, arena.boundary) and out_dist >= 18.0:
-            session.set_synthetic_location(bot.player_id, _reading(current, session))
+            _bot_location(session,bot.player_id, _reading(current, session))
             return
         outward = _heading_toward(center, current) if distance_m(center, current) > 1.0 else 0.0
         next_pt = _step_heading(current, outward, 14.0)
-        session.set_synthetic_location(bot.player_id, _reading(next_pt, session))
+        _bot_location(session,bot.player_id, _reading(next_pt, session))
 
     @staticmethod
     def _step_head_start(
@@ -285,17 +295,17 @@ class BotDriver:
                 spawn_pt = _zone_center(spawn)
                 if not _in_zone(current, spawn):
                     next_pt = _step_toward(current, spawn_pt, 4.0)
-                    session.set_synthetic_location(bot.player_id, _reading(next_pt, session))
+                    _bot_location(session,bot.player_id, _reading(next_pt, session))
                     return
                 jitter = (heading + demo.rng.uniform(-0.7, 0.7)) % _TWO_PI
                 probe = _step_heading(current, jitter, 1.8)
                 next_pt = probe if _in_zone(probe, spawn) else _step_toward(current, spawn_pt, 1.5)
                 demo.bot_headings[bot.player_id] = jitter
-                session.set_synthetic_location(bot.player_id, _reading(next_pt, session))
+                _bot_location(session,bot.player_id, _reading(next_pt, session))
                 return
             next_pt, new_h = _move_inside(current, heading, 1.5, arena, demo)
             demo.bot_headings[bot.player_id] = new_h
-            session.set_synthetic_location(bot.player_id, _reading(next_pt, session))
+            _bot_location(session,bot.player_id, _reading(next_pt, session))
             return
 
         # Hiders spread away from spawn during head start.
@@ -306,7 +316,7 @@ class BotDriver:
                 desired = _heading_toward(spawn_pt, current)
         next_pt, new_h = _move_inside(current, desired, 3.2, arena, demo)
         demo.bot_headings[bot.player_id] = new_h
-        session.set_synthetic_location(bot.player_id, _reading(next_pt, session))
+        _bot_location(session,bot.player_id, _reading(next_pt, session))
 
     @staticmethod
     def _step_active(
@@ -343,7 +353,7 @@ class BotDriver:
                 current, desired % _TWO_PI, speed, arena, demo, max_radius_m=shrink_cap
             )
             demo.bot_headings[bot.player_id] = new_h
-            session.set_synthetic_location(bot.player_id, _reading(next_pt, session))
+            _bot_location(session,bot.player_id, _reading(next_pt, session))
             return
 
         if bot.role == "seeker":
@@ -379,7 +389,7 @@ class BotDriver:
                 )
 
             demo.bot_headings[bot.player_id] = desired
-            session.set_synthetic_location(bot.player_id, _reading(next_pt, session))
+            _bot_location(session,bot.player_id, _reading(next_pt, session))
             BotDriver._maybe_tag(session, demo, bot, next_pt)
             return
 
@@ -387,7 +397,7 @@ class BotDriver:
             current, heading, 2.0, arena, demo, max_radius_m=shrink_cap
         )
         demo.bot_headings[bot.player_id] = new_h
-        session.set_synthetic_location(bot.player_id, _reading(next_pt, session))
+        _bot_location(session,bot.player_id, _reading(next_pt, session))
 
     @staticmethod
     def _maybe_tag(

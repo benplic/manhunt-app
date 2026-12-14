@@ -469,7 +469,7 @@ class GameSession:
             # Head start has not begun (or a seeker stepped out). The match
             # clock stays put. Spawn banners, out-of-bounds, and going-dark still run.
             for module in self.modules:
-                if module.module_id in {"head_start", "zone_policy", "signal_loss"}:
+                if module.module_id in {"head_start", "zone_policy", "floors", "signal_loss"}:
                     module.on_tick(self)
             self._check_win()
             return

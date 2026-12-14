@@ -467,8 +467,8 @@ def _visible_location(state, viewer: PlayerState, other: PlayerState) -> dict | 
         return pack("exact")
     if other.player_id in viewer.walkie_linked:
         return pack("exact")
-    # Seeker out of bounds is shown to everyone, including hiders.
-    if other.role == "seeker" and other.oob_revealed:
+    # Seeker out of bounds or wrong floor is shown to everyone, including hiders.
+    if other.role == "seeker" and (other.oob_revealed or other.wrong_floor_revealed):
         return pack("exact")
     now = state.game_elapsed_s
     if (
