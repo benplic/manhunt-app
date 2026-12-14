@@ -189,9 +189,22 @@ class GameSession:
         for module in self.modules:
             module.on_location(self, player, reading)
 
-    def record_location(self, player_id: UUID, reading: LocationReading) -> None:
+    def record_location(
+        self,
+        player_id: UUID,
+        reading: LocationReading,
+        *,
+        floor_id: str | None = None,
+        rel_alt_m: float | None = None,
+        apply_floor_id: bool = False,
+        apply_rel_alt_m: bool = False,
+    ) -> None:
         player = self.state.players[player_id]
         self._apply_location(player, reading)
+        if apply_floor_id:
+            player.floor_id = floor_id
+        if apply_rel_alt_m:
+            player.rel_alt_m = rel_alt_m
         self.emit(
             "location",
             {
@@ -231,9 +244,23 @@ class GameSession:
                 hide_from_actor=True,
             )
 
-    def set_synthetic_location(self, player_id: UUID, reading: LocationReading) -> None:
+    def set_synthetic_location(
+        self,
+        player_id: UUID,
+        reading: LocationReading,
+        *,
+        floor_id: str | None = None,
+        rel_alt_m: float | None = None,
+        apply_floor_id: bool = False,
+        apply_rel_alt_m: bool = False,
+    ) -> None:
         """Update a demo bot or virtual player location without event/input log bloat."""
-        self._apply_location(self.state.players[player_id], reading)
+        player = self.state.players[player_id]
+        self._apply_location(player, reading)
+        if apply_floor_id:
+            player.floor_id = floor_id
+        if apply_rel_alt_m:
+            player.rel_alt_m = rel_alt_m
 
     def set_uwb_token(self, player_id: UUID, token: str) -> None:
         """Store a Nearby Interaction discovery token for Incognito pulse only.
