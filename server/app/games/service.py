@@ -94,6 +94,19 @@ def _check_zone_shrink(arena: Arena, zone_shrink: dict[str, Any]) -> None:
         )
 
 
+def _reject_blind_lobby_after_join(game: GameSession, overrides: dict[str, dict[str, Any]]) -> None:
+    """Blind Lobby may be turned on only while the host is alone."""
+    fields = overrides.get("blind_lobby")
+    if not isinstance(fields, dict) or fields.get("enabled") is not True:
+        return
+    if len(game.state.players) > 1:
+        raise ApiError(
+            ErrorCode.LOBBY_NOT_EMPTY,
+            "Blind Lobby can only be enabled before anyone joins.",
+            status_code=409,
+        )
+
+
 def _sample_arena() -> dict:
     # Circle centered on Riverside Green in Prospect Park so PARK42 exercises
     # zone shrink, spawn lock, safe zones, and OOB hazards without needing a phone at the park.
@@ -471,6 +484,7 @@ class GameService:
             )
         validate_rule_edits(overrides)
         game = self._live(row)
+        _reject_blind_lobby_after_join(game, overrides)
         if game.state.phase != "lobby":
             raise ApiError(
                 ErrorCode.WRONG_PHASE,

@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from app.engine.blind_lobby import record_tag_reveal
 from app.engine.geo import ACCURACY_CUTOFF_M, bearing_deg, distance_m
 from app.engine.modules.base import BaseModule, TagClaim
 from app.engine.modules.effects import has_effect
@@ -36,6 +37,7 @@ class TagPolicyModule(BaseModule):
             hider.converted_from_hider = True
         else:
             hider.status = "eliminated"
+        record_tag_reveal(s.state.preset, s.state, seeker.player_id, hider.player_id)
         grant_points(seeker, 25)
         payload: dict = {
             "text": f"{seeker.display_name} tagged {hider.display_name}.",

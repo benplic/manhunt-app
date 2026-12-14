@@ -204,6 +204,10 @@ struct PlayerViewDTO: Codable {
     var activeEffects: [ActiveEffectDTO]? = nil
     /// Incognito pulse only: closest opposite-role NI discovery tokens.
     var uwbPeers: [UWBPeerDTO]? = nil
+    /// Roster size from the server. Always present on modern builds.
+    var playerCount: Int? = nil
+    /// Incognito Blind Lobby is hiding other players' names until a tag involves you.
+    var blindLobby: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case gameId = "game_id"
@@ -223,6 +227,8 @@ struct PlayerViewDTO: Codable {
         case powerUps = "power_ups"
         case activeEffects = "active_effects"
         case uwbPeers = "uwb_peers"
+        case playerCount = "player_count"
+        case blindLobby = "blind_lobby"
     }
 }
 

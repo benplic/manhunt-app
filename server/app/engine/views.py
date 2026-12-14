@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.engine.arena import ZoneKind, arena_to_dict
+from app.engine.blind_lobby import blind_lobby_enabled, display_name_for, identity_visible
 from app.engine.geo import ACCURACY_CUTOFF_M, GeoPoint, distance_m
 from app.engine.modules.head_start import spawn_clock_held
 from app.engine.modules.zone_policy import safe_zones_active
@@ -37,13 +38,13 @@ def build_view(
     reveals: list[dict] = []
     if not hider_pins_off:
         reveals = [
-            _reveal_row(state, pin)
+            _reveal_row(session, viewer, pin)
             for pin in state.reveals
             if viewer.role == "seeker" or pin.player_id == viewer_id
         ]
     # Seeker pins are for hiders. Seekers keep seeing only hider pins.
     if viewer.role == "hider" and not seeker_pins_off:
-        reveals.extend(_reveal_row(state, pin) for pin in state.seeker_reveals)
+        reveals.extend(_reveal_row(session, viewer, pin) for pin in state.seeker_reveals)
     you_safe = None
     if viewer.safe_zone_id is not None:
         you_safe = {
@@ -101,6 +102,8 @@ def build_view(
         },
         "arena": _arena_for_view(session),
         "players": players,
+        "player_count": len(state.players),
+        "blind_lobby": blind_lobby_enabled(state.preset),
         "reveals": reveals,
         "banners": [
             {
@@ -113,7 +116,7 @@ def build_view(
             for b in state.banners
         ],
         # Public timed effects (shield, lockdown, …) so every role can show a countdown.
-        "active_effects": _active_effects(state, viewer),
+        "active_effects": _active_effects(session, viewer),
         "result": result,
         "power_ups": _power_ups_for(session, viewer),
         "demo": _build_demo(session, viewer, demo_controls_enabled=demo_controls_enabled),
@@ -140,12 +143,13 @@ def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) 
     # Incognito secrecy contract: other players' role is JSON null (Python None).
     # The viewer still gets their own role on you.role and on their own row.
     # Classic ignores show_roles_globally and keeps labels. A missing flag means show.
+    state = session.state
     role = player.role
     if _hide_other_role(session, viewer, player):
         role = None
     return {
         "player_id": str(player.player_id),
-        "display_name": player.display_name,
+        "display_name": display_name_for(state.preset, state, viewer, player),
         # Wired for clients; photo upload is intentionally not shipped yet.
         "avatar_url": None,
         "role": role,
@@ -169,6 +173,9 @@ def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerSt
     """True when this row must omit role for Incognito secrecy."""
     if player.player_id == viewer.player_id:
         return False
+    preset = session.state.preset
+    if blind_lobby_enabled(preset) and not identity_visible(preset, viewer, player):
+        return True
     roles = session.module_settings("roles")
     if roles.get("show_roles_globally", True) is not False:
         return False
@@ -205,8 +212,12 @@ def _lobby_proximity_warning(session: GameSession, viewer: PlayerState) -> bool:
     return False
 
 
-def _reveal_row(state, pin) -> dict:
+def _reveal_row(session: GameSession, viewer: PlayerState, pin) -> dict:
+    state = session.state
     player = state.players.get(pin.player_id)
+    name = ""
+    if player is not None:
+        name = display_name_for(state.preset, state, viewer, player)
     return {
         "reveal_id": str(pin.reveal_id),
         "player_id": str(pin.player_id),
@@ -214,7 +225,7 @@ def _reveal_row(state, pin) -> dict:
         "lon": pin.lon,
         "radius_m": pin.radius_m,
         "expires_in_s": max(0, pin.expires_at_game_s - state.game_elapsed_s),
-        "display_name": player.display_name if player is not None else "",
+        "display_name": name,
     }
 
 
@@ -258,8 +269,9 @@ def _effect_remaining_for(state, viewer: PlayerState) -> dict[str, int]:
     return remaining
 
 
-def _active_effects(state, viewer: PlayerState) -> list[dict]:
+def _active_effects(session: GameSession, viewer: PlayerState) -> list[dict]:
     """Timed effects visible on the HUD. Owner always sees own; everyone sees public types."""
+    state = session.state
     now = state.game_elapsed_s
     rows: list[dict] = []
     for effect in state.effects:
@@ -269,11 +281,14 @@ def _active_effects(state, viewer: PlayerState) -> list[dict]:
         if effect.type not in _PUBLIC_EFFECT_TYPES and effect.owner_id != viewer.player_id:
             continue
         owner = state.players.get(effect.owner_id)
+        owner_name = ""
+        if owner is not None:
+            owner_name = display_name_for(state.preset, state, viewer, owner)
         rows.append(
             {
                 "type": effect.type,
                 "owner_id": str(effect.owner_id),
-                "display_name": owner.display_name if owner is not None else "",
+                "display_name": owner_name,
                 "remaining_s": left,
             }
         )

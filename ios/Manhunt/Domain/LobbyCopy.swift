@@ -7,4 +7,8 @@ enum LobbyCopy {
 
     static let proximityWarning =
         "You may be too close to someone in this lobby. Spread out before the hunt starts."
+
+    /// Empty-lobby-only Blind Lobby prompt (spec copy).
+    static let blindLobbyPrompt =
+        "Want a more anonymous experience? Turn on Blind Lobby now before anyone joins."
 }

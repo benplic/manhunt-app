@@ -35,6 +35,7 @@ for power_id in CATALOG:
     if power_id != "scope":
         _incognito_power_ups[f"{power_id}_enabled"] = False
 INCOGNITO_MODULES["power_ups"].update(_incognito_power_ups)
+INCOGNITO_MODULES["blind_lobby"] = {"enabled": False}
 INCOGNITO_MODULES["blown_cover"] = {
     "enabled": True,
     "preset": "run",

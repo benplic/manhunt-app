@@ -394,6 +394,7 @@ final class AppStore {
     var isDemoGame: Bool { match?.snapshot.demo != nil }
     var demoControlsEnabled: Bool { match?.snapshot.demo?.controlsEnabled == true }
     var joinCode: String { match?.snapshot.joinCode ?? "" }
+    var lobbyPlayerCount: Int { match?.snapshot.playerCount ?? players.count }
     var hostName: String {
         guard let host = match?.snapshot.players.first(where: \.isHost) else {
             return "The host"
@@ -1337,6 +1338,12 @@ final class AppStore {
 
     /// Host edits the timers from the lobby. Returns true when the server accepted the change.
     /// Roles and players are never touched. Everyone else sees the new rules on the next view.
+    /// Host toggles Incognito Blind Lobby. Enable only while alone in the lobby.
+    @discardableResult
+    func setBlindLobby(enabled: Bool) async -> Bool {
+        await updateLobbyRules(["blind_lobby": ["enabled": .bool(enabled)]])
+    }
+
     @discardableResult
     func updateLobbyRules(_ overrides: [String: [String: RuleValue]]) async -> Bool {
         guard isHost, let gameID = match?.snapshot.gameId else { return false }
@@ -1386,6 +1393,7 @@ final class AppStore {
         switch error.code {
         case .notHost: return "Only the host can change the rules."
         case .wrongPhase: return "Rules can only change in the lobby."
+        case .lobbyNotEmpty: return "Blind Lobby can only be turned on before anyone joins."
         default: return error.message.isEmpty ? "The change did not go through." : error.message
         }
     }

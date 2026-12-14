@@ -14,6 +14,7 @@ enum ErrorCode: String, Codable, Equatable {
     case invalidJoinCode = "INVALID_JOIN_CODE"
     case gameFull = "GAME_FULL"
     case displayNameTaken = "DISPLAY_NAME_TAKEN"
+    case lobbyNotEmpty = "LOBBY_NOT_EMPTY"
     case wrongPhase = "WRONG_PHASE"
     case rematchNotReady = "REMATCH_NOT_READY"
     case needBothRoles = "NEED_BOTH_ROLES"

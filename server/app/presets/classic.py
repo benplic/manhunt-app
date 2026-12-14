@@ -105,6 +105,7 @@ CLASSIC_MODULES: dict[str, dict[str, Any]] = {
         "scope_radius_m": 8,
     },
     "effects": {},
+    "blind_lobby": {"enabled": False},
     "blown_cover": {
         "enabled": False,
         "preset": "never",

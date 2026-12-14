@@ -465,6 +465,22 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "pin_s": _int("Pin duration", 5, 60, 15, step=5, suffix="s"),
         },
     },
+    "blind_lobby": {
+        "version": 1,
+        "title": "Blind Lobby",
+        "blurb": "Hide other players' names until a tag you're part of reveals them.",
+        "field_order": ["enabled"],
+        "fields": {
+            "enabled": _bool(
+                "Blind Lobby",
+                False,
+                help_text=(
+                    "Enable only while you are alone in the lobby. "
+                    "Other names stay hidden until a successful tag involves you."
+                ),
+            ),
+        },
+    },
 }
 
 

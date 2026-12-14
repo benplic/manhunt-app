@@ -327,3 +327,62 @@ def test_resizing_a_polygon_arena_needs_an_explicit_center(client: TestClient) -
         json={"radius_m": 300, "center": {"lat": 40.66, "lon": -73.96}},
     )
     assert chosen.status_code == 200, chosen.text
+
+
+def _solo_incognito_lobby(client: TestClient) -> tuple[dict, str]:
+    host = _auth(client, "Alex")
+    arena = client.post(
+        "/v1/arenas", json=arena_to_dict(square()), headers=_hdr(host["access_token"])
+    )
+    assert arena.status_code == 200, arena.text
+    game = client.post(
+        "/v1/games",
+        json={"arena_id": arena.json()["id"], "preset_id": "incognito", "overrides": {}},
+        headers=_hdr(host["access_token"]),
+    )
+    assert game.status_code == 200, game.text
+    return host, game.json()["id"]
+
+
+def test_blind_lobby_enable_while_host_alone(client: TestClient) -> None:
+    host, game_id = _solo_incognito_lobby(client)
+    response = _rules(
+        client,
+        host["access_token"],
+        game_id,
+        {"blind_lobby": {"enabled": True}},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["blind_lobby"] is True
+    assert body["player_count"] == 1
+
+
+def test_blind_lobby_reject_enable_after_joiner(client: TestClient) -> None:
+    host = _auth(client, "Alex")
+    guest = _auth(client, "Blake")
+    arena = client.post(
+        "/v1/arenas", json=arena_to_dict(square()), headers=_hdr(host["access_token"])
+    )
+    assert arena.status_code == 200, arena.text
+    game = client.post(
+        "/v1/games",
+        json={"arena_id": arena.json()["id"], "preset_id": "incognito", "overrides": {}},
+        headers=_hdr(host["access_token"]),
+    )
+    assert game.status_code == 200, game.text
+    game_id = game.json()["id"]
+    joined = client.post(
+        "/v1/games/join",
+        json={"join_code": game.json()["join_code"]},
+        headers=_hdr(guest["access_token"]),
+    )
+    assert joined.status_code == 200, joined.text
+    denied = _rules(
+        client,
+        host["access_token"],
+        game_id,
+        {"blind_lobby": {"enabled": True}},
+    )
+    assert denied.status_code == 409
+    assert denied.json()["error"]["code"] == "LOBBY_NOT_EMPTY"

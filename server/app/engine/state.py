@@ -109,6 +109,8 @@ class PlayerState:
     battery: float | None = None
     # Consecutive accurate in-spawn location fixes. Spawn lock needs 2 before counting.
     spawn_in_streak: int = 0
+    # Blind Lobby: player ids whose display names this viewer may see after a tag they joined.
+    blind_lobby_known: set[UUID] = field(default_factory=set)
 
 
 @dataclass

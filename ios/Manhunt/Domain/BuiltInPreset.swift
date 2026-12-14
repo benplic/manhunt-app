@@ -24,5 +24,6 @@ enum BuiltInPreset {
             "show_roles_globally": .bool(false),
             "hunt_structure": .string("teams"),
         ],
+        "blind_lobby": ["enabled": .bool(false)],
     ]
 }
