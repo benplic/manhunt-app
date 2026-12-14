@@ -111,6 +111,8 @@ class PlayerState:
     spawn_in_streak: int = 0
     # Blind Lobby: player ids whose display names this viewer may see after a tag they joined.
     blind_lobby_known: set[UUID] = field(default_factory=set)
+    # Assigned Targets hunt structure: whom this player may pulse-tag next.
+    current_target_id: UUID | None = None
 
 
 @dataclass

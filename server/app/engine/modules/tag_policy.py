@@ -37,6 +37,10 @@ class TagPolicyModule(BaseModule):
             hider.converted_from_hider = True
         else:
             hider.status = "eliminated"
+        if _hunt_structure(s) == "assigned_targets":
+            inherited = hider.current_target_id
+            if inherited is not None:
+                seeker.current_target_id = inherited
         record_tag_reveal(s.state.preset, s.state, seeker.player_id, hider.player_id)
         grant_points(seeker, 25)
         payload: dict = {
@@ -122,6 +126,9 @@ def resolve_pulse_target(
     in_bubble_enemies: list[tuple[float, Any, PlayerState]] = []
     in_bubble_teammates: list[tuple[float, Any, PlayerState]] = []
     in_bubble_ffa: list[tuple[float, Any, PlayerState]] = []
+    in_bubble_any: list[tuple[float, Any, PlayerState]] = []
+    in_bubble_assigned: list[tuple[float, Any, PlayerState]] = []
+    current_target_id = seeker.current_target_id
     for raw in candidates:
         player_id = raw[0]
         range_m = float(raw[1])
@@ -141,6 +148,11 @@ def resolve_pulse_target(
         if structure == "ffa":
             in_bubble_ffa.append((range_m, player_id, target))
             continue
+        if structure == "assigned_targets":
+            in_bubble_any.append((range_m, player_id, target))
+            if current_target_id is not None and player_id == current_target_id:
+                in_bubble_assigned.append((range_m, player_id, target))
+            continue
         if target.role == seeker.role:
             if not friendly_fire:
                 continue
@@ -152,6 +164,15 @@ def resolve_pulse_target(
             raise GameRuleError(ErrorCode.NEEDS_TARGET)
         picked = _nearest_pulse_target(
             s, seeker, seeker_id, in_bubble_ffa, pairing_m, heading_deg=heading_deg
+        )
+        if picked is None:
+            raise GameRuleError(ErrorCode.NEEDS_TARGET)
+        return picked
+    if structure == "assigned_targets":
+        if not in_bubble_any or not in_bubble_assigned:
+            raise GameRuleError(ErrorCode.NEEDS_TARGET)
+        picked = _nearest_pulse_target(
+            s, seeker, seeker_id, in_bubble_assigned, pairing_m, heading_deg=heading_deg
         )
         if picked is None:
             raise GameRuleError(ErrorCode.NEEDS_TARGET)
@@ -308,8 +329,11 @@ def _check_participants(s: GameSession, claim: TagClaim) -> ErrorCode | None:
     tag_settings = s.module_settings("tag_policy")
     pulse = str(tag_settings.get("method", "qr")) == "uwb_pulse"
     friendly_fire = bool(tag_settings.get("friendly_fire", False))
-    if _hunt_structure(s) == "ffa":
+    structure = _hunt_structure(s)
+    if structure in {"ffa", "assigned_targets"}:
         if claim.seeker_id == claim.hider_id:
+            return ErrorCode.TARGET_NOT_ACTIVE
+        if structure == "assigned_targets" and seeker.current_target_id != claim.hider_id:
             return ErrorCode.TARGET_NOT_ACTIVE
     elif hider.role != "hider":
         if not (pulse and friendly_fire and hider.role == "seeker" and seeker.role == "seeker"):
