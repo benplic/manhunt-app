@@ -122,7 +122,7 @@ Debug shows Server URL and may allow local and arbitrary HTTP so a tunnel-less L
 
 Thin React UI over the same REST and WebSocket `PlayerView`. Live map is Leaflet. QR scan uses `html5-qrcode` because iOS Safari has no `BarcodeDetector`.
 
-Create posts a fresh 400 m circle arena and a classic game. There is no web arena editor and no demo panel. No Sign in with Apple, push, flashlight, haptics, or background GPS.
+Create posts a fresh 400 m circle arena and a **classic** game only (`preset_id: classic`, QR tag). Incognito (`uwb_pulse`) is listed on Home with **iPhone required** and has no web play client in P1. There is no web arena editor and no demo panel. No Sign in with Apple, push, flashlight, haptics, background GPS, or UWB pulse.
 
 Location is watched only while the tab is visible. Safari can suspend GPS when the screen locks. Desk testing heartbeats a steady fix and ignores a reading worse than ±30 m or a teleport jump.
 
@@ -162,6 +162,8 @@ Phase 0 and the Phase 1 engine are in the tree. Do not rebuild them.
 
 Also present, and not a reason to re-implement: home-host runbook, refresh tokens, trail encryption and purge, crash recovery, host undo/remove, hot/cold, points, power-ups (the original eight plus Rescue, Create safe, Move safe, Shrink now), module schemas, saved presets, invite link, results timeline, zone shrink, demo lobby, account deletion, age gate, web friend client.
 
+**Incognito P1** (in progress on branch work): built-in preset `incognito`, UWB bubble pulse on iOS only, Classic stays **QR-only** (no UWB on Classic). Spec and task plan: `docs/superpowers/specs/2026-12-13-incognito-mode-design.md`, `docs/superpowers/plans/2026-12-13-incognito-mode-p1.md`.
+
 The design spec (`docs/superpowers/specs/2026-11-08-manhunt-app-design.md`) and the roadmap contracts (`docs/superpowers/plans/2026-11-09-manhunt-roadmap.md`) describe the v1 intent. Where they still mention UWB, PostGIS, `hider_count`, or a shorter `ErrorCode` list, the code has moved. Do not "restore" the older contract.
 
 Plan frontmatter can be stale. The 2026-11-20 web friend-parity plan still shows tasks pending in its YAML. That YAML is not the gap list. Read the code and the remaining-benchmarks file.
@@ -193,6 +195,8 @@ Horizon, in this order. Closed until Scott opens one. On 2026-11-23 he said not 
 |---|---|
 | Is this bullet done? | `docs/superpowers/plans/2026-11-09-remaining-benchmarks.md` |
 | What did we intend to build, and in what order? | `docs/superpowers/plans/2026-11-09-manhunt-roadmap.md` |
+| Incognito mode (P1 scope, iOS play, web gate) | `docs/superpowers/specs/2026-12-13-incognito-mode-design.md` |
+| Incognito P1 implementation tasks | `docs/superpowers/plans/2026-12-13-incognito-mode-p1.md` |
 | Original product rules | `docs/superpowers/specs/2026-11-08-manhunt-app-design.md` |
 | How do I run a home game? | `README.md` |
 | How does the browser client differ? | `web/README.md` |
