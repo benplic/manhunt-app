@@ -221,7 +221,7 @@ def _reveal_row(state, pin) -> dict:
 # Effects every viewer may see with a countdown. Keep this tight: attributed
 # jammer/taunt would leak tactics seekers did not already have. Radar/tracker
 # stay owner-only via you.effects.
-_PUBLIC_EFFECT_TYPES = frozenset({"shield", "lockdown"})
+_PUBLIC_EFFECT_TYPES = frozenset({"shield", "lockdown", "blown_cover"})
 
 
 def _effects_for(state, viewer: PlayerState) -> list[str]:
@@ -402,6 +402,12 @@ def _visible_location(state, viewer: PlayerState, other: PlayerState) -> dict | 
     ):
         return pack("exact")
     if other.role == "hider" and other.taunt_until_s is not None and other.taunt_until_s > now:
+        return pack("exact")
+    if (
+        other.role == "hider"
+        and other.blown_cover_until_s is not None
+        and other.blown_cover_until_s > now
+    ):
         return pack("exact")
     return None
 

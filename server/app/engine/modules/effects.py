@@ -76,3 +76,5 @@ def _clear(s: GameSession, effect: Effect) -> None:
         player.scope_until_s = None
     elif effect.type == "taunt":
         player.taunt_until_s = None
+    elif effect.type == "blown_cover":
+        player.blown_cover_until_s = None

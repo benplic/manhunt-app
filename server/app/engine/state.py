@@ -88,6 +88,12 @@ class PlayerState:
     taunt_until_s: int | None = None
     # Game second when another taunt is allowed. Separate from the reveal window.
     taunt_cooldown_until_s: int | None = None
+    blown_cover_until_s: int | None = None
+    # Wall time when consecutive over-threshold samples started (not game seconds).
+    blown_cover_fast_since_at: datetime | None = None
+    blown_cover_ref_lat: float | None = None
+    blown_cover_ref_lon: float | None = None
+    blown_cover_ref_at: datetime | None = None
     # Game second when the next UWB pulse is allowed. None means ready now.
     # A rejected in-bubble pulse sets this; a successful pulse clears it.
     pulse_ready_at_s: int | None = None

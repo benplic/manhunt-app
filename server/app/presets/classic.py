@@ -105,6 +105,12 @@ CLASSIC_MODULES: dict[str, dict[str, Any]] = {
         "scope_radius_m": 8,
     },
     "effects": {},
+    "blown_cover": {
+        "enabled": False,
+        "preset": "never",
+        "sustain_s": 5,
+        "pin_s": 15,
+    },
 }
 
 RANGES: dict[tuple[str, str], tuple[float, float]] = {
@@ -139,6 +145,8 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("reveal_seekers", "fuzz"): (0, 100),
     ("reveal_seekers", "hints_interval"): (2, 30),
     ("points", "taunt_cooldown"): (10, 180),
+    ("blown_cover", "sustain_s"): (2, 30),
+    ("blown_cover", "pin_s"): (5, 60),
 }
 
 

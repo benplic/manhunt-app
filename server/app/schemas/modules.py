@@ -444,6 +444,27 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "field_order": [],
         "fields": {},
     },
+    "blown_cover": {
+        "version": 1,
+        "title": "Blown cover",
+        "blurb": "Pin hiders when they run faster than the pack preset for a sustained window.",
+        "field_order": ["enabled", "preset", "sustain_s", "pin_s"],
+        "fields": {
+            "enabled": _bool("Enabled", True),
+            "preset": _enum(
+                "Speed preset",
+                ["speedwalk", "jog", "run", "never"],
+                "run",
+                ["Speedwalk", "Jog", "Run", "Never"],
+                help_text=(
+                    "Speedwalk, Jog, and Run set sustained speed limits. "
+                    "Never turns blown cover off."
+                ),
+            ),
+            "sustain_s": _int("Sustain window", 2, 30, 5, step=1, suffix="s"),
+            "pin_s": _int("Pin duration", 5, 60, 15, step=5, suffix="s"),
+        },
+    },
 }
 
 
