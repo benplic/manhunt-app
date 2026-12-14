@@ -112,6 +112,7 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("reveal_fuzzy", "fuzz"): (0, 100),
     ("tag_policy", "radius_m"): (1, 5),
     ("tag_policy", "pairing_m"): (30, 30),
+    ("tag_policy", "cone_half_angle_deg"): (5, 90),
     ("zone_policy", "margin_m"): (0, 30),
     ("zone_policy", "oob_countdown"): (5, 120),
     ("zone_policy", "safe_visit"): (5, 300),

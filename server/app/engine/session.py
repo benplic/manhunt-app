@@ -241,14 +241,24 @@ class GameSession:
             raise GameRuleError(ErrorCode.VALIDATION_FAILED, "Discovery token length is invalid.")
         self.state.players[player_id].uwb_token = token
 
-    def claim_pulse(self, seeker_id: UUID, candidates: list[tuple[Any, ...]]) -> None:
-        """Tag the nearest eligible hider in the UWB bubble.
+    def claim_pulse(
+        self,
+        seeker_id: UUID,
+        candidates: list[tuple[Any, ...]],
+        *,
+        heading_deg: float | None = None,
+    ) -> None:
+        """Tag the nearest eligible hider in the pulse volume (bubble or cone).
 
-        Each candidate is `(player_id, peer_range_m)`. Extra fields, including a
-        cone heading, are ignored. P1 does not aim a cone.
+        Each candidate is `(player_id, peer_range_m)`. When tag_policy volume is
+        cone, pass `heading_deg` so only targets within the cone are eligible.
         """
-        hider_id, range_m = resolve_pulse_target(self, seeker_id, candidates)
-        self.claim_tag(TagClaim(seeker_id, hider_id, peer_range_m=range_m))
+        hider_id, range_m = resolve_pulse_target(
+            self, seeker_id, candidates, heading_deg=heading_deg
+        )
+        self.claim_tag(
+            TagClaim(seeker_id, hider_id, peer_range_m=range_m, heading_deg=heading_deg)
+        )
 
     def claim_tag(self, claim: TagClaim) -> None:
         try:

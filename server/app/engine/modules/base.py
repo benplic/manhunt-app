@@ -29,7 +29,7 @@ class TagClaim:
         self.qr_token = qr_token
         # UWB distance from the seeker to this hider. Required when method is uwb_pulse.
         self.peer_range_m = peer_range_m
-        # Cone aim. P1 volume is bubble-only, so tag checks do not read this.
+        # Cone aim when tag_policy volume is cone.
         self.heading_deg = heading_deg
 
 

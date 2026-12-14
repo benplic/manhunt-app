@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from app.engine.geo import ACCURACY_CUTOFF_M, distance_m
+from app.engine.geo import ACCURACY_CUTOFF_M, bearing_deg, distance_m
 from app.engine.modules.base import BaseModule, TagClaim
 from app.engine.modules.points import grant_points
 from app.engine.qr import parse_qr_token
@@ -69,11 +69,14 @@ def resolve_pulse_target(
     s: GameSession,
     seeker_id: Any,
     candidates: list[tuple[Any, ...]],
+    *,
+    heading_deg: float | None = None,
 ) -> tuple[Any, float]:
-    """Pick the nearest eligible target in the bubble.
+    """Pick the nearest eligible target in the pulse volume.
 
-    `candidates` are `(player_id, peer_range_m, ...)`. A trailing cone heading
-    is ignored: P1 volume is bubble only, whatever `volume` says.
+    `candidates` are `(player_id, peer_range_m, ...)`. Bubble volume ignores
+    heading. Cone volume requires `heading_deg` and keeps only targets whose
+    GPS bearing from the seeker is within `cone_half_angle_deg`.
 
     Nobody inside the radius is NEEDS_TARGET and does not spend the cooldown.
     Someone inside the radius who fails GPS pairing is NOT_IN_PAIRING_RANGE
@@ -99,6 +102,8 @@ def resolve_pulse_target(
     settings = s.module_settings("tag_policy")
     friendly_fire = bool(settings.get("friendly_fire", False))
     radius, pairing_m, _cooldown = _pulse_limits(s)
+    volume = str(settings.get("volume", "bubble"))
+    cone_half_angle = float(settings.get("cone_half_angle_deg", 30))
     in_bubble_enemies: list[tuple[float, Any, PlayerState]] = []
     in_bubble_teammates: list[tuple[float, Any, PlayerState]] = []
     for raw in candidates:
@@ -110,6 +115,10 @@ def resolve_pulse_target(
             continue
         target = s.state.players.get(player_id)
         if target is None or target.status != "active":
+            continue
+        if volume == "cone" and not _candidate_in_cone(
+            seeker, target, heading_deg, cone_half_angle
+        ):
             continue
         if target.role == seeker.role:
             if not friendly_fire:
@@ -123,7 +132,9 @@ def resolve_pulse_target(
     for pool in (in_bubble_enemies, in_bubble_teammates):
         if not pool:
             continue
-        picked = _nearest_pulse_target(s, seeker, seeker_id, pool, pairing_m)
+        picked = _nearest_pulse_target(
+            s, seeker, seeker_id, pool, pairing_m, heading_deg=heading_deg
+        )
         if picked is not None:
             return picked
     raise GameRuleError(ErrorCode.NEEDS_TARGET)
@@ -135,6 +146,8 @@ def _nearest_pulse_target(
     seeker_id: Any,
     in_bubble: list[tuple[float, Any, PlayerState]],
     pairing_m: float,
+    *,
+    heading_deg: float | None = None,
 ) -> tuple[Any, float] | None:
     eligible = [
         (range_m, player_id)
@@ -147,7 +160,7 @@ def _nearest_pulse_target(
     taggable = [
         (range_m, player_id)
         for range_m, player_id in eligible
-        if _pulse_claim_would_pass(s, seeker_id, player_id, range_m)
+        if _pulse_claim_would_pass(s, seeker_id, player_id, range_m, heading_deg=heading_deg)
     ]
     if not taggable:
         return None
@@ -161,14 +174,46 @@ def _pulse_claim_would_pass(
     seeker_id: Any,
     hider_id: Any,
     range_m: float,
+    *,
+    heading_deg: float | None = None,
 ) -> bool:
     """Dry check_tag. Does not arm cooldown or apply the tag.
 
     The nearest in-bubble hider can be in a safe zone or shielded. Falling
     through to the next hider who passes is what claim_tag would accept.
     """
-    claim = TagClaim(seeker_id, hider_id, peer_range_m=range_m)
+    claim = TagClaim(
+        seeker_id, hider_id, peer_range_m=range_m, heading_deg=heading_deg
+    )
     return all(module.check_tag(s, claim) is None for module in s.modules)
+
+
+def _angular_delta_deg(a: float, b: float) -> float:
+    """Smallest separation between two headings on a circle, in degrees."""
+    return abs((a - b + 180.0) % 360.0 - 180.0)
+
+
+def _candidate_in_cone(
+    seeker: PlayerState,
+    target: PlayerState,
+    heading_deg: float | None,
+    half_angle_deg: float,
+) -> bool:
+    """True when GPS bearing to the target lies inside the cone around the aim line."""
+    if heading_deg is None or not math.isfinite(heading_deg):
+        return False
+    seeker_fix = seeker.location
+    target_fix = target.location
+    if seeker_fix is None or target_fix is None:
+        return False
+    if (
+        seeker_fix.accuracy_m > ACCURACY_CUTOFF_M
+        or target_fix.accuracy_m > ACCURACY_CUTOFF_M
+    ):
+        return False
+    toward = bearing_deg(seeker_fix.point, target_fix.point)
+    aim = heading_deg % 360.0
+    return _angular_delta_deg(aim, float(toward)) <= half_angle_deg
 
 
 def arm_pulse_cooldown(s: GameSession, seeker: PlayerState) -> None:
@@ -256,4 +301,11 @@ def _check_pulse(s: GameSession, claim: TagClaim, settings: dict[str, Any]) -> E
     pairing_m = float(settings.get("pairing_m", 30))
     if not gps_pairing_ok(seeker, hider, pairing_m):
         return ErrorCode.NOT_IN_PAIRING_RANGE
+    if str(settings.get("volume", "bubble")) == "cone":
+        heading = claim.heading_deg
+        if heading is None or not math.isfinite(heading):
+            return ErrorCode.NOT_IN_RANGE
+        half_angle = float(settings.get("cone_half_angle_deg", 30))
+        if not _candidate_in_cone(seeker, hider, heading, half_angle):
+            return ErrorCode.NOT_IN_RANGE
     return None

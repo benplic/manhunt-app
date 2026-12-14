@@ -294,6 +294,8 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "field_order": [
             "method",
             "radius_m",
+            "volume",
+            "cone_half_angle_deg",
             "result",
             "pairing_m",
             "friendly_fire",
@@ -301,6 +303,21 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "fields": {
             "method": _enum("Method", ["qr"], "qr", ["QR code"]),
             "radius_m": _number("Radius", 1, 5, 2, step=0.5, suffix="m"),
+            "volume": _enum(
+                "Pulse volume",
+                ["bubble", "cone"],
+                "bubble",
+                ["Bubble", "Cone"],
+                help_text="UWB pulse only. Cone aims along seeker heading.",
+            ),
+            "cone_half_angle_deg": _int(
+                "Cone half-angle",
+                5,
+                90,
+                30,
+                step=5,
+                suffix="deg",
+            ),
             "result": _enum(
                 "Result",
                 ["eliminate", "convert"],
