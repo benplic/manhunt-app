@@ -5,11 +5,16 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.engine.arena import ZoneKind, arena_to_dict
+from app.engine.geo import ACCURACY_CUTOFF_M, GeoPoint, distance_m
 from app.engine.modules.head_start import spawn_clock_held
 from app.engine.modules.zone_policy import safe_zones_active
 from app.engine.modules.zone_shrink import zone_shrink_schedule
 from app.engine.session import GameSession
 from app.engine.state import PlayerState
+
+# Incognito lobby only. iOS shows: "You may be too close to someone..."
+# No penalty, no other-player name, no map pins.
+_LOBBY_PROXIMITY_WARNING_M = 5.0
 
 
 def build_view(
@@ -91,6 +96,7 @@ def build_view(
             "cooldowns": cooldowns,
             "taunt_cooldown_s": taunt_cooldown_s,
             "taunt_enabled": bool(session.module_settings("points").get("taunt_enabled", True)),
+            "proximity_warning": _lobby_proximity_warning(session, viewer),
         },
         "arena": _arena_for_view(session),
         "players": players,
@@ -136,6 +142,12 @@ def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) 
     }
 
 
+def _is_incognito(session: GameSession) -> bool:
+    tag_method = str(session.module_settings("tag_policy").get("method", "qr"))
+    preset_id = str(session.state.preset.get("id", ""))
+    return tag_method == "uwb_pulse" or preset_id == "incognito"
+
+
 def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerState) -> bool:
     """True when this row must omit role for Incognito secrecy."""
     if player.player_id == viewer.player_id:
@@ -143,9 +155,27 @@ def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerSt
     roles = session.module_settings("roles")
     if roles.get("show_roles_globally", True) is not False:
         return False
-    tag_method = str(session.module_settings("tag_policy").get("method", "qr"))
-    preset_id = str(session.state.preset.get("id", ""))
-    return tag_method == "uwb_pulse" or preset_id == "incognito"
+    return _is_incognito(session)
+
+
+def _lobby_proximity_warning(session: GameSession, viewer: PlayerState) -> bool:
+    state = session.state
+    if state.phase != "lobby" or not _is_incognito(session):
+        return False
+    viewer_fix = viewer.location or viewer.last_precise
+    if viewer_fix is None or viewer_fix.accuracy_m > ACCURACY_CUTOFF_M:
+        return False
+    here = GeoPoint(lat=viewer_fix.lat, lon=viewer_fix.lon)
+    for other in state.players.values():
+        if other.player_id == viewer.player_id:
+            continue
+        other_fix = other.location or other.last_precise
+        if other_fix is None or other_fix.accuracy_m > ACCURACY_CUTOFF_M:
+            continue
+        there = GeoPoint(lat=other_fix.lat, lon=other_fix.lon)
+        if distance_m(here, there) <= _LOBBY_PROXIMITY_WARNING_M:
+            return True
+    return False
 
 
 def _reveal_row(state, pin) -> dict:
