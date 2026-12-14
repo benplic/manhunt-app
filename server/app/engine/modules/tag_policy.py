@@ -37,6 +37,8 @@ class TagPolicyModule(BaseModule):
             hider.converted_from_hider = True
         else:
             hider.status = "eliminated"
+            hider.eliminated_at_game_s = s.state.game_elapsed_s
+            seeker.eliminations += 1
         if _hunt_structure(s) == "assigned_targets":
             inherited = hider.current_target_id
             if inherited is not None:

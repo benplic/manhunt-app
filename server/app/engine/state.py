@@ -65,6 +65,10 @@ class PlayerState:
     converted_from_hider: bool = False
     points: int = 0
     points_earned: int = 0
+    # Successful eliminate tags (pulse or QR) for FFA / Assigned Targets scoring.
+    eliminations: int = 0
+    # Game second when status became eliminated; used for survival tiebreaks.
+    eliminated_at_game_s: int | None = None
     location: LocationReading | None = None
     last_precise: LocationReading | None = None
     bounds_phase: str = "inside"
