@@ -416,15 +416,21 @@ class BotDriver:
         if candidate is None:
             return
 
-        token = make_qr_token(
-            game_id=session.state.game_id,
-            hider_id=candidate.player_id,
-            expires_at=session.clock.now() + token_ttl(),
-            key=session.qr_signing_key,
-        )
-        claim = TagClaim(seeker.player_id, candidate.player_id, qr_token=token)
+        hider_pt = candidate.location.point
         try:
-            session.claim_tag(claim)
+            method = str(session.module_settings("tag_policy").get("method", "qr"))
+            if method == "uwb_pulse":
+                peer = distance_m(seeker_pt, hider_pt)
+                session.claim_pulse(seeker.player_id, [(candidate.player_id, peer)])
+            else:
+                token = make_qr_token(
+                    game_id=session.state.game_id,
+                    hider_id=candidate.player_id,
+                    expires_at=session.clock.now() + token_ttl(),
+                    key=session.qr_signing_key,
+                )
+                claim = TagClaim(seeker.player_id, candidate.player_id, qr_token=token)
+                session.claim_tag(claim)
             demo.last_bot_tag_s = now_s
         except GameRuleError:
             demo.bot_backoff_until_s[seeker.player_id] = now_s + 6
