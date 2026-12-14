@@ -3,6 +3,12 @@ import Foundation
 /// Client-side pulse bubble rules. Mirrors Incognito `tag_policy.radius_m` default (3 m).
 enum PulseTagRules {
     static let defaultBubbleRadiusM = 3.0
+    static let scopeBubbleRadiusM = 8.0
+    static let scopeWindupMinimumS = 1.0
+
+    static func bubbleRadiusM(scopeActive: Bool) -> Double {
+        scopeActive ? scopeBubbleRadiusM : defaultBubbleRadiusM
+    }
 
     /// In-bubble UWB candidates sorted nearest-first for POST `/tags/pulse`.
     static func inBubbleCandidates(

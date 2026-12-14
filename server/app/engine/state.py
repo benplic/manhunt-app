@@ -83,6 +83,7 @@ class PlayerState:
     radar_until_s: int | None = None
     jammer_until_s: int | None = None
     tracker_until_s: int | None = None
+    scope_until_s: int | None = None
     lockdown_until_s: int | None = None
     taunt_until_s: int | None = None
     # Game second when another taunt is allowed. Separate from the reveal window.

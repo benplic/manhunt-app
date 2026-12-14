@@ -15,6 +15,16 @@ final class PulseTagRulesTests: XCTestCase {
         XCTAssertFalse(PulseTagRules.pulseEnabled(distances: [id: 3.5]))
         XCTAssertTrue(PulseTagRules.pulseEnabled(distances: [id: 3.0]))
     }
+
+    func testScopeRadiusWidensBubble() {
+        let id = UUID()
+        let radius = PulseTagRules.bubbleRadiusM(scopeActive: true)
+        XCTAssertEqual(radius, 8.0)
+        XCTAssertFalse(PulseTagRules.pulseEnabled(distances: [id: 5.0]))
+        XCTAssertTrue(
+            PulseTagRules.pulseEnabled(distances: [id: 5.0], radiusM: radius)
+        )
+    }
 }
 
 @MainActor

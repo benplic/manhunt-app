@@ -29,6 +29,7 @@ enum ErrorCode: String, Codable, Equatable {
     case insufficientPoints = "INSUFFICIENT_POINTS"
     case coolingDown = "COOLING_DOWN"
     case needsTarget = "NEEDS_TARGET"
+    case windupIncomplete = "WINDUP_INCOMPLETE"
     case targetOutside = "TARGET_OUTSIDE"
     case rateLimited = "RATE_LIMITED"
     case tooYoung = "TOO_YOUNG"

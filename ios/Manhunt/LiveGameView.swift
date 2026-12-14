@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LiveGameView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showCode = false
     @State private var showHost = false
     @State private var showScanner = false
@@ -489,7 +490,11 @@ struct LiveGameView: View {
 
     private var pulseTagButton: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button(action: store.pulseTag) {
+            Button {
+                if !store.scopeEffectActive {
+                    store.pulseTag()
+                }
+            } label: {
                 Text(TagChrome.seekerTagLabel(tagMethod: store.match?.snapshot.tagMethod))
                     .font(.title3.weight(.bold))
                     .frame(maxWidth: .infinity)
@@ -500,10 +505,34 @@ struct LiveGameView: View {
             .buttonStyle(.huntPress(.medium))
             .disabled(!store.pulseTagEnabled)
             .accessibilityIdentifier("tag")
-            Text(TagChrome.seekerTagHelp(tagMethod: store.match?.snapshot.tagMethod))
+            .simultaneousGesture(scopePulseHoldGesture)
+            Text(pulseTagHelp)
                 .font(.caption2)
                 .foregroundStyle(HuntColor.muted)
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                store.cancelScopePulseHold()
+            }
+        }
+    }
+
+    private var pulseTagHelp: String {
+        if store.scopeEffectActive {
+            return "Hold Pulse about a second for extended range."
+        }
+        return TagChrome.seekerTagHelp(tagMethod: store.match?.snapshot.tagMethod)
+    }
+
+    private var scopePulseHoldGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard store.scopeEffectActive else { return }
+                store.beginScopePulseHold()
+            }
+            .onEnded { _ in
+                store.cancelScopePulseHold()
+            }
     }
 
     private func banner(

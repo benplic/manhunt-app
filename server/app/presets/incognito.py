@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from app.engine.modules.power_ups import CATALOG
 from app.errors import ApiError, ErrorCode
 from app.presets.classic import CLASSIC_MODULES, validate_overrides
 
@@ -24,7 +25,16 @@ INCOGNITO_MODULES["tag_policy"].update(
 INCOGNITO_MODULES["reveal_fuzzy"]["location_mode"] = "off"
 INCOGNITO_MODULES["reveal_seekers"]["location_mode"] = "off"
 INCOGNITO_MODULES["hot_cold"]["enabled"] = False
-INCOGNITO_MODULES["power_ups"]["enabled"] = False
+_incognito_power_ups: dict[str, Any] = {
+    "enabled": True,
+    "scope_enabled": True,
+    "scope_cost": 50,
+    "scope_radius_m": 8,
+}
+for power_id in CATALOG:
+    if power_id != "scope":
+        _incognito_power_ups[f"{power_id}_enabled"] = False
+INCOGNITO_MODULES["power_ups"].update(_incognito_power_ups)
 INCOGNITO_MODULES["roles"].update(
     {
         "show_roles_globally": False,

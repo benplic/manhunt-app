@@ -307,6 +307,7 @@ def _power_ups_for(session: GameSession, viewer: PlayerState) -> list[dict]:
         "lockdown": "Lockdown",
         "move_safe": "Move safe",
         "shrink_now": "Shrink now",
+        "scope": "Scope",
     }
     tracker_ok = tracker_allowed(session=session)
     rows = []

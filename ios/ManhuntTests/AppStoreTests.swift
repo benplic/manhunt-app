@@ -1188,7 +1188,11 @@ private final class CapturingLiveGameService: GameService {
     func taunt(gameID: UUID) async throws -> PlayerViewDTO { throw stub }
     func view(gameID: UUID) async throws -> PlayerViewDTO { throw stub }
     func claimQR(gameID: UUID, token: String) async throws -> PlayerViewDTO { throw stub }
-    func claimPulse(gameID: UUID, candidates: [(UUID, Double)]) async throws -> PlayerViewDTO {
+    func claimPulse(
+        gameID: UUID,
+        candidates: [(UUID, Double)],
+        windupS: Double? = nil
+    ) async throws -> PlayerViewDTO {
         throw stub
     }
     func purchase(

@@ -247,6 +247,7 @@ class GameSession:
         candidates: list[tuple[Any, ...]],
         *,
         heading_deg: float | None = None,
+        windup_s: float | None = None,
     ) -> None:
         """Tag the nearest eligible hider in the pulse volume (bubble or cone).
 
@@ -254,10 +255,24 @@ class GameSession:
         cone, pass `heading_deg` so only targets within the cone are eligible.
         """
         hider_id, range_m = resolve_pulse_target(
-            self, seeker_id, candidates, heading_deg=heading_deg
+            self,
+            seeker_id,
+            candidates,
+            heading_deg=heading_deg,
         )
+        from app.engine.modules.effects import has_effect
+
+        if has_effect(self, "scope", owner_id=seeker_id):
+            if windup_s is None or windup_s < 1.0:
+                raise GameRuleError(ErrorCode.WINDUP_INCOMPLETE)
         self.claim_tag(
-            TagClaim(seeker_id, hider_id, peer_range_m=range_m, heading_deg=heading_deg)
+            TagClaim(
+                seeker_id,
+                hider_id,
+                peer_range_m=range_m,
+                heading_deg=heading_deg,
+                windup_s=windup_s,
+            )
         )
 
     def claim_tag(self, claim: TagClaim) -> None:

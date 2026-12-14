@@ -72,5 +72,7 @@ def _clear(s: GameSession, effect: Effect) -> None:
         player.radar_until_s = None
     elif effect.type == "tracker":
         player.tracker_until_s = None
+    elif effect.type == "scope":
+        player.scope_until_s = None
     elif effect.type == "taunt":
         player.taunt_until_s = None

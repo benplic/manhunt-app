@@ -33,6 +33,8 @@ class PulseIn(BaseModel):
     candidates: list[PulseCandidateIn] = Field(default_factory=list)
     # Cone volume aim (degrees); omitted for bubble volume.
     heading_deg: float | None = None
+    # Hold duration before release when Scope effect is active.
+    windup_s: float | None = None
 
 
 class LobbyRulesIn(BaseModel):
@@ -204,7 +206,12 @@ def bind_game_routes(get_session, current_user, service: GameService):
     ) -> dict:
         candidates = [(item.player_id, item.range_m) for item in body.candidates]
         game = await service.pulse_tag(
-            session, user, game_id, candidates, heading_deg=body.heading_deg
+            session,
+            user,
+            game_id,
+            candidates,
+            heading_deg=body.heading_deg,
+            windup_s=body.windup_s,
         )
         return _view(service, game, user.id)
 

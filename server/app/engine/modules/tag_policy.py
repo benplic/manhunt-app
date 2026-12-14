@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from app.engine.geo import ACCURACY_CUTOFF_M, bearing_deg, distance_m
 from app.engine.modules.base import BaseModule, TagClaim
+from app.engine.modules.effects import has_effect
 from app.engine.modules.points import grant_points
 from app.engine.qr import parse_qr_token
 from app.errors import ErrorCode, GameRuleError
@@ -101,7 +102,7 @@ def resolve_pulse_target(
 
     settings = s.module_settings("tag_policy")
     friendly_fire = bool(settings.get("friendly_fire", False))
-    radius, pairing_m, _cooldown = _pulse_limits(s)
+    radius, pairing_m, _cooldown = _pulse_limits(s, seeker_id)
     volume = str(settings.get("volume", "bubble"))
     cone_half_angle = float(settings.get("cone_half_angle_deg", 30))
     in_bubble_enemies: list[tuple[float, Any, PlayerState]] = []
@@ -216,9 +217,19 @@ def _candidate_in_cone(
     return _angular_delta_deg(aim, float(toward)) <= half_angle_deg
 
 
+def effective_pulse_radius_m(s: GameSession, seeker_id: Any) -> float:
+    """Default bubble radius; Scope effect swaps in power_ups.scope_radius_m."""
+    settings = s.module_settings("tag_policy")
+    base = float(settings.get("radius_m", 3))
+    if not has_effect(s, "scope", owner_id=seeker_id):
+        return base
+    power = s.module_settings("power_ups")
+    return float(power.get("scope_radius_m", 8))
+
+
 def arm_pulse_cooldown(s: GameSession, seeker: PlayerState) -> None:
     """Start the miss timer. A later successful pulse clears it."""
-    _radius, _pairing, cooldown_s = _pulse_limits(s)
+    _radius, _pairing, cooldown_s = _pulse_limits(s, seeker.player_id)
     seeker.pulse_ready_at_s = s.state.game_elapsed_s + cooldown_s
     s._note_input(
         "pulse_cooldown",
@@ -242,10 +253,15 @@ def gps_pairing_ok(seeker: PlayerState, hider: PlayerState, pairing_m: float) ->
     return distance_m(seeker_fix.point, hider_fix.point) <= pairing_m
 
 
-def _pulse_limits(s: GameSession) -> tuple[float, float, int]:
+def _pulse_limits(s: GameSession, seeker_id: Any | None = None) -> tuple[float, float, int]:
     settings = s.module_settings("tag_policy")
+    radius = (
+        effective_pulse_radius_m(s, seeker_id)
+        if seeker_id is not None
+        else float(settings.get("radius_m", 3))
+    )
     return (
-        float(settings.get("radius_m", 3)),
+        radius,
         float(settings.get("pairing_m", 30)),
         int(settings.get("pulse_cooldown_s", 20)),
     )
@@ -292,7 +308,7 @@ def _check_pulse(s: GameSession, claim: TagClaim, settings: dict[str, Any]) -> E
     hider = s.state.players[claim.hider_id]
     if pulse_is_cooling(s, seeker):
         return ErrorCode.COOLING_DOWN
-    radius = float(settings.get("radius_m", 3))
+    radius = effective_pulse_radius_m(s, claim.seeker_id)
     peer = claim.peer_range_m
     # Missing or non-finite range is a malformed claim, not a spent shot.
     # Out of radius is a miss. NaN compares false to both bounds.
@@ -308,4 +324,8 @@ def _check_pulse(s: GameSession, claim: TagClaim, settings: dict[str, Any]) -> E
         half_angle = float(settings.get("cone_half_angle_deg", 30))
         if not _candidate_in_cone(seeker, hider, heading, half_angle):
             return ErrorCode.NOT_IN_RANGE
+    # Windup is enforced on the final claim. Dry pairing checks omit windup_s.
+    if has_effect(s, "scope", owner_id=claim.seeker_id) and claim.windup_s is not None:
+        if claim.windup_s < 1.0:
+            return ErrorCode.WINDUP_INCOMPLETE
     return None

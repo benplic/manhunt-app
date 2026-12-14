@@ -75,6 +75,13 @@ CATALOG: dict[str, dict[str, Any]] = {
         "cooldown": 120,
         "needs_target": False,
     },
+    "scope": {
+        "role": "seeker",
+        "cost": 50,
+        "duration": 60,
+        "cooldown": 60,
+        "needs_target": False,
+    },
 }
 
 
@@ -179,6 +186,8 @@ def apply_purchase(s: GameSession, player_id, power_id: str, **kwargs: Any) -> N
         _arm_timed(s, player_id, "lockdown", int(duration), on=s.state)
     elif power_id == "scan":
         _scan(s, player_id)
+    elif power_id == "scope":
+        _arm_timed(s, player_id, "scope", int(duration), on=player)
     s.emit("purchase", {"power": power_id, "text": f"{player.display_name} armed {power_id}."})
     s._note_input("purchase", {"player_id": str(player_id), "power_id": power_id, **kwargs})
 

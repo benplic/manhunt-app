@@ -100,6 +100,9 @@ CLASSIC_MODULES: dict[str, dict[str, Any]] = {
         "move_safe_cost": 110,
         "shrink_now_enabled": True,
         "shrink_now_cost": 100,
+        "scope_enabled": False,
+        "scope_cost": 50,
+        "scope_radius_m": 8,
     },
     "effects": {},
 }
@@ -122,6 +125,7 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("power_ups", "scan_count"): (1, 5),
     ("power_ups", "rescue_duration"): (15, 180),
     ("power_ups", "create_safe_radius_m"): (10, 80),
+    ("power_ups", "scope_radius_m"): (3, 15),
     ("zone_shrink", "every"): (1, 30),
     ("zone_shrink", "shrink_to"): (50, 95),
     ("zone_shrink", "min_radius_m"): (30, 500),

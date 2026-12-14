@@ -121,6 +121,7 @@ final class AppStore {
     var timeline: [TimelineEventDTO] = []
     var uwbPeers: [UWBPeer] = []
     var uwbDistance: [UUID: Double] = [:]
+    private var scopePulseWindupTask: Task<Void, Never>?
     private var tagAnnouncementExpiryTask: Task<Void, Never>?
     private var tagAnnouncementStartedAt: Date?
     private var seenTagAnnouncementSequences: Set<Int> = []
@@ -2042,28 +2043,47 @@ final class AppStore {
         TrackerAvailability.syncEnabled(in: &modules)
     }
 
+    var scopeEffectActive: Bool {
+        match?.snapshot.you.effects?.contains("scope") == true
+    }
+
+    private func pulseBubbleRadiusM() -> Double {
+        PulseTagRules.bubbleRadiusM(scopeActive: scopeEffectActive)
+    }
+
     /// True when Incognito pulse has at least one hider inside the UWB bubble.
     var pulseTagEnabled: Bool {
         guard TagChrome.usesPulseTagging(tagMethod: match?.snapshot.tagMethod),
               match?.snapshot.you.role == .seeker,
               match?.snapshot.phase == .active
         else { return false }
-        return PulseTagRules.pulseEnabled(distances: uwbDistance)
+        return PulseTagRules.pulseEnabled(
+            distances: uwbDistance,
+            radiusM: pulseBubbleRadiusM()
+        )
     }
 
     func pulseCandidates() -> [(UUID, Double)] {
-        PulseTagRules.inBubbleCandidates(distances: uwbDistance)
+        PulseTagRules.inBubbleCandidates(
+            distances: uwbDistance,
+            radiusM: pulseBubbleRadiusM()
+        )
     }
 
     /// Seeker pulse control in Incognito (`tag_method` `uwb_pulse`).
-    func pulseTag() {
+    func pulseTag(windupS: Double? = nil) {
         tagMessage = nil
         guard let id = match?.snapshot.gameId else { return }
         let candidates = pulseCandidates()
         guard !candidates.isEmpty else { return }
+        let windup = windupS ?? (scopeEffectActive ? PulseTagRules.scopeWindupMinimumS : nil)
         Task {
             do {
-                let view = try await service.claimPulse(gameID: id, candidates: candidates)
+                let view = try await service.claimPulse(
+                    gameID: id,
+                    candidates: candidates,
+                    windupS: windup
+                )
                 apply(view)
                 tagMessage = "Tag accepted."
             } catch let error as ServiceError {
@@ -2072,6 +2092,32 @@ final class AppStore {
                 tagMessage = "Could not send the tag."
             }
         }
+    }
+
+    /// Hold-to-pulse while Scope is active. Cancels when range drops or the finger lifts early.
+    func beginScopePulseHold() {
+        guard scopeEffectActive, scopePulseWindupTask == nil else { return }
+        scopePulseWindupTask = Task {
+            let deadline = ContinuousClock.now + .seconds(PulseTagRules.scopeWindupMinimumS)
+            while !Task.isCancelled {
+                if !pulseTagEnabled {
+                    cancelScopePulseHold()
+                    return
+                }
+                if ContinuousClock.now >= deadline {
+                    scopePulseWindupTask = nil
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    pulseTag(windupS: PulseTagRules.scopeWindupMinimumS)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    func cancelScopePulseHold() {
+        scopePulseWindupTask?.cancel()
+        scopePulseWindupTask = nil
     }
 
     func noteUWBDistance(id: UUID, meters: Double) {
@@ -2162,6 +2208,7 @@ final class AppStore {
         case .eliminated, .targetNotActive: return "That player is already out."
         case .wrongPhase: return "Tags are closed during this phase."
         case .needsTarget: return "No target."
+        case .windupIncomplete: return "Hold Pulse for a full second while Scope is active."
         default: return "The tag did not go through (\(code.rawValue))."
         }
     }

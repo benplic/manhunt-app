@@ -24,6 +24,7 @@ _POWER_TITLES = {
     "lockdown": "Lockdown",
     "move_safe": "Move safe",
     "shrink_now": "Shrink now",
+    "scope": "Scope",
 }
 
 
@@ -61,6 +62,13 @@ def _power_ups_fields() -> tuple[list[str], dict[str, Any]]:
                 "New safe radius", 10, 80, 30, step=5, suffix="m"
             )
             field_order.append("create_safe_radius_m")
+        elif power_id == "scope":
+            help_text = "Longer UWB pulse radius while active. Pulse needs a 1 s hold."
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["scope_radius_m"] = _int(
+                "Scope pulse radius", 3, 15, 8, step=1, suffix="m"
+            )
+            field_order.append("scope_radius_m")
     return field_order, fields
 
 

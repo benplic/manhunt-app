@@ -24,6 +24,7 @@ final class FakeGameService: GameService {
     private(set) var lastCreatePresetID: String?
     private(set) var lastCreateOverrides: [String: [String: RuleValue]]?
     private(set) var lastPulseCandidates: [(UUID, Double)]?
+    private(set) var lastPulseWindupS: Double?
     /// When set, the next pulse claim throws this error.
     var nextPulseError: ServiceError?
     private var issuedRefresh = "fake-refresh"
@@ -444,8 +445,13 @@ final class FakeGameService: GameService {
         return game.view()
     }
 
-    func claimPulse(gameID: UUID, candidates: [(UUID, Double)]) async throws -> PlayerViewDTO {
+    func claimPulse(
+        gameID: UUID,
+        candidates: [(UUID, Double)],
+        windupS: Double? = nil
+    ) async throws -> PlayerViewDTO {
         lastPulseCandidates = candidates
+        lastPulseWindupS = windupS
         if let nextPulseError {
             defer { self.nextPulseError = nil }
             throw nextPulseError

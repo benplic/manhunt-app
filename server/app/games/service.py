@@ -948,6 +948,7 @@ class GameService:
         candidates: list[tuple[UUID, float]],
         *,
         heading_deg: float | None = None,
+        windup_s: float | None = None,
     ) -> GameSession:
         """Resolve UWB candidates server-side, then persist even on a spent miss."""
         row, _ = await self.require_member(session, game_id, user)
@@ -962,7 +963,9 @@ class GameService:
         seeker_state = game.state.players.get(user.id)
         cooldown_before = seeker_state.pulse_ready_at_s if seeker_state else None
         try:
-            game.claim_pulse(user.id, candidates, heading_deg=heading_deg)
+            game.claim_pulse(
+                user.id, candidates, heading_deg=heading_deg, windup_s=windup_s
+            )
         except GameRuleError as exc:
             cooldown_after = (
                 game.state.players[user.id].pulse_ready_at_s
