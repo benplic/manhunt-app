@@ -49,6 +49,20 @@ struct LobbyView: View {
                         .foregroundStyle(HuntColor.muted)
                 }
 
+                if TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod) {
+                    Text(LobbyCopy.incognitoArriveTip)
+                        .font(.footnote)
+                        .foregroundStyle(HuntColor.muted)
+                        .accessibilityIdentifier("lobby-incognito-tip")
+                }
+
+                if store.match?.snapshot.you.proximityWarning == true {
+                    Text(LobbyCopy.proximityWarning)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(HuntColor.warning)
+                        .accessibilityIdentifier("lobby-proximity-warning")
+                }
+
                 // Everyone sees the live play-area size. Only the host gets the edit buttons.
                 if let radius = store.match?.snapshot.arena?.boundaryCircle?.radiusMeters {
                     Text("Play area: \(Int(radius.rounded())) m radius")
@@ -264,7 +278,9 @@ struct LobbyView: View {
             LobbyEditSheet(
                 kind: kind,
                 timers: store.match?.snapshot.timers,
-                radiusM: store.match?.snapshot.arena?.boundaryCircle?.radiusMeters
+                radiusM: store.match?.snapshot.arena?.boundaryCircle?.radiusMeters,
+                incognitoLobby: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod),
+                showRolesGlobally: Self.showRolesGlobally(from: store.modules)
             ) { editing = nil }
                 .presentationDetents([.medium])
         }
@@ -289,5 +305,12 @@ struct LobbyView: View {
         } message: {
             Text("Their pin stays on the map as “Blocked Player #…”. You can unblock them in Account.")
         }
+    }
+
+    private static func showRolesGlobally(from modules: [VisualModule]) -> Bool? {
+        guard let module = modules.first(where: { $0.id == "roles" }),
+              let row = module.rows.first(where: { $0.id == "show_roles_globally" })
+        else { return nil }
+        return row.flag
     }
 }

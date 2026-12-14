@@ -21,6 +21,8 @@ final class FakeGameService: GameService {
     private(set) var storedArenas: [Arena]
     private var games: [UUID: FakeGame] = [:]
     private var presetsSaved: [SavedPresetDTO] = []
+    private(set) var lastCreatePresetID: String?
+    private(set) var lastCreateOverrides: [String: [String: RuleValue]]?
     private var issuedRefresh = "fake-refresh"
     /// The known park lobby, created on init so join("park42") works before create.
     private let park = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCD")!
@@ -148,17 +150,24 @@ final class FakeGameService: GameService {
         presetID: String,
         overrides: [String: [String: RuleValue]]
     ) async throws -> PlayerViewDTO {
-        _ = overrides
-        return try createGameSync(arenaID: arenaID, presetID: presetID)
+        lastCreatePresetID = presetID
+        lastCreateOverrides = overrides
+        return try createGameSync(arenaID: arenaID, presetID: presetID, overrides: overrides)
     }
 
-    func createGameSync(arenaID: UUID, presetID: String) throws -> PlayerViewDTO {
+    func createGameSync(
+        arenaID: UUID,
+        presetID: String,
+        overrides: [String: [String: RuleValue]] = [:]
+    ) throws -> PlayerViewDTO {
+        lastCreatePresetID = presetID
+        lastCreateOverrides = overrides
         guard storedArenas.contains(where: { $0.id == arenaID }) else {
             throw ServiceError(code: .arenaNotFound, message: "Arena not found.")
         }
         let id = UUID()
         let you = signedIn?.displayName ?? "You"
-        let game = FakeGame(
+        var game = FakeGame(
             id: id,
             joinCode: JoinCode.generate(using: &rng),
             youAreHost: true,
@@ -167,6 +176,9 @@ final class FakeGameService: GameService {
                 FakePlayer(id: UUID(), name: "Riley Chen", role: .unassigned, isHost: false),
             ]
         )
+        if presetID == "incognito" {
+            game.tagMethod = "uwb_pulse"
+        }
         games[id] = game
         return game.view()
     }
@@ -431,6 +443,19 @@ final class FakeGameService: GameService {
 
     /// Tests hold the preset screen closed until the schema fetch finishes.
     var moduleFetchDelay: Duration = .zero
+
+    func listBuiltInPresets() async throws -> [BuiltInPresetDTO] {
+        [
+            BuiltInPresetDTO(id: "classic", name: "Classic Manhunt", blurb: nil, family: "short_term", modules: [:]),
+            BuiltInPresetDTO(
+                id: "incognito",
+                name: "Incognito",
+                blurb: HomeCopy.incognitoBlurb,
+                family: "short_term",
+                modules: BuiltInPreset.moduleOverrides(presetID: "incognito")
+            ),
+        ]
+    }
 
     func fetchModules() async throws -> [VisualModule] {
         if moduleFetchDelay > .zero {

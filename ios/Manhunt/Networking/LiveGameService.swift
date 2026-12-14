@@ -255,6 +255,10 @@ final class LiveGameService: GameService {
         socket.health()
     }
 
+    func listBuiltInPresets() async throws -> [BuiltInPresetDTO] {
+        try await client.get("/v1/presets")
+    }
+
     func fetchModules() async throws -> [VisualModule] {
         let response: ModulesResponse = try await client.get("/v1/modules")
         return ModuleForm.modules(from: response)

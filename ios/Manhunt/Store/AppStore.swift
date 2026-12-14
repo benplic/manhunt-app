@@ -889,9 +889,8 @@ final class AppStore {
     /// Short-term submode → arena + ruleset create screen.
     func beginCreate(submode: HomeSubmode) {
         createPresetID = submode.presetID
-        // TODO: Task 8 — load Incognito module defaults from /v1/presets when submode is incognito.
         screen = .createGame
-        Task { await refreshPresetEditor() }
+        Task { await loadCreatePresetModules() }
     }
 
     func backFromCreate() {
@@ -939,6 +938,44 @@ final class AppStore {
         if let saved = try? await service.savedPresets() {
             savedPresets = saved
         }
+    }
+
+    /// Fresh schema plus built-in preset defaults for the create screen.
+    func loadCreatePresetModules() async {
+        editingPresetID = nil
+        guard let schema = try? await service.fetchModules(), !schema.isEmpty else { return }
+        let presetModules = await builtInPresetModules(for: createPresetID)
+        modules = ModuleForm.apply(presetModules, to: schema)
+        if let saved = try? await service.savedPresets() {
+            savedPresets = saved
+        }
+    }
+
+    private func builtInPresetModules(for presetID: String) async -> [String: [String: RuleValue]] {
+        if let presets = try? await service.listBuiltInPresets(),
+           let match = presets.first(where: { $0.id == presetID }),
+           !match.modules.isEmpty || presetID == "classic" {
+            return match.modules
+        }
+        return BuiltInPreset.moduleOverrides(presetID: presetID)
+    }
+
+    /// Built-in preset fields the form cannot represent still ship on create (e.g. Dark `location_mode: off`).
+    static func createOverrides(
+        modules: [VisualModule],
+        arena: Arena?,
+        presetID: String
+    ) -> [String: [String: RuleValue]] {
+        var overrides = PresetOverrides.from(modules: modules, arena: arena)
+        let presetFields = BuiltInPreset.moduleOverrides(presetID: presetID)
+        for (moduleID, fields) in presetFields {
+            var merged = overrides[moduleID] ?? [:]
+            for (key, value) in fields {
+                merged[key] = value
+            }
+            overrides[moduleID] = merged
+        }
+        return overrides
     }
 
     func savePreset() async {
@@ -1070,8 +1107,12 @@ final class AppStore {
         }
         // Keep the live map boundary in sync with the arena used for create.
         self.arenaID = arenaID.uuidString
+        let overrides = Self.createOverrides(
+            modules: modules,
+            arena: selected,
+            presetID: presetID
+        )
         guard let fake else {
-            let overrides = PresetOverrides.from(modules: modules, arena: selected)
             Task {
                 guard await syncDisplayNameBeforeMatchIfNeeded() else { return }
                 await createMatchRemote(arenaID: arenaID, presetID: presetID, overrides: overrides)
@@ -1080,7 +1121,11 @@ final class AppStore {
         }
         syncDisplayNameBeforeMatchIfNeededSync()
         do {
-            let view = try fake.createGameSync(arenaID: arenaID, presetID: presetID)
+            let view = try fake.createGameSync(
+                arenaID: arenaID,
+                presetID: presetID,
+                overrides: overrides
+            )
             apply(view)
             screen = .lobby
         } catch {
@@ -1280,6 +1325,7 @@ final class AppStore {
         do {
             let view = try await service.updateRules(gameID: gameID, overrides: overrides)
             apply(view)
+            syncModules(from: overrides)
             note = "Rules updated."
             return true
         } catch let error as ServiceError {
@@ -1311,6 +1357,11 @@ final class AppStore {
             note = "Could not update the play area."
         }
         return false
+    }
+
+    /// Keep the host rules form aligned with lobby POST overrides.
+    private func syncModules(from overrides: [String: [String: RuleValue]]) {
+        modules = ModuleForm.apply(overrides, to: modules)
     }
 
     private static func lobbyEditCopy(for error: ServiceError) -> String {
@@ -1972,6 +2023,12 @@ final class AppStore {
     /// Host changed reveal mode: turn Tracker off when it would conflict.
     func syncTrackerAvailability() {
         TrackerAvailability.syncEnabled(in: &modules)
+    }
+
+    /// Seeker pulse control in Incognito. Task 9 wires UWB ranging and `claimPulse`.
+    func pulseTag() {
+        tagMessage = nil
+        // TODO: Task 9 — gather UWB candidates and POST claim_pulse.
     }
 
     func submitQR(_ token: String) {

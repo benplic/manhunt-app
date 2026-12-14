@@ -6,7 +6,9 @@
       "blurb": "How hiders and seekers are chosen in the lobby.",
       "field_order": [
         "mode",
-        "seeker_count"
+        "seeker_count",
+        "show_roles_globally",
+        "hunt_structure"
       ],
       "fields": {
         "mode": {
@@ -30,6 +32,24 @@
           "step": 1,
           "default": 1,
           "suffix": ""
+        },
+        "show_roles_globally": {
+          "type": "bool",
+          "title": "Show roles",
+          "default": true,
+          "help": "When off, Incognito hides other players' roles. Classic ignores this and keeps role labels."
+        },
+        "hunt_structure": {
+          "type": "enum",
+          "title": "Hunt structure",
+          "values": [
+            "teams"
+          ],
+          "default": "teams",
+          "labels": [
+            "Teams"
+          ],
+          "help": "P1 accepts teams only. Free-for-all and assigned targets are P2/P3."
         }
       }
     },

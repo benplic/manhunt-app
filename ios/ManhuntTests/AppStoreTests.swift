@@ -1200,6 +1200,7 @@ private final class CapturingLiveGameService: GameService {
     func demo(gameID: UUID, action: String, params: [String: RuleValue]) async throws -> PlayerViewDTO {
         throw stub
     }
+    func listBuiltInPresets() async throws -> [BuiltInPresetDTO] { throw stub }
     func fetchModules() async throws -> [VisualModule] { throw stub }
     func savePreset(name: String, modules: [String: [String: RuleValue]]) async throws -> SavedPresetDTO {
         throw stub

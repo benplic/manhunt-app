@@ -12,17 +12,21 @@ struct LobbyRuleDraft: Equatable {
     var timeLimitMinutes: Int
     /// Nil when hider reveals are off in this match, so there is no interval to edit.
     var revealIntervalS: Int?
+    /// Incognito-only lobby toggle; nil when the match is Classic QR.
+    var showRolesGlobally: Bool?
 
-    init(headStartS: Int, timeLimitMinutes: Int, revealIntervalS: Int?) {
+    init(headStartS: Int, timeLimitMinutes: Int, revealIntervalS: Int?, showRolesGlobally: Bool? = nil) {
         self.headStartS = headStartS
         self.timeLimitMinutes = timeLimitMinutes
         self.revealIntervalS = revealIntervalS
+        self.showRolesGlobally = showRolesGlobally
     }
 
-    init(timers: TimersDTO?) {
+    init(timers: TimersDTO?, showRolesGlobally: Bool? = nil) {
         headStartS = timers?.headStartS ?? 60
         timeLimitMinutes = Int(((Double(timers?.timeLimitS ?? 1800)) / 60).rounded())
         revealIntervalS = timers?.revealIntervalS
+        self.showRolesGlobally = showRolesGlobally
     }
 
     /// One message per field that is out of range. Empty means the draft can be sent.
@@ -56,6 +60,11 @@ struct LobbyRuleDraft: Equatable {
         }
         if let interval = revealIntervalS, interval != current.revealIntervalS {
             result["reveal_fuzzy"] = ["interval": .int(interval)]
+        }
+        if let showRoles = showRolesGlobally, showRoles != current.showRolesGlobally {
+            var roles = result["roles"] ?? [:]
+            roles["show_roles_globally"] = .bool(showRoles)
+            result["roles"] = roles
         }
         return result.isEmpty ? nil : result
     }

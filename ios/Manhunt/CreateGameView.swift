@@ -13,7 +13,13 @@ struct CreateGameView: View {
         let selectedSavedID = store.editingPresetID
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                ScreenHeader(title: "New game", subtitle: "Pick a park and a ruleset.", onBack: store.backFromCreate)
+                ScreenHeader(
+                    title: store.createPresetID == "incognito" ? HomeCopy.incognitoTitle : "New game",
+                    subtitle: store.createPresetID == "incognito"
+                        ? "Dark map and pulse tagging defaults. Tweak rules before you open the lobby."
+                        : "Pick a park and a ruleset.",
+                    onBack: store.backFromCreate
+                )
 
                 Text("ARENA")
                     .font(.caption.weight(.bold))

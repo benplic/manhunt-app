@@ -519,10 +519,13 @@ final class GameRulesTests: XCTestCase {
         XCTAssertEqual(store.joinCode, "PARK42")
     }
 
-    func testScanLabelIsAlwaysScanTag() {
-        XCTAssertEqual(TagChrome.scanLabel(tagMethod: "qr"), "Scan tag")
-        XCTAssertEqual(TagChrome.scanLabel(tagMethod: nil), "Scan tag")
-        XCTAssertEqual(TagChrome.scanLabel(tagMethod: "uwb"), "Scan tag")
+    func testTagChromeUsesPulseLabelForUwbPulse() {
+        XCTAssertEqual(TagChrome.seekerTagLabel(tagMethod: "qr"), "Scan tag")
+        XCTAssertEqual(TagChrome.seekerTagLabel(tagMethod: nil), "Scan tag")
+        XCTAssertEqual(TagChrome.seekerTagLabel(tagMethod: "uwb_pulse"), "Pulse")
+        XCTAssertTrue(TagChrome.showsQRScan(tagMethod: "qr"))
+        XCTAssertFalse(TagChrome.showsQRScan(tagMethod: "uwb_pulse"))
+        XCTAssertFalse(TagChrome.showsHiderTagCode(tagMethod: "uwb_pulse"))
     }
 
     func testOpenChainShowsBothEndsBeforeTheTriangleCloses() {

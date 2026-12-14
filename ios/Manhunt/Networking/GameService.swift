@@ -42,12 +42,22 @@ protocol GameService: AnyObject {
         zoneId: String?
     ) async throws -> PlayerViewDTO
     func demo(gameID: UUID, action: String, params: [String: RuleValue]) async throws -> PlayerViewDTO
+    func listBuiltInPresets() async throws -> [BuiltInPresetDTO]
     func fetchModules() async throws -> [VisualModule]
     func savePreset(name: String, modules: [String: [String: RuleValue]]) async throws -> SavedPresetDTO
     func updatePreset(id: String, name: String, modules: [String: [String: RuleValue]]) async throws -> SavedPresetDTO
     func deletePreset(id: String) async throws
     func savedPresets() async throws -> [SavedPresetDTO]
     func refresh(refreshToken: String) async throws -> AuthOut
+}
+
+/// Row from `GET /v1/presets` (classic, incognito, …).
+struct BuiltInPresetDTO: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var blurb: String?
+    var family: String?
+    var modules: [String: [String: RuleValue]]
 }
 
 struct SavedPresetDTO: Codable, Equatable, Identifiable {

@@ -15,7 +15,7 @@ final class HomeNavigationTests: XCTestCase {
     }
 
     @MainActor
-    func testShortTermFamilyThenIncognitoCreateSetsPreset() {
+    func testShortTermFamilyThenIncognitoCreateSetsPreset() async {
         let store = AppStore.makePreview()
         store.signInPreview()
         XCTAssertEqual(store.homeRoute, .families)
@@ -26,6 +26,38 @@ final class HomeNavigationTests: XCTestCase {
         store.beginCreate(submode: .incognito)
         XCTAssertEqual(store.screen, .createGame)
         XCTAssertEqual(store.createPresetID, "incognito")
+
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            let rolesHidden = store.modules.first { $0.id == "roles" }?
+                .rows.first { $0.id == "show_roles_globally" }?.flag == false
+            if rolesHidden == true { break }
+            await Task.yield()
+        }
+        let roles = store.modules.first { $0.id == "roles" }?
+            .rows.first { $0.id == "show_roles_globally" }
+        XCTAssertEqual(roles?.flag, false)
+        let powerUps = store.modules.first { $0.id == "power_ups" }
+        XCTAssertEqual(powerUps?.enabled, false)
+    }
+
+    @MainActor
+    func testIncognitoCreateSendsPresetIDAndTagMethod() async {
+        let fake = FakeGameService()
+        let store = AppStore(service: fake)
+        store.signInPreview()
+        store.beginCreate(submode: .incognito)
+        let deadline = Date().addingTimeInterval(2)
+        while store.modules.first(where: { $0.id == "roles" }) == nil, Date() < deadline {
+            await Task.yield()
+        }
+        store.openLobbyAsHost()
+        XCTAssertEqual(fake.lastCreatePresetID, "incognito")
+        XCTAssertEqual(
+            fake.lastCreateOverrides?["reveal_fuzzy"]?["location_mode"],
+            .string("off")
+        )
+        XCTAssertEqual(store.match?.snapshot.tagMethod, "uwb_pulse")
     }
 
     @MainActor

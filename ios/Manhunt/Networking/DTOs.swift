@@ -269,6 +269,8 @@ struct YouDTO: Codable {
     var tauntCooldownS: Int? = nil
     /// Host turned taunts off; nil on older servers decodes as absent (show button).
     var tauntEnabled: Bool? = nil
+    /// Incognito lobby-only soft stigma when within ~5 m of another player.
+    var proximityWarning: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case playerId = "player_id"
@@ -282,6 +284,7 @@ struct YouDTO: Codable {
         case effectRemaining = "effect_remaining"
         case tauntCooldownS = "taunt_cooldown_s"
         case tauntEnabled = "taunt_enabled"
+        case proximityWarning = "proximity_warning"
     }
 }
 

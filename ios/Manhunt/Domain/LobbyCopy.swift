@@ -1,0 +1,10 @@
+import Foundation
+
+enum LobbyCopy {
+    /// Soft social norm for Incognito lobbies (design spec: arrive separately).
+    static let incognitoArriveTip =
+        "Join from home when you can. Spread out, and don’t coordinate outfits before you start."
+
+    static let proximityWarning =
+        "You may be too close to someone in this lobby. Spread out before the hunt starts."
+}

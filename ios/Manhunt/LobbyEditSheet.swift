@@ -26,16 +26,30 @@ struct LobbyEditSheet: View {
     @State private var radiusM: Double
     @State private var isSaving = false
     private let initialRadiusM: Double?
+    private let incognitoLobby: Bool
 
-    init(kind: LobbyEditKind, timers: TimersDTO?, radiusM: Double?, dismiss: @escaping () -> Void) {
+    init(
+        kind: LobbyEditKind,
+        timers: TimersDTO?,
+        radiusM: Double?,
+        incognitoLobby: Bool,
+        showRolesGlobally: Bool?,
+        dismiss: @escaping () -> Void
+    ) {
         self.kind = kind
         self.dismiss = dismiss
+        self.incognitoLobby = incognitoLobby
         initialRadiusM = radiusM
-        _draft = State(initialValue: LobbyRuleDraft(timers: timers))
+        _draft = State(initialValue: LobbyRuleDraft(timers: timers, showRolesGlobally: showRolesGlobally))
         _radiusM = State(initialValue: radiusM ?? 400)
     }
 
-    private var current: LobbyRuleDraft { LobbyRuleDraft(timers: store.match?.snapshot.timers) }
+    private var current: LobbyRuleDraft {
+        LobbyRuleDraft(
+            timers: store.match?.snapshot.timers,
+            showRolesGlobally: incognitoLobby ? Self.showRolesGlobally(from: store.modules) : nil
+        )
+    }
 
     var body: some View {
         NavigationStack {
@@ -87,6 +101,18 @@ struct LobbyEditSheet: View {
                 }
             }
         }
+        if incognitoLobby {
+            Section("Incognito") {
+                Toggle(
+                    "Show roles to everyone",
+                    isOn: Binding(
+                        get: { draft.showRolesGlobally ?? false },
+                        set: { draft.showRolesGlobally = $0 }
+                    )
+                )
+                .accessibilityIdentifier("lobby-show-roles-globally")
+            }
+        }
         ForEach(draft.errors(against: current), id: \.self) { message in
             Text(message)
                 .font(.footnote)
@@ -119,6 +145,13 @@ struct LobbyEditSheet: View {
             guard let existing = initialRadiusM else { return false }
             return ArenaValidator.isValidPlayRadius(radiusM) && radiusM != existing
         }
+    }
+
+    private static func showRolesGlobally(from modules: [VisualModule]) -> Bool? {
+        guard let module = modules.first(where: { $0.id == "roles" }),
+              let row = module.rows.first(where: { $0.id == "show_roles_globally" })
+        else { return nil }
+        return row.flag
     }
 
     private func apply() {
