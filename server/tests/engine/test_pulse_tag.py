@@ -12,7 +12,7 @@ from app.engine.recovery import rebuild_session
 from app.engine.session import GameSession
 from app.errors import ErrorCode, GameRuleError
 from app.presets.incognito import incognito_preset
-from tests.engine.helpers import meters, reading, run_for, square, two_player_hunt
+from tests.engine.helpers import gazebo_arena, meters, reading, run_for, square, two_player_hunt
 
 
 def _incognito_hunt(
@@ -226,3 +226,75 @@ def test_pulse_replay_restores_a_miss_cooldown_and_a_hit() -> None:
     )
     assert cooled.state.players[hider].status == "active"
     assert cooled.state.players[seeker].pulse_ready_at_s == armed
+
+
+def test_pulse_skips_nearer_safe_zone_hider() -> None:
+    """A nearer hider a dry check_tag would reject does not block a taggable one."""
+    session, clock, seeker, (near, far) = _incognito_hunt("Riley", "Casey")
+    session.state.arena = gazebo_arena()
+    # Gazebo is a 15 m safe circle at (100, 101). Far is 20 m north, outside it.
+    _place(session, clock, seeker, 100, 100)
+    _place(session, clock, near, 100, 101)
+    _place(session, clock, far, 100, 120)
+    run_for(session, clock, 1)
+    assert session.state.players[near].safe_zone_id is not None
+    assert session.state.players[far].safe_zone_id is None
+
+    session.claim_pulse(seeker, [(near, 0.8), (far, 2.2)])
+
+    assert session.state.players[far].status == "eliminated"
+    assert session.state.players[near].status == "active"
+    assert session.state.players[seeker].pulse_ready_at_s is None
+    assert session.state.players[seeker].points == 25
+
+
+def test_pulse_only_protected_hiders_need_target_without_cooldown() -> None:
+    session, clock, seeker, (hider,) = _incognito_hunt("Riley")
+    session.state.arena = gazebo_arena()
+    _place(session, clock, seeker, 100, 100)
+    _place(session, clock, hider, 100, 101)
+    run_for(session, clock, 1)
+    assert session.state.players[hider].safe_zone_id is not None
+
+    with pytest.raises(GameRuleError) as exc:
+        session.claim_pulse(seeker, [(hider, 1.0)])
+    assert exc.value.code == ErrorCode.NEEDS_TARGET
+    assert session.state.players[hider].status == "active"
+    assert session.state.players[seeker].pulse_ready_at_s is None
+
+
+def test_pulse_ignores_non_finite_peer_range() -> None:
+    session, clock, seeker, (hider, other) = _incognito_hunt("Riley", "Casey")
+    _place(session, clock, seeker, 100, 100)
+    _place(session, clock, hider, 100, 101)
+    _place(session, clock, other, 100, 102)
+
+    session.claim_pulse(seeker, [(hider, float("nan")), (other, 1.4)])
+
+    assert session.state.players[other].status == "eliminated"
+    assert session.state.players[hider].status == "active"
+
+    session2, clock2, seeker2, (alone,) = _incognito_hunt("Riley")
+    _place(session2, clock2, seeker2, 100, 100)
+    _place(session2, clock2, alone, 100, 101)
+    with pytest.raises(GameRuleError) as exc:
+        session2.claim_pulse(seeker2, [(alone, float("nan")), (alone, float("inf"))])
+    assert exc.value.code == ErrorCode.NEEDS_TARGET
+    assert session2.state.players[seeker2].pulse_ready_at_s is None
+    assert session2.state.players[alone].status == "active"
+
+
+def test_pulse_teammate_only_bubble_needs_target() -> None:
+    """Teams P1: another seeker in the bubble is not a target and does not arm cooldown."""
+    session, clock, seeker, (ally, hider) = _incognito_hunt("Avery", "Riley")
+    session.set_role(ally, "seeker")
+    _place(session, clock, seeker, 100, 100)
+    _place(session, clock, ally, 100, 101)
+    _place(session, clock, hider, 100, 180)
+
+    with pytest.raises(GameRuleError) as exc:
+        session.claim_pulse(seeker, [(ally, 0.4), (hider, 9.0)])
+    assert exc.value.code == ErrorCode.NEEDS_TARGET
+    assert session.state.players[seeker].pulse_ready_at_s is None
+    assert session.state.players[hider].status == "active"
+    assert session.state.players[ally].status == "active"

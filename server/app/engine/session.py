@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 from datetime import datetime
 from typing import Any
@@ -284,14 +285,15 @@ class GameSession:
     def _arm_pulse_miss(self, claim: TagClaim, code: ErrorCode) -> None:
         """Spend the cooldown when a real pulse was rejected, not on a bad QR token.
 
-        A missing peer range is NOT_IN_RANGE too, but it is a malformed claim,
-        so it does not start the timer. An empty bubble never reaches here.
+        A missing or non-finite peer range is NOT_IN_RANGE too, but it is a
+        malformed claim, so it does not start the timer. An empty bubble
+        never reaches here.
         """
         if str(self.module_settings("tag_policy").get("method", "qr")) != "uwb_pulse":
             return
         if code not in {ErrorCode.NOT_IN_RANGE, ErrorCode.NOT_IN_PAIRING_RANGE}:
             return
-        if claim.peer_range_m is None:
+        if claim.peer_range_m is None or not math.isfinite(claim.peer_range_m):
             return
         seeker = self.state.players.get(claim.seeker_id)
         if seeker is None:

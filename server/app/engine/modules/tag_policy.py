@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from app.engine.geo import ACCURACY_CUTOFF_M, distance_m
@@ -76,8 +77,11 @@ def resolve_pulse_target(
 
     Nobody inside the radius is NEEDS_TARGET and does not spend the cooldown.
     Someone inside the radius who fails GPS pairing is NOT_IN_PAIRING_RANGE
-    and does spend it. Teams P1 tags hiders only; a teammate in the bubble
-    is skipped so the failure stays "no target" rather than an ally tell.
+    and does spend it. After pairing, a hider a dry check_tag would reject
+    (safe zone, shield, and the other vetoes) is skipped. The nearest hider
+    who would pass is tagged. If every paired hider is vetoed, the pulse is
+    NEEDS_TARGET and does not start the timer. Teams P1 tags hiders only; a
+    teammate in the bubble is skipped so the failure stays "no target".
     """
     seeker = s.state.players.get(seeker_id)
     if seeker is None:
@@ -94,7 +98,9 @@ def resolve_pulse_target(
     for raw in candidates:
         player_id = raw[0]
         range_m = float(raw[1])
-        if range_m < 0 or range_m > radius:
+        # NaN compares false to both bounds, so it must be dropped before the
+        # bubble test or it sorts ahead of a real peer range.
+        if not math.isfinite(range_m) or range_m < 0 or range_m > radius:
             continue
         hider = s.state.players.get(player_id)
         if hider is None or hider.role != "hider" or hider.status != "active":
@@ -111,9 +117,31 @@ def resolve_pulse_target(
     if not eligible:
         arm_pulse_cooldown(s, seeker)
         raise GameRuleError(ErrorCode.NOT_IN_PAIRING_RANGE)
-    eligible.sort(key=lambda item: (item[0], str(item[1])))
-    range_m, player_id = eligible[0]
+    taggable = [
+        (range_m, player_id)
+        for range_m, player_id in eligible
+        if _pulse_claim_would_pass(s, seeker_id, player_id, range_m)
+    ]
+    if not taggable:
+        raise GameRuleError(ErrorCode.NEEDS_TARGET)
+    taggable.sort(key=lambda item: (item[0], str(item[1])))
+    range_m, player_id = taggable[0]
     return player_id, range_m
+
+
+def _pulse_claim_would_pass(
+    s: GameSession,
+    seeker_id: Any,
+    hider_id: Any,
+    range_m: float,
+) -> bool:
+    """Dry check_tag. Does not arm cooldown or apply the tag.
+
+    The nearest in-bubble hider can be in a safe zone or shielded. Falling
+    through to the next hider who passes is what claim_tag would accept.
+    """
+    claim = TagClaim(seeker_id, hider_id, peer_range_m=range_m)
+    return all(module.check_tag(s, claim) is None for module in s.modules)
 
 
 def arm_pulse_cooldown(s: GameSession, seeker: PlayerState) -> None:
@@ -188,8 +216,9 @@ def _check_pulse(s: GameSession, claim: TagClaim, settings: dict[str, Any]) -> E
         return ErrorCode.COOLING_DOWN
     radius = float(settings.get("radius_m", 3))
     peer = claim.peer_range_m
-    # Missing range is a malformed claim, not a spent shot. Out of radius is a miss.
-    if peer is None or peer < 0 or peer > radius:
+    # Missing or non-finite range is a malformed claim, not a spent shot.
+    # Out of radius is a miss. NaN compares false to both bounds.
+    if peer is None or not math.isfinite(peer) or peer < 0 or peer > radius:
         return ErrorCode.NOT_IN_RANGE
     pairing_m = float(settings.get("pairing_m", 30))
     if not gps_pairing_ok(seeker, hider, pairing_m):

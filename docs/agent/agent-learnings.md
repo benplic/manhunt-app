@@ -152,3 +152,6 @@ Vitest has no layout engine, so `LiveMapCss.test.ts` can only pin the CSS text (
 
 ### 2026-11-25 — Fixed `settle()` sleeps fail on the CI runner
 `GameSocketHealthTests.testFailuresAccumulateWhileFlappingAndResetAfterAStableConnection` slept 0.4 s and expected one refused connect to have been counted. It passed on a Mac and on one CI run, then failed on the next (`XCTAssertGreaterThanOrEqual failed: ("0") is less than ("1")`, iOS job on `afeadf7`). Poll for the condition with a timeout (`waitUntil` in that file) instead of sleeping a fixed time. Other tests in that file still use `settle()` for "nothing should happen" checks, which is fine; only waits for something to happen need polling.
+
+### 2026-12-13 — NaN passes a `peer < 0 or peer > radius` check
+`float('nan')` is not less than 0 and not greater than the radius, so a NaN `peer_range_m` entered the pulse bubble and sorted ahead of a real range. Reject with `math.isfinite` before the comparison. `tests/engine/test_pulse_tag.py::test_pulse_ignores_non_finite_peer_range` failed until that guard. The same comparison in `_check_pulse` needs it, or a direct `claim_tag` with NaN is treated as in range.
