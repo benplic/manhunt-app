@@ -49,13 +49,21 @@ class TagPolicyModule(BaseModule):
         else:
             hider.status = "eliminated"
         grant_points(seeker, 25)
+        payload: dict = {
+            "text": f"{seeker.display_name} tagged {hider.display_name}.",
+            "announcement": "player_tagged",
+            "subject_name": hider.display_name,
+        }
+        # Pulse tags name only the two people in the tag. The broadcast path
+        # reads these ids and drops names for everyone else. Classic QR stays
+        # a single named announce, so it does not carry the marker.
+        if str(self.settings.get("method", "qr")) == "uwb_pulse":
+            payload["tag_method"] = "uwb_pulse"
+            payload["tagger_id"] = str(seeker.player_id)
+            payload["target_id"] = str(hider.player_id)
         s.emit(
             "tag",
-            {
-                "text": f"{seeker.display_name} tagged {hider.display_name}.",
-                "announcement": "player_tagged",
-                "subject_name": hider.display_name,
-            },
+            payload,
             player_id=hider.player_id,
             tone="success",
         )

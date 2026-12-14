@@ -12,7 +12,7 @@ from app.engine.session import consume_location_reset, movement_too_fast, note_p
 from app.engine.state import LocationReading
 from app.errors import ApiError, GameRuleError
 from app.playtest_log import client_fields, get_playtest_log, safe_exc_message, sanitize_client
-from app.realtime.manager import SessionManager, envelope, serialize_event
+from app.realtime.manager import SessionManager, envelope, serialize_event_for
 
 log = logging.getLogger("manhunt.realtime")
 
@@ -165,7 +165,7 @@ def bind_ws(manager: SessionManager, get_settings):
                     cursor = max(cursor, event.seq)
                     if not visible_to(event, user_id):
                         continue
-                    await ws.send_json(envelope("event", serialize_event(event)))
+                    await ws.send_json(envelope("event", serialize_event_for(event, user_id)))
             manager.attach(game_id, user_id, ws, client)
             get_playtest_log().ws_connected(
                 game_id,

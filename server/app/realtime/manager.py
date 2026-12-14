@@ -315,7 +315,7 @@ class SessionManager:
                 demo_controls_enabled=self.demo_controls_enabled,
             )
             event_frames = [
-                envelope("event", serialize_event(event))
+                envelope("event", serialize_event_for(event, player_id))
                 for event in events
                 if visible_to(event, player_id)
             ]
@@ -651,17 +651,51 @@ def envelope(type: str, data: dict[str, Any]) -> dict[str, Any]:
     return {"type": type, "data": data}
 
 
+# Shown to players who were not the tagger or the tagged player. No names.
+_ANONYMOUS_TAG_TEXT = "A tag happened nearby."
+
+
 def serialize_event(event: GameEvent) -> dict[str, Any]:
+    """Unscoped frame. Wire paths pass the viewer so pulse tags can drop names."""
+    return serialize_event_for(event, None)
+
+
+def serialize_event_for(event: GameEvent, viewer_id: UUID | None) -> dict[str, Any]:
+    """Event frame for one recipient.
+
+    A `uwb_pulse` tag keeps the named line for the tagger and the tagged player.
+    Everyone else gets an anonymous signal. Other tag methods stay named for all.
+    """
+    payload = event.payload
+    text = event.text
+    subject_name = payload.get("subject_name")
+    if _anonymous_pulse_tag(payload, viewer_id):
+        text = _ANONYMOUS_TAG_TEXT
+        subject_name = None
     return {
         "seq": event.seq,
         "type": event.type,
-        "text": event.text,
+        "text": text,
         "tone": event.tone,
         "at": event.created_at.isoformat() if event.created_at else None,
         "player_id": str(event.player_id) if event.player_id else None,
-        "announcement": event.payload.get("announcement"),
-        "subject_name": event.payload.get("subject_name"),
+        "announcement": payload.get("announcement"),
+        "subject_name": subject_name,
     }
+
+
+def _anonymous_pulse_tag(payload: dict[str, Any], viewer_id: UUID | None) -> bool:
+    if payload.get("tag_method") != "uwb_pulse":
+        return False
+    if viewer_id is None:
+        # No recipient: do not invent a named frame. Callers on the wire pass an id.
+        return True
+    involved = {
+        str(payload.get("tagger_id") or ""),
+        str(payload.get("target_id") or ""),
+    }
+    involved.discard("")
+    return str(viewer_id) not in involved
 
 
 # Silence unused import; token TTL is 30s as specified.
