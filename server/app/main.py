@@ -7,6 +7,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI, Request
@@ -14,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.staticfiles import StaticFiles
 
 from app.arenas.routes import bind_arena_routes
 from app.auth.deps import bind_current_user
@@ -277,6 +279,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 }
             }
         )
+
+    assets_root = Path(__file__).resolve().parent.parent / "assets"
+    if assets_root.is_dir():
+        app.mount("/static", StaticFiles(directory=assets_root), name="static")
 
     @app.get("/healthz")
     @app.get("/v1/healthz")
