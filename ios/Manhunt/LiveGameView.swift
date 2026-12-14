@@ -49,7 +49,10 @@ struct LiveGameView: View {
                 glidePeople: true,
                 zoneShrink: store.zoneShrinkClock,
                 lockdownActive: lockdownActive,
-                pingIntervalS: FixFreshness.pingInterval(timers: snapshot?.timers)
+                pingIntervalS: FixFreshness.pingInterval(timers: snapshot?.timers),
+                floors: store.mapArena.floors,
+                defaultFloorId: store.mapArena.defaultFloorId,
+                overlayBaseURL: URL(string: store.serverURL)
             )
             .ignoresSafeArea()
 

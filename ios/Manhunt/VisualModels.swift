@@ -45,6 +45,19 @@ struct VisualArena: Identifiable, Hashable {
     var boundary: [VisualPoint]
     var zones: [VisualZone]
     var boundaryCircle: CircleBoundary? = nil
+    var floors: [ArenaFloor] = []
+    var defaultFloorId: String? = nil
+
+    func resolvedFloor(selectedId: String?) -> ArenaFloor? {
+        guard !floors.isEmpty else { return nil }
+        if let selectedId, let match = floors.first(where: { $0.id == selectedId }) {
+            return match
+        }
+        if let defaultFloorId, let match = floors.first(where: { $0.id == defaultFloorId }) {
+            return match
+        }
+        return floors.first
+    }
 
     var region: MKCoordinateRegion {
         let points = boundary.isEmpty ? [VisualPoint(latitude: 40.6616, longitude: -73.9688)] : boundary

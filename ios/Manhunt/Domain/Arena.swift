@@ -61,6 +61,35 @@ struct CircleBoundary: Codable, Hashable, Sendable {
     }
 }
 
+struct FloorOverlay: Hashable, Sendable, Codable {
+    var asset: String
+    var northWest: GeoPoint
+    var southEast: GeoPoint
+    var bearingDeg: Double = 0
+
+    enum CodingKeys: String, CodingKey {
+        case asset
+        case northWest = "north_west"
+        case southEast = "south_east"
+        case bearingDeg = "bearing_deg"
+    }
+}
+
+struct ArenaLandmark: Identifiable, Hashable, Sendable, Codable {
+    var id: String
+    var name: String
+    var lat: Double
+    var lon: Double
+    var kind: String
+}
+
+struct ArenaFloor: Identifiable, Hashable, Sendable, Codable {
+    var id: String
+    var name: String
+    var overlay: FloorOverlay?
+    var landmarks: [ArenaLandmark] = []
+}
+
 struct Arena: Identifiable, Hashable, Sendable, Codable {
     var id: UUID
     var name: String
@@ -68,10 +97,13 @@ struct Arena: Identifiable, Hashable, Sendable, Codable {
     var zones: [ArenaZone]
     var version: Int?
     var boundaryCircle: CircleBoundary?
+    var floors: [ArenaFloor] = []
+    var defaultFloorId: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, boundary, zones, version
+        case id, name, boundary, zones, version, floors
         case boundaryCircle = "boundary_circle"
+        case defaultFloorId = "default_floor_id"
     }
 
     init(
@@ -80,7 +112,9 @@ struct Arena: Identifiable, Hashable, Sendable, Codable {
         boundary: Polygon,
         zones: [ArenaZone],
         version: Int? = nil,
-        boundaryCircle: CircleBoundary? = nil
+        boundaryCircle: CircleBoundary? = nil,
+        floors: [ArenaFloor] = [],
+        defaultFloorId: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -88,6 +122,8 @@ struct Arena: Identifiable, Hashable, Sendable, Codable {
         self.zones = zones
         self.version = version
         self.boundaryCircle = boundaryCircle
+        self.floors = floors
+        self.defaultFloorId = defaultFloorId
     }
 
     init(from decoder: Decoder) throws {
@@ -103,6 +139,8 @@ struct Arena: Identifiable, Hashable, Sendable, Codable {
         zones = try container.decodeIfPresent([ArenaZone].self, forKey: .zones) ?? []
         version = try container.decodeIfPresent(Int.self, forKey: .version)
         boundaryCircle = try container.decodeIfPresent(CircleBoundary.self, forKey: .boundaryCircle)
+        floors = try container.decodeIfPresent([ArenaFloor].self, forKey: .floors) ?? []
+        defaultFloorId = try container.decodeIfPresent(String.self, forKey: .defaultFloorId)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -113,6 +151,22 @@ struct Arena: Identifiable, Hashable, Sendable, Codable {
         try container.encode(zones, forKey: .zones)
         try container.encodeIfPresent(version, forKey: .version)
         try container.encodeIfPresent(boundaryCircle, forKey: .boundaryCircle)
+        if !floors.isEmpty {
+            try container.encode(floors, forKey: .floors)
+        }
+        try container.encodeIfPresent(defaultFloorId, forKey: .defaultFloorId)
+    }
+
+    /// Picks the floor to draw for the map; nil when the arena has no floor metadata.
+    func resolvedFloor(selectedId: String?) -> ArenaFloor? {
+        guard !floors.isEmpty else { return nil }
+        if let selectedId, let match = floors.first(where: { $0.id == selectedId }) {
+            return match
+        }
+        if let defaultFloorId, let match = floors.first(where: { $0.id == defaultFloorId }) {
+            return match
+        }
+        return floors.first
     }
 
     /// Equator-flat 200 m square used by tests and the fake service.
@@ -184,7 +238,9 @@ struct Arena: Identifiable, Hashable, Sendable, Codable {
             place: place,
             boundary: boundary.vertices.map { VisualPoint(latitude: $0.latitude, longitude: $0.longitude) },
             zones: zones.map { $0.asVisual() },
-            boundaryCircle: boundaryCircle
+            boundaryCircle: boundaryCircle,
+            floors: floors,
+            defaultFloorId: defaultFloorId
         )
     }
 }
