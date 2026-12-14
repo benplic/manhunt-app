@@ -32,6 +32,12 @@ def _listen_nearby_for(session: GameSession, viewer: PlayerState) -> int | None:
     return _listen_band(session, viewer.player_id)
 
 
+def _footprints_for(session: GameSession, viewer: PlayerState) -> dict | None:
+    from app.engine.modules.power_ups import footprint_trail_for
+
+    return footprint_trail_for(session, viewer.player_id)
+
+
 def build_view(
     session: GameSession,
     viewer_id: UUID,
@@ -113,6 +119,8 @@ def build_view(
             "taunt_enabled": bool(session.module_settings("points").get("taunt_enabled", True)),
             "proximity_warning": _lobby_proximity_warning(session, viewer),
             "listen_nearby": _listen_nearby_for(session, viewer),
+            "tripwire_alert": viewer.tripwire_alert,
+            "footprints": _footprints_for(session, viewer),
         },
         "arena": _arena_for_view(session),
         "players": players,
@@ -338,6 +346,8 @@ def _power_ups_for(session: GameSession, viewer: PlayerState) -> list[dict]:
         "shrink_now": "Shrink now",
         "scope": "Scope",
         "listen": "Listen",
+        "tripwire": "Tripwire",
+        "footprints": "Footprints",
     }
     tracker_ok = tracker_allowed(session=session)
     rows = []

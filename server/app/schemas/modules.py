@@ -26,6 +26,8 @@ _POWER_TITLES = {
     "shrink_now": "Shrink now",
     "scope": "Scope",
     "listen": "Listen",
+    "tripwire": "Tripwire",
+    "footprints": "Footprints",
 }
 
 
@@ -84,6 +86,28 @@ def _power_ups_fields() -> tuple[list[str], dict[str, Any]]:
                 help_text="When on, the first blocked UWB pulse removes Shield (Incognito).",
             )
             field_order.append("shield_pulse_block")
+        elif power_id == "tripwire":
+            help_text = "Short-lived annulus; private anonymous alert when someone crosses."
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["tripwire_duration"] = _int("Tripwire life", 30, 180, 90, step=15, suffix="s")
+            fields["tripwire_max_active"] = _int("Max active wires", 1, 5, 2, step=1)
+            fields["tripwire_inner_m"] = _int("Band inner", 2, 20, 4, step=1, suffix="m")
+            fields["tripwire_outer_m"] = _int("Band outer", 5, 30, 12, step=1, suffix="m")
+            field_order.extend(
+                [
+                    "tripwire_duration",
+                    "tripwire_max_active",
+                    "tripwire_inner_m",
+                    "tripwire_outer_m",
+                ]
+            )
+        elif power_id == "footprints":
+            help_text = "Breadcrumbs on a target (~20–45 s). Blind Lobby picks nearest unknown."
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["footprints_window_s"] = _int(
+                "Footprint window", 20, 45, int(base["duration"] or 30), step=5, suffix="s"
+            )
+            field_order.append("footprints_window_s")
     return field_order, fields
 
 

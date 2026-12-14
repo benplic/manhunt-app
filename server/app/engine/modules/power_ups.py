@@ -6,11 +6,19 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from uuid import UUID, uuid4
 
 from app.engine.arena import ArenaZone, CircleShape, ZoneKind, clip_arena
+from app.engine.blind_lobby import blind_lobby_enabled, identity_visible
 from app.engine.geo import ACCURACY_CUTOFF_M, GeoPoint, contains, distance_m
 from app.engine.modules.base import BaseModule, TagClaim
 from app.engine.modules.effects import add_effect, has_effect
 from app.engine.modules.zone_shrink import advance_shrink_schedule, apply_scheduled_shrink
-from app.engine.state import RevealPin
+from app.engine.state import (
+    FootprintPoint,
+    FootprintTrail,
+    LocationReading,
+    PlayerState,
+    RevealPin,
+    TripwireBand,
+)
 from app.errors import ErrorCode, GameRuleError
 
 if TYPE_CHECKING:
@@ -89,6 +97,22 @@ CATALOG: dict[str, dict[str, Any]] = {
         "cooldown": 45,
         "needs_target": False,
     },
+    "tripwire": {
+        "role": "hider",
+        "cost": 40,
+        "duration": 90,
+        "cooldown": 30,
+        "needs_target": True,
+        "target": "point",
+    },
+    "footprints": {
+        "role": "seeker",
+        "cost": 45,
+        "duration": 30,
+        "cooldown": 60,
+        "needs_target": False,
+        "target": "player_optional",
+    },
 }
 
 
@@ -144,6 +168,12 @@ class PowerUpsModule(BaseModule):
 
     def on_tick(self, s: GameSession) -> None:
         _refresh_listen_bands(s)
+        _tick_tripwires(s)
+        _tick_footprints(s)
+
+    def on_location(self, s: GameSession, p: PlayerState, r: LocationReading) -> None:
+        _check_tripwire_crosses(s, p, r)
+        _record_footprint_reading(s, p, r)
 
     def check_tag(self, s: GameSession, claim: TagClaim) -> ErrorCode | None:
         hider = s.state.players.get(claim.hider_id)
@@ -223,6 +253,10 @@ def apply_purchase(s: GameSession, player_id, power_id: str, **kwargs: Any) -> N
         listen_s = int(pu_settings.get("listen_duration", duration or 10))
         _arm_timed(s, player_id, "listen", listen_s, on=player)
         player.listen_nearby_band = _listen_band(s, player_id)
+    elif power_id == "tripwire":
+        _place_tripwire(s, player_id, kwargs)
+    elif power_id == "footprints":
+        _start_footprints(s, player_id, kwargs)
     s.emit("purchase", {"power": power_id, "text": f"{player.display_name} armed {power_id}."})
     s._note_input("purchase", {"player_id": str(player_id), "power_id": power_id, **kwargs})
 
@@ -242,11 +276,15 @@ def _arm_timed(
 
 def _require_target(spec: dict[str, Any], kwargs: dict[str, Any]) -> None:
     if not spec["needs_target"]:
+        if spec.get("target") == "player_optional":
+            return
         return
     kind = spec.get("target", "point")
     if kind == "player":
         if kwargs.get("target_player_id") is None:
             raise GameRuleError(ErrorCode.NEEDS_TARGET)
+    elif kind == "player_optional":
+        return
     elif kind == "zone_point":
         if kwargs.get("zone_id") is None or kwargs.get("lat") is None or kwargs.get("lon") is None:
             raise GameRuleError(ErrorCode.NEEDS_TARGET)
@@ -378,6 +416,198 @@ def _listen_band(s: GameSession, viewer_id) -> int:
     if count >= 2:
         return 2
     return count
+
+
+def _tripwire_settings(s: GameSession) -> dict[str, Any]:
+    return s.module_settings("power_ups")
+
+
+def _place_tripwire(s: GameSession, owner_id, kwargs: dict[str, Any]) -> None:
+    settings = _tripwire_settings(s)
+    max_active = int(settings.get("tripwire_max_active", 2))
+    owned = [w for w in s.state.tripwires if w.owner_id == owner_id]
+    if len(owned) >= max_active:
+        raise GameRuleError(ErrorCode.VALIDATION_FAILED, "Too many tripwires active.")
+    point = GeoPoint(lat=float(kwargs["lat"]), lon=float(kwargs["lon"]))
+    if not contains(point, s.state.arena.boundary):
+        raise GameRuleError(ErrorCode.TARGET_OUTSIDE)
+    duration = int(settings.get("tripwire_duration", CATALOG["tripwire"]["duration"] or 90))
+    inner_m = float(settings.get("tripwire_inner_m", 4))
+    outer_m = float(settings.get("tripwire_outer_m", 12))
+    s.state.tripwires.append(
+        TripwireBand(
+            wire_id=uuid4(),
+            owner_id=owner_id,
+            lat=point.lat,
+            lon=point.lon,
+            inner_radius_m=inner_m,
+            outer_radius_m=outer_m,
+            expires_at_game_s=s.state.game_elapsed_s + duration,
+        )
+    )
+
+
+def _tick_tripwires(s: GameSession) -> None:
+    now = s.state.game_elapsed_s
+    live: list[TripwireBand] = []
+    for wire in s.state.tripwires:
+        owner = s.state.players.get(wire.owner_id)
+        if owner is None:
+            continue
+        if owner.bounds_phase != "inside":
+            continue
+        if wire.expires_at_game_s > now:
+            live.append(wire)
+    s.state.tripwires = live
+
+
+def _in_tripwire_band(wire: TripwireBand, reading: LocationReading) -> bool:
+    center = GeoPoint(lat=wire.lat, lon=wire.lon)
+    dist = distance_m(center, reading.point)
+    return wire.inner_radius_m <= dist <= wire.outer_radius_m
+
+
+def _tripwire_crosser_ok(s: GameSession, owner_id, crosser: PlayerState) -> bool:
+    if crosser.player_id == owner_id or crosser.status != "active":
+        return False
+    owner = s.state.players.get(owner_id)
+    if owner is None or owner.status != "active":
+        return False
+    if owner.role == crosser.role and owner.role not in {"unassigned"}:
+        return False
+    if owner.role == "unassigned" or crosser.role == "unassigned":
+        return False
+    return owner.role != crosser.role
+
+
+def _check_tripwire_crosses(s: GameSession, mover: PlayerState, reading: LocationReading) -> None:
+    if mover.status != "active":
+        return
+    for wire in s.state.tripwires:
+        inside_now = _in_tripwire_band(wire, reading)
+        was_inside = mover.player_id in wire.inside_player_ids
+        if inside_now:
+            wire.inside_player_ids.add(mover.player_id)
+        else:
+            wire.inside_player_ids.discard(mover.player_id)
+        if not inside_now or was_inside:
+            continue
+        if mover.player_id in wire.tripped_player_ids:
+            continue
+        if not _tripwire_crosser_ok(s, wire.owner_id, mover):
+            continue
+        wire.tripped_player_ids.add(mover.player_id)
+        owner = s.state.players.get(wire.owner_id)
+        if owner is not None:
+            owner.tripwire_alert = {"anonymous": True}
+
+
+def _resolve_footprint_target(s: GameSession, seeker_id, kwargs: dict[str, Any]) -> UUID:
+    raw = kwargs.get("target_player_id")
+    if raw is not None:
+        target_id = UUID(str(raw))
+        target = s.state.players.get(target_id)
+        if target is None or target.status != "active":
+            raise GameRuleError(ErrorCode.TARGET_NOT_ACTIVE)
+        if target.player_id == seeker_id:
+            raise GameRuleError(ErrorCode.NEEDS_TARGET)
+        return target_id
+    seeker = s.state.players[seeker_id]
+    preset = s.state.preset
+    blind = blind_lobby_enabled(preset)
+    candidates: list[tuple[float, UUID]] = []
+    seeker_fix = seeker.location or seeker.last_precise
+    for other in s.state.players.values():
+        if other.player_id == seeker_id or other.status != "active":
+            continue
+        if blind and identity_visible(preset, seeker, other):
+            continue
+        if not blind and other.role == seeker.role and seeker.role != "unassigned":
+            continue
+        fix = other.location or other.last_precise
+        if seeker_fix is None or fix is None:
+            dist = float("inf")
+        else:
+            dist = distance_m(seeker_fix.point, fix.point)
+        candidates.append((dist, other.player_id))
+    if not candidates:
+        raise GameRuleError(ErrorCode.NEEDS_TARGET)
+    candidates.sort(key=lambda item: (item[0], str(item[1])))
+    return candidates[0][1]
+
+
+def _start_footprints(s: GameSession, seeker_id, kwargs: dict[str, Any]) -> None:
+    settings = _tripwire_settings(s)
+    target_id = _resolve_footprint_target(s, seeker_id, kwargs)
+    window_s = int(settings.get("footprints_window_s", CATALOG["footprints"]["duration"] or 30))
+    s.state.footprint_trails = [
+        t for t in s.state.footprint_trails if t.owner_id != seeker_id
+    ]
+    s.state.footprint_trails.append(
+        FootprintTrail(
+            owner_id=seeker_id,
+            target_id=target_id,
+            expires_at_game_s=s.state.game_elapsed_s + window_s,
+        )
+    )
+
+
+def _tick_footprints(s: GameSession) -> None:
+    now = s.state.game_elapsed_s
+    window_s = int(_tripwire_settings(s).get("footprints_window_s", 30))
+    cutoff = now - window_s
+    live: list[FootprintTrail] = []
+    for trail in s.state.footprint_trails:
+        target = s.state.players.get(trail.target_id)
+        if target is None or target.status == "signal_lost":
+            continue
+        if trail.expires_at_game_s <= now:
+            continue
+        trail.points = [p for p in trail.points if p.recorded_at_game_s >= cutoff]
+        live.append(trail)
+    s.state.footprint_trails = live
+
+
+def _record_footprint_reading(
+    s: GameSession, mover: PlayerState, reading: LocationReading
+) -> None:
+    now = s.state.game_elapsed_s
+    for trail in s.state.footprint_trails:
+        if trail.target_id != mover.player_id or trail.expires_at_game_s <= now:
+            continue
+        trail.points.append(
+            FootprintPoint(
+                lat=reading.lat,
+                lon=reading.lon,
+                recorded_at_game_s=now,
+            )
+        )
+
+
+def footprint_trail_for(s: GameSession, viewer_id) -> dict[str, Any] | None:
+    now = s.state.game_elapsed_s
+    for trail in s.state.footprint_trails:
+        if trail.owner_id != viewer_id or trail.expires_at_game_s <= now:
+            continue
+        target = s.state.players.get(trail.target_id)
+        if target is None or target.status == "signal_lost":
+            return None
+        viewer = s.state.players[viewer_id]
+        target_name = display_name_for_view(s, viewer, target)
+        return {
+            "target_name": target_name,
+            "points": [
+                {"lat": p.lat, "lon": p.lon, "age_s": max(0, now - p.recorded_at_game_s)}
+                for p in trail.points
+            ],
+        }
+    return None
+
+
+def display_name_for_view(s: GameSession, viewer: PlayerState, player: PlayerState) -> str:
+    from app.engine.blind_lobby import display_name_for
+
+    return display_name_for(s.state.preset, s.state, viewer, player)
 
 
 def _scan(s: GameSession, seeker_id) -> None:

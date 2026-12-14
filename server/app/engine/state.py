@@ -26,6 +26,36 @@ class LocationReading:
 
 
 @dataclass
+class TripwireBand:
+    wire_id: UUID
+    owner_id: UUID
+    lat: float
+    lon: float
+    inner_radius_m: float
+    outer_radius_m: float
+    expires_at_game_s: int
+    # Crossers who already triggered this wire (one alert each).
+    tripped_player_ids: set[UUID] = field(default_factory=set)
+    # Players currently inside the annulus (for enter detection).
+    inside_player_ids: set[UUID] = field(default_factory=set)
+
+
+@dataclass
+class FootprintPoint:
+    lat: float
+    lon: float
+    recorded_at_game_s: int
+
+
+@dataclass
+class FootprintTrail:
+    owner_id: UUID
+    target_id: UUID
+    expires_at_game_s: int
+    points: list[FootprintPoint] = field(default_factory=list)
+
+
+@dataclass
 class RevealPin:
     reveal_id: UUID
     player_id: UUID
@@ -91,6 +121,8 @@ class PlayerState:
     listen_until_s: int | None = None
     # While Listen is active: 0, 1, or 2 meaning 2+ others in the UWB bubble.
     listen_nearby_band: int | None = None
+    # Set when someone trips this player's wire; private to owner in build_view.
+    tripwire_alert: dict[str, Any] | None = None
     lockdown_until_s: int | None = None
     taunt_until_s: int | None = None
     # Game second when another taunt is allowed. Separate from the reveal window.
@@ -144,6 +176,8 @@ class GameState:
     lobby_starts_in_s: int | None = None
     time_limit_remaining_s: int | None = None
     players: dict[UUID, PlayerState] = field(default_factory=dict)
+    tripwires: list[TripwireBand] = field(default_factory=list)
+    footprint_trails: list[FootprintTrail] = field(default_factory=list)
     reveals: list[RevealPin] = field(default_factory=list)
     # Seeker pins for hiders. Separate from `reveals` so the two intervals do not share a list.
     seeker_reveals: list[RevealPin] = field(default_factory=list)
