@@ -229,6 +229,10 @@ Scott, about 4:32 PM America/New_York: do not drop unseen alerts. Queue them, an
 
 Scott's answers, America/New_York, about 6:16 PM. Repeats of the same news for one player (for example many "went dark" events) show as one alert entry. A tag takes priority: it interrupts a ping flash instead of waiting for its 4 seconds. Both match the current queue code on iOS and web.
 
+### 2026-12-13 — Incognito Mode MVP authorized
+
+Scott asked to implement the Incognito design end-to-end (P1 then P2 then P3) via subagent-driven development and return only when critical or when an MVP exists. Working title remains Incognito. Classic stays QR-only. Incognito play is iOS-only; web shows iPhone required. Post-v1 spectacle (Blind Lobby vignette, role-reveal animation, Camera/Smoke/Quiet step) stays deferred. Human gates (park playtest, TestFlight, etc.) stay open.
+
 ## Not settled
 
-Nothing from that question remains open. Ask again only when he states a new goal.
+Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones.

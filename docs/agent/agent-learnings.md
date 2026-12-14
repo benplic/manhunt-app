@@ -155,3 +155,6 @@ Vitest has no layout engine, so `LiveMapCss.test.ts` can only pin the CSS text (
 
 ### 2026-12-13 — NaN passes a `peer < 0 or peer > radius` check
 `float('nan')` is not less than 0 and not greater than the radius, so a NaN `peer_range_m` entered the pulse bubble and sorted ahead of a real range. Reject with `math.isfinite` before the comparison. `tests/engine/test_pulse_tag.py::test_pulse_ignores_non_finite_peer_range` failed until that guard. The same comparison in `_check_pulse` needs it, or a direct `claim_tag` with NaN is treated as in range.
+
+### 2026-12-13 — Incognito SDD: composer + robust briefs
+Incognito P1–P3 ran on worktree `.worktrees/incognito-mode-p1` / branch `cursor/incognito-mode-p1-2a9d`. Implementers on `composer-2.5` need a `composer-contract.md` plus expanded task briefs (acceptance tests, exact interfaces from prior tasks, do-not list). Thin plan excerpts alone under-specify HTTP wiring (e.g. cone `heading_deg` on `PulseIn`). HTTP pulse must call `claim_pulse`, not client-chosen `claim_tag`.
