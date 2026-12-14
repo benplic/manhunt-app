@@ -229,9 +229,17 @@ Scott, about 4:32 PM America/New_York: do not drop unseen alerts. Queue them, an
 
 Scott's answers, America/New_York, about 6:16 PM. Repeats of the same news for one player (for example many "went dark" events) show as one alert entry. A tag takes priority: it interrupts a ping flash instead of waiting for its 4 seconds. Both match the current queue code on iOS and web.
 
+### 2026-11-26 — Rescue revives eliminated hiders; event log folds on Results
+
+Scott, America/New_York, answering the question form: Rescue targets are converted seekers still hunting and eliminated hiders, in every mode (`_rescuable` on the server). The original convert-only wording is superseded. The event log folds open on tap on the Results screens (iOS and web). The live Log chip keeps its sheet.
+
 ### 2026-12-13 — Incognito Mode MVP authorized
 
 Scott asked to implement the Incognito design end-to-end (P1 then P2 then P3) via subagent-driven development and return only when critical or when an MVP exists. Working title remains Incognito. Classic stays QR-only. Incognito play is iOS-only; web shows iPhone required. Post-v1 spectacle (Blind Lobby vignette, role-reveal animation, Camera/Smoke/Quiet step) stays deferred. Human gates (park playtest, TestFlight, etc.) stay open.
+
+### 2026-12-14 — Stay signed in; mode select first on Home
+
+Scott: after login, Short-term / Long-term mode select should be the first home action. Sign-in should remember the session (checkbox) until Sign out, not prompt again on every app reload.
 
 ## Not settled
 
