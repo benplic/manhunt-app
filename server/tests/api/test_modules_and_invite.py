@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 
@@ -38,7 +38,11 @@ def test_modules_schema_lists_classic_ids(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     ids = set(body["modules"].keys())
-    assert {"roles", "head_start", "power_ups", "reveal_fuzzy", "zone_shrink"} <= ids
+    assert {"roles", "head_start", "power_ups", "reveal_fuzzy", "zone_shrink", "floors"} <= ids
+    floors = body["modules"]["floors"]
+    assert floors["fields"]["enforced"]["title"] == "Enforce floors"
+    assert floors["fields"]["enforced"]["default"] is False
+    assert "out of bounds" in floors["blurb"]
     location_mode = body["modules"]["reveal_fuzzy"]["fields"]["location_mode"]
     assert location_mode["values"] == ["fuzzy", "precise", "hot_cold"]
     assert "Hot/cold" in location_mode["help"]
@@ -70,6 +74,20 @@ def test_modules_schema_lists_classic_ids(client: TestClient) -> None:
     details = association.json()["applinks"]["details"][0]
     assert "H366S3X2VW.app.manhunt.ios" in details["appIDs"]
     assert details["components"][0]["/"] == "/join/*"
+
+
+def test_classic_create_keeps_floors_enforced_false(client: TestClient) -> None:
+    host = _auth(client)
+    headers = {"Authorization": f"Bearer {host['access_token']}"}
+    arena = client.post("/v1/arenas", json=arena_to_dict(square()), headers=headers)
+    game = client.post(
+        "/v1/games",
+        json={"arena_id": arena.json()["id"], "preset_id": "classic"},
+        headers=headers,
+    )
+    assert game.status_code == 200, game.text
+    modules = client.app.state.manager.sessions[UUID(game.json()["id"])].state.preset["modules"]
+    assert modules["floors"]["enforced"] is False
 
 
 def test_saved_preset_and_invite(client: TestClient) -> None:

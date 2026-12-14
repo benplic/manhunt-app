@@ -1446,6 +1446,7 @@ class GameService:
                     "shrink_to": 75,
                     "min_radius_m": 60,
                 },
+                "floors": {"enforced": True},
             }
         )
         row = GameRow(

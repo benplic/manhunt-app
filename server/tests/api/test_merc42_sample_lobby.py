@@ -97,6 +97,7 @@ def test_merc42_uses_circle_zones_and_shrink(client: TestClient) -> None:
     assert shrink["enabled"] is True
     assert shrink["every"] == 1
     assert game.state.preset["modules"]["head_start"]["seeker_lock"] == "spawn_zone"
+    assert game.state.preset["modules"]["floors"]["enforced"] is True
 
     view = client.get(f"/v1/games/{game_id}", headers=headers).json()
     assert view["arena"]["boundary_circle"] is not None
