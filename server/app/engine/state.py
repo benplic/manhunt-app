@@ -26,6 +26,36 @@ class LocationReading:
 
 
 @dataclass
+class TripwireBand:
+    wire_id: UUID
+    owner_id: UUID
+    lat: float
+    lon: float
+    inner_radius_m: float
+    outer_radius_m: float
+    expires_at_game_s: int
+    # Crossers who already triggered this wire (one alert each).
+    tripped_player_ids: set[UUID] = field(default_factory=set)
+    # Players currently inside the annulus (for enter detection).
+    inside_player_ids: set[UUID] = field(default_factory=set)
+
+
+@dataclass
+class FootprintPoint:
+    lat: float
+    lon: float
+    recorded_at_game_s: int
+
+
+@dataclass
+class FootprintTrail:
+    owner_id: UUID
+    target_id: UUID
+    expires_at_game_s: int
+    points: list[FootprintPoint] = field(default_factory=list)
+
+
+@dataclass
 class RevealPin:
     reveal_id: UUID
     player_id: UUID
@@ -65,6 +95,10 @@ class PlayerState:
     converted_from_hider: bool = False
     points: int = 0
     points_earned: int = 0
+    # Successful eliminate tags (pulse or QR) for FFA / Assigned Targets scoring.
+    eliminations: int = 0
+    # Game second when status became eliminated; used for survival tiebreaks.
+    eliminated_at_game_s: int | None = None
     location: LocationReading | None = None
     last_precise: LocationReading | None = None
     bounds_phase: str = "inside"
@@ -83,10 +117,27 @@ class PlayerState:
     radar_until_s: int | None = None
     jammer_until_s: int | None = None
     tracker_until_s: int | None = None
+    scope_until_s: int | None = None
+    listen_until_s: int | None = None
+    # While Listen is active: 0, 1, or 2 meaning 2+ others in the UWB bubble.
+    listen_nearby_band: int | None = None
+    # Set when someone trips this player's wire; private to owner in build_view.
+    tripwire_alert: dict[str, Any] | None = None
     lockdown_until_s: int | None = None
     taunt_until_s: int | None = None
     # Game second when another taunt is allowed. Separate from the reveal window.
     taunt_cooldown_until_s: int | None = None
+    blown_cover_until_s: int | None = None
+    # Wall time when consecutive over-threshold samples started (not game seconds).
+    blown_cover_fast_since_at: datetime | None = None
+    blown_cover_ref_lat: float | None = None
+    blown_cover_ref_lon: float | None = None
+    blown_cover_ref_at: datetime | None = None
+    # Game second when the next UWB pulse is allowed. None means ready now.
+    # A rejected in-bubble pulse sets this; a successful pulse clears it.
+    pulse_ready_at_s: int | None = None
+    # Nearby Interaction discovery token from this phone. Not logged or persisted.
+    uwb_token: str | None = None
     cooldowns: dict[str, int] = field(default_factory=dict)
     close_near_since_s: int | None = None
     last_survival_award_s: int = 0
@@ -97,6 +148,14 @@ class PlayerState:
     battery: float | None = None
     # Consecutive accurate in-spawn location fixes. Spawn lock needs 2 before counting.
     spawn_in_streak: int = 0
+    # Blind Lobby: player ids whose display names this viewer may see after a tag they joined.
+    blind_lobby_known: set[UUID] = field(default_factory=set)
+    # Walkie-Talkie: pending mutual-activate window ends at this game second.
+    walkie_armed_until_s: int | None = None
+    # Walkie-Talkie: permanent name + location share for the rest of the hunt.
+    walkie_linked: set[UUID] = field(default_factory=set)
+    # Assigned Targets hunt structure: whom this player may pulse-tag next.
+    current_target_id: UUID | None = None
 
 
 @dataclass
@@ -121,6 +180,8 @@ class GameState:
     lobby_starts_in_s: int | None = None
     time_limit_remaining_s: int | None = None
     players: dict[UUID, PlayerState] = field(default_factory=dict)
+    tripwires: list[TripwireBand] = field(default_factory=list)
+    footprint_trails: list[FootprintTrail] = field(default_factory=list)
     reveals: list[RevealPin] = field(default_factory=list)
     # Seeker pins for hiders. Separate from `reveals` so the two intervals do not share a list.
     seeker_reveals: list[RevealPin] = field(default_factory=list)

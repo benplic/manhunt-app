@@ -36,7 +36,7 @@ struct LobbyView: View {
                 }
 
                 HStack {
-                    Label("\(store.players.count) players", systemImage: "person.2")
+                    Label("\(store.lobbyPlayerCount) players", systemImage: "person.2")
                     Spacer()
                     Text(store.isHost ? "You are hosting" : "\(store.hostName) is hosting")
                 }
@@ -47,6 +47,51 @@ struct LobbyView: View {
                     Text(RulesSummary.line(timers: timers))
                         .font(.footnote)
                         .foregroundStyle(HuntColor.muted)
+                }
+
+                if TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod) {
+                    Text(LobbyCopy.incognitoArriveTip)
+                        .font(.footnote)
+                        .foregroundStyle(HuntColor.muted)
+                        .accessibilityIdentifier("lobby-incognito-tip")
+                }
+
+                if store.match?.snapshot.you.proximityWarning == true {
+                    Text(LobbyCopy.proximityWarning)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(HuntColor.warning)
+                        .accessibilityIdentifier("lobby-proximity-warning")
+                }
+
+                if Self.showBlindLobbyControls(store: store) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if store.isHost, store.lobbyPlayerCount == 1,
+                           store.match?.snapshot.blindLobby != true {
+                            Text(LobbyCopy.blindLobbyPrompt)
+                                .font(.footnote)
+                                .foregroundStyle(HuntColor.muted)
+                                .accessibilityIdentifier("lobby-blind-lobby-prompt")
+                        }
+                        if store.isHost {
+                            Toggle(
+                                "Blind Lobby",
+                                isOn: Binding(
+                                    get: { store.match?.snapshot.blindLobby == true },
+                                    set: { enabled in
+                                        Task { await store.setBlindLobby(enabled: enabled) }
+                                    }
+                                )
+                            )
+                            .disabled(store.lobbyPlayerCount > 1)
+                            .tint(HuntColor.signal)
+                            .accessibilityIdentifier("lobby-blind-lobby-toggle")
+                        } else if store.match?.snapshot.blindLobby == true {
+                            Text("Blind Lobby is on. Names stay hidden until a tag you're in.")
+                                .font(.footnote)
+                                .foregroundStyle(HuntColor.muted)
+                                .accessibilityIdentifier("lobby-blind-lobby-guest-note")
+                        }
+                    }
                 }
 
                 // Everyone sees the live play-area size. Only the host gets the edit buttons.
@@ -264,7 +309,9 @@ struct LobbyView: View {
             LobbyEditSheet(
                 kind: kind,
                 timers: store.match?.snapshot.timers,
-                radiusM: store.match?.snapshot.arena?.boundaryCircle?.radiusMeters
+                radiusM: store.match?.snapshot.arena?.boundaryCircle?.radiusMeters,
+                incognitoLobby: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod),
+                hostOverrides: store.hostLobbyOverrides
             ) { editing = nil }
                 .presentationDetents([.medium])
         }
@@ -290,4 +337,9 @@ struct LobbyView: View {
             Text("Their pin stays on the map as “Blocked Player #…”. You can unblock them in Account.")
         }
     }
+
+    private static func showBlindLobbyControls(store: AppStore) -> Bool {
+        TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+    }
+
 }

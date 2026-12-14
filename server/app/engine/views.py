@@ -5,11 +5,50 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.engine.arena import ZoneKind, arena_to_dict
+from app.engine.blind_lobby import blind_lobby_enabled, display_name_for, identity_visible
+from app.engine.geo import ACCURACY_CUTOFF_M, GeoPoint, distance_m
+from app.engine.modules.effects import has_effect
 from app.engine.modules.head_start import spawn_clock_held
 from app.engine.modules.zone_policy import safe_zones_active
 from app.engine.modules.zone_shrink import zone_shrink_schedule
 from app.engine.session import GameSession
 from app.engine.state import PlayerState
+from app.engine.uwb import select_uwb_peers
+
+# Incognito lobby only. iOS shows: "You may be too close to someone..."
+# No penalty, no other-player name, no map pins.
+_LOBBY_PROXIMITY_WARNING_M = 5.0
+
+
+def has_listen_effect(session: GameSession, viewer_id: UUID) -> bool:
+    return has_effect(session, "listen", owner_id=viewer_id)
+
+
+def _listen_nearby_for(session: GameSession, viewer: PlayerState) -> int | None:
+    if not has_listen_effect(session, viewer.player_id):
+        return None
+    from app.engine.modules.power_ups import _listen_band
+
+    return _listen_band(session, viewer.player_id)
+
+
+def _you_assigned_target(session: GameSession, viewer: PlayerState) -> dict[str, str]:
+    """Expose ring target on ``you`` for Assigned Targets hunt structure."""
+    structure = str(session.module_settings("roles").get("hunt_structure", "teams"))
+    if structure != "assigned_targets":
+        return {}
+    target_id = viewer.current_target_id
+    if target_id is None:
+        return {}
+    if session.state.phase not in {"head_start", "active", "paused"}:
+        return {}
+    return {"current_target_id": str(target_id)}
+
+
+def _footprints_for(session: GameSession, viewer: PlayerState) -> dict | None:
+    from app.engine.modules.power_ups import footprint_trail_for
+
+    return footprint_trail_for(session, viewer.player_id)
 
 
 def build_view(
@@ -21,16 +60,23 @@ def build_view(
     state = session.state
     viewer = state.players[viewer_id]
     players = [
-        _player_row(state, viewer, player) for player in state.players.values()
+        _player_row(session, viewer, player) for player in state.players.values()
     ]
-    reveals = [
-        _reveal_row(state, pin)
-        for pin in state.reveals
-        if viewer.role == "seeker" or pin.player_id == viewer_id
-    ]
+    reveal_settings = session.module_settings("reveal_fuzzy")
+    seeker_reveal_settings = session.module_settings("reveal_seekers")
+    # Dark (location_mode off) never ships hunt pins, even if a tick left one behind.
+    hider_pins_off = str(reveal_settings.get("location_mode", "fuzzy")) == "off"
+    seeker_pins_off = str(seeker_reveal_settings.get("location_mode", "off")) == "off"
+    reveals: list[dict] = []
+    if not hider_pins_off:
+        reveals = [
+            _reveal_row(session, viewer, pin)
+            for pin in state.reveals
+            if viewer.role == "seeker" or pin.player_id == viewer_id
+        ]
     # Seeker pins are for hiders. Seekers keep seeing only hider pins.
-    if viewer.role == "hider":
-        reveals.extend(_reveal_row(state, pin) for pin in state.seeker_reveals)
+    if viewer.role == "hider" and not seeker_pins_off:
+        reveals.extend(_reveal_row(session, viewer, pin) for pin in state.seeker_reveals)
     you_safe = None
     if viewer.safe_zone_id is not None:
         you_safe = {
@@ -53,7 +99,7 @@ def build_view(
         for power_id, ready_at in viewer.cooldowns.items()
         if ready_at > now
     }
-    return {
+    view: dict = {
         "game_id": str(state.game_id),
         "join_code": state.join_code,
         "phase": state.phase,
@@ -84,9 +130,16 @@ def build_view(
             "cooldowns": cooldowns,
             "taunt_cooldown_s": taunt_cooldown_s,
             "taunt_enabled": bool(session.module_settings("points").get("taunt_enabled", True)),
+            "proximity_warning": _lobby_proximity_warning(session, viewer),
+            "listen_nearby": _listen_nearby_for(session, viewer),
+            "tripwire_alert": viewer.tripwire_alert,
+            "footprints": _footprints_for(session, viewer),
+            **_you_assigned_target(session, viewer),
         },
         "arena": _arena_for_view(session),
         "players": players,
+        "player_count": len(state.players),
+        "blind_lobby": blind_lobby_enabled(state.preset),
         "reveals": reveals,
         "banners": [
             {
@@ -99,32 +152,108 @@ def build_view(
             for b in state.banners
         ],
         # Public timed effects (shield, lockdown, …) so every role can show a countdown.
-        "active_effects": _active_effects(state, viewer),
+        "active_effects": _active_effects(session, viewer),
         "result": result,
         "power_ups": _power_ups_for(session, viewer),
         "demo": _build_demo(session, viewer, demo_controls_enabled=demo_controls_enabled),
     }
+    if peers := _uwb_peers_for_view(session, viewer_id):
+        view["uwb_peers"] = peers
+    return view
 
 
-def _player_row(state, viewer: PlayerState, player: PlayerState) -> dict:
+def _uwb_peers_for_view(session: GameSession, viewer_id: UUID) -> list[dict[str, str]] | None:
+    """Closest opposite-role NI tokens during Incognito hunt phases only."""
+    if not _is_incognito(session):
+        return None
+    if session.state.phase not in {"head_start", "active"}:
+        return None
+    selected = select_uwb_peers(session.state.players.values())
+    peers = selected.get(viewer_id)
+    if not peers:
+        return None
+    return peers
+
+
+def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) -> dict:
+    # Incognito secrecy contract: other players' role is JSON null (Python None).
+    # The viewer still gets their own role on you.role and on their own row.
+    # Classic ignores show_roles_globally and keeps labels. A missing flag means show.
+    state = session.state
+    role = player.role
+    if _hide_other_role(session, viewer, player):
+        role = None
     return {
         "player_id": str(player.player_id),
-        "display_name": player.display_name,
+        "display_name": display_name_for(state.preset, state, viewer, player),
         # Wired for clients; photo upload is intentionally not shipped yet.
         "avatar_url": None,
-        "role": player.role,
+        "role": role,
         "status": player.status,
         "is_host": player.is_host,
         "points": player.points,
         "points_earned": player.points_earned,
         # Hiders need this to pick a Rescue target; seekers gain nothing sensitive.
         "converted_from_hider": bool(player.converted_from_hider),
-        "location": _visible_location(state, viewer, player),
+        "location": _visible_location(session.state, viewer, player),
     }
 
 
-def _reveal_row(state, pin) -> dict:
+def _is_incognito(session: GameSession) -> bool:
+    tag_method = str(session.module_settings("tag_policy").get("method", "qr"))
+    preset_id = str(session.state.preset.get("id", ""))
+    return tag_method == "uwb_pulse" or preset_id == "incognito"
+
+
+def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerState) -> bool:
+    """True when this row must omit role for Incognito secrecy."""
+    if player.player_id == viewer.player_id:
+        return False
+    preset = session.state.preset
+    if blind_lobby_enabled(preset) and not identity_visible(preset, viewer, player):
+        return True
+    roles = session.module_settings("roles")
+    if roles.get("show_roles_globally", True) is not False:
+        return False
+    if not _is_incognito(session):
+        return False
+    if roles.get("teammates_know_teams", True) is not False:
+        # Teammates share a role label; unassigned is not a team.
+        if (
+            viewer.role == player.role
+            and viewer.role != "unassigned"
+            and player.role != "unassigned"
+        ):
+            return False
+    return True
+
+
+def _lobby_proximity_warning(session: GameSession, viewer: PlayerState) -> bool:
+    state = session.state
+    if state.phase != "lobby" or not _is_incognito(session):
+        return False
+    viewer_fix = viewer.location or viewer.last_precise
+    if viewer_fix is None or viewer_fix.accuracy_m > ACCURACY_CUTOFF_M:
+        return False
+    here = GeoPoint(lat=viewer_fix.lat, lon=viewer_fix.lon)
+    for other in state.players.values():
+        if other.player_id == viewer.player_id:
+            continue
+        other_fix = other.location or other.last_precise
+        if other_fix is None or other_fix.accuracy_m > ACCURACY_CUTOFF_M:
+            continue
+        there = GeoPoint(lat=other_fix.lat, lon=other_fix.lon)
+        if distance_m(here, there) <= _LOBBY_PROXIMITY_WARNING_M:
+            return True
+    return False
+
+
+def _reveal_row(session: GameSession, viewer: PlayerState, pin) -> dict:
+    state = session.state
     player = state.players.get(pin.player_id)
+    name = ""
+    if player is not None:
+        name = display_name_for(state.preset, state, viewer, player)
     return {
         "reveal_id": str(pin.reveal_id),
         "player_id": str(pin.player_id),
@@ -132,14 +261,14 @@ def _reveal_row(state, pin) -> dict:
         "lon": pin.lon,
         "radius_m": pin.radius_m,
         "expires_in_s": max(0, pin.expires_at_game_s - state.game_elapsed_s),
-        "display_name": player.display_name if player is not None else "",
+        "display_name": name,
     }
 
 
 # Effects every viewer may see with a countdown. Keep this tight: attributed
 # jammer/taunt would leak tactics seekers did not already have. Radar/tracker
 # stay owner-only via you.effects.
-_PUBLIC_EFFECT_TYPES = frozenset({"shield", "lockdown"})
+_PUBLIC_EFFECT_TYPES = frozenset({"shield", "lockdown", "blown_cover"})
 
 
 def _effects_for(state, viewer: PlayerState) -> list[str]:
@@ -176,8 +305,9 @@ def _effect_remaining_for(state, viewer: PlayerState) -> dict[str, int]:
     return remaining
 
 
-def _active_effects(state, viewer: PlayerState) -> list[dict]:
+def _active_effects(session: GameSession, viewer: PlayerState) -> list[dict]:
     """Timed effects visible on the HUD. Owner always sees own; everyone sees public types."""
+    state = session.state
     now = state.game_elapsed_s
     rows: list[dict] = []
     for effect in state.effects:
@@ -187,11 +317,14 @@ def _active_effects(state, viewer: PlayerState) -> list[dict]:
         if effect.type not in _PUBLIC_EFFECT_TYPES and effect.owner_id != viewer.player_id:
             continue
         owner = state.players.get(effect.owner_id)
+        owner_name = ""
+        if owner is not None:
+            owner_name = display_name_for(state.preset, state, viewer, owner)
         rows.append(
             {
                 "type": effect.type,
                 "owner_id": str(effect.owner_id),
-                "display_name": owner.display_name if owner is not None else "",
+                "display_name": owner_name,
                 "remaining_s": left,
             }
         )
@@ -225,11 +358,20 @@ def _power_ups_for(session: GameSession, viewer: PlayerState) -> list[dict]:
         "lockdown": "Lockdown",
         "move_safe": "Move safe",
         "shrink_now": "Shrink now",
+        "scope": "Scope",
+        "listen": "Listen",
+        "tripwire": "Tripwire",
+        "footprints": "Footprints",
+        "walkie": "Walkie-Talkie",
     }
     tracker_ok = tracker_allowed(session=session)
+    hunt_structure = str(session.module_settings("roles").get("hunt_structure", "teams"))
     rows = []
     for power_id, base in CATALOG.items():
-        if base["role"] != viewer.role:
+        if power_id == "walkie":
+            if hunt_structure != "teams":
+                continue
+        elif base["role"] != viewer.role:
             continue
         if not bool(settings.get(f"{power_id}_enabled", True)):
             continue
@@ -237,12 +379,13 @@ def _power_ups_for(session: GameSession, viewer: PlayerState) -> list[dict]:
         available = True
         if power_id == "tracker" and not tracker_ok:
             available = False
+        row_role = viewer.role if power_id == "walkie" else base["role"]
         rows.append(
             {
                 "id": power_id,
                 "title": titles[power_id],
                 "cost": int(settings.get(f"{power_id}_cost", base["cost"])),
-                "role": base["role"],
+                "role": row_role,
                 "available": available,
             }
         )
@@ -307,6 +450,8 @@ def _visible_location(state, viewer: PlayerState, other: PlayerState) -> dict | 
         return pack("last_known")
     if other.role == viewer.role and other.role != "unassigned":
         return pack("exact")
+    if other.player_id in viewer.walkie_linked:
+        return pack("exact")
     # Seeker out of bounds is shown to everyone, including hiders.
     if other.role == "seeker" and other.oob_revealed:
         return pack("exact")
@@ -319,6 +464,12 @@ def _visible_location(state, viewer: PlayerState, other: PlayerState) -> dict | 
     ):
         return pack("exact")
     if other.role == "hider" and other.taunt_until_s is not None and other.taunt_until_s > now:
+        return pack("exact")
+    if (
+        other.role == "hider"
+        and other.blown_cover_until_s is not None
+        and other.blown_cover_until_s > now
+    ):
         return pack("exact")
     return None
 
@@ -365,7 +516,9 @@ def _build_timers(session: GameSession) -> dict:
     win = session.module_settings("win")
     time_limit_s = int(win.get("time_limit", 30)) * 60
     reveal = session.module_settings("reveal_fuzzy")
-    reveal_enabled = bool(reveal.get("enabled", True))
+    reveal_mode = str(reveal.get("location_mode", "fuzzy"))
+    # Dark has no hunt pulse, so the countdown stays null (same rule as seeker Off).
+    reveal_enabled = bool(reveal.get("enabled", True)) and reveal_mode != "off"
     reveal_interval_s = int(reveal.get("interval", 60)) if reveal_enabled else None
     next_reveal_in_s = _next_pulse_in_s(state, reveal_interval_s, state.last_reveal_at_s)
     seeker_reveal = session.module_settings("reveal_seekers")

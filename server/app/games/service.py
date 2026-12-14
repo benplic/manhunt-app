@@ -49,7 +49,9 @@ from app.games.join_code import SAMPLE_CODE, generate, is_valid, normalize
 from app.games.join_limit import JoinRateLimiter
 from app.limits import MAX_GAME_PLAYERS
 from app.playtest_log import get_playtest_log
-from app.presets.classic import CLASSIC_ID, classic_preset, validate_rule_edits
+from app.presets.classic import classic_preset, validate_rule_edits
+from app.presets.incognito import INCOGNITO_ID, apply_map_mode
+from app.presets.registry import resolve_preset
 from app.realtime.manager import SessionManager, envelope
 
 log = logging.getLogger("manhunt.games")
@@ -90,6 +92,19 @@ def _check_zone_shrink(arena: Arena, zone_shrink: dict[str, Any]) -> None:
             "Play area radius must exceed the shrink minimum radius.",
             status_code=422,
             details={"field": "zone_shrink.min_radius_m"},
+        )
+
+
+def _reject_blind_lobby_after_join(game: GameSession, overrides: dict[str, dict[str, Any]]) -> None:
+    """Blind Lobby may be turned on only while the host is alone."""
+    fields = overrides.get("blind_lobby")
+    if not isinstance(fields, dict) or fields.get("enabled") is not True:
+        return
+    if len(game.state.players) > 1:
+        raise ApiError(
+            ErrorCode.LOBBY_NOT_EMPTY,
+            "Blind Lobby can only be enabled before anyone joins.",
+            status_code=409,
         )
 
 
@@ -179,9 +194,7 @@ class GameService:
             raise ApiError(ErrorCode.ARENA_NOT_FOUND, "Arena not found.", status_code=404)
         if arena_row.owner_id != host.id:
             raise ApiError(ErrorCode.FORBIDDEN, "Not your arena.", status_code=403)
-        if preset_id != CLASSIC_ID:
-            raise ApiError(ErrorCode.PRESET_NOT_FOUND, "Unknown preset.", status_code=404)
-        preset = classic_preset(overrides, validate=True)
+        preset = resolve_preset(preset_id, overrides, validate=True)
         arena = arena_from_dict(arena_row.data)
         issues = validate_arena(arena)
         if issues:
@@ -219,7 +232,7 @@ class GameService:
             player_id=host.id,
             join_code=join_code,
             host_name=host.display_name,
-            preset_id=CLASSIC_ID,
+            preset_id=preset_id,
         )
         return row
 
@@ -480,6 +493,7 @@ class GameService:
             )
         validate_rule_edits(overrides)
         game = self._live(row)
+        _reject_blind_lobby_after_join(game, overrides)
         if game.state.phase != "lobby":
             raise ApiError(
                 ErrorCode.WRONG_PHASE,
@@ -496,6 +510,11 @@ class GameService:
         # swapping the preset.
         for module_id, fields in overrides.items():
             game.state.preset["modules"].setdefault(module_id, {}).update(fields)
+        if (
+            game.state.preset.get("id") == INCOGNITO_ID
+            and "map_mode" in overrides
+        ):
+            apply_map_mode(game.state.preset["modules"])
         # `_live` may have handed the session the row's own dict, in which case the in-place
         # update above already changed the row's value and SQLAlchemy would see no change.
         # Assign a copy and flag it so the UPDATE is always emitted.
@@ -949,6 +968,62 @@ class GameService:
         await self.manager.broadcast(game_id)
         return game
 
+    async def pulse_tag(
+        self,
+        session: AsyncSession,
+        user: User,
+        game_id: UUID,
+        candidates: list[tuple[UUID, float]],
+        *,
+        heading_deg: float | None = None,
+        windup_s: float | None = None,
+    ) -> GameSession:
+        """Resolve UWB candidates server-side, then persist even on a spent miss."""
+        row, _ = await self.require_member(session, game_id, user)
+        game = self._live(row)
+        method = str(game.module_settings("tag_policy").get("method", "qr"))
+        if method != "uwb_pulse":
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                "Pulse tagging is not enabled for this game.",
+                status_code=422,
+            )
+        seeker_state = game.state.players.get(user.id)
+        cooldown_before = seeker_state.pulse_ready_at_s if seeker_state else None
+        try:
+            game.claim_pulse(
+                user.id, candidates, heading_deg=heading_deg, windup_s=windup_s
+            )
+        except GameRuleError as exc:
+            cooldown_after = (
+                game.state.players[user.id].pulse_ready_at_s
+                if user.id in game.state.players
+                else None
+            )
+            if cooldown_after != cooldown_before:
+                async with self._persist_lock(game_id):
+                    await self._persist_events(session, game)
+                    row.status = game.state.phase
+                    await session.commit()
+                    self.finalize_persist(game)
+                await self.manager.broadcast(game_id)
+            raise _http_for_rule(exc) from exc
+        async with self._persist_lock(game_id):
+            await self._persist_events(session, game)
+            row.status = game.state.phase
+            await session.commit()
+            self.finalize_persist(game)
+        get_playtest_log().emit(
+            "tag_claimed",
+            game_id=game_id,
+            player_id=user.id,
+            join_code=row.join_code,
+            method="uwb_pulse",
+            phase=game.state.phase,
+        )
+        await self.manager.broadcast(game_id)
+        return game
+
     def _trail_material(self) -> tuple[bytes | None, str]:
         from app.config import get_settings
         from app.crypto import TrailKeyError, load_trail_key
@@ -1024,6 +1099,9 @@ class GameService:
             if event.seq <= floor:
                 continue
             payload: dict = {"text": event.text, "tone": event.tone}
+            for field in ("announcement", "subject_name", "tag_method", "tagger_id", "target_id"):
+                if field in event.payload:
+                    payload[field] = event.payload[field]
             if event.hide_from_actor and event.player_id is not None:
                 # Stored so the timeline can drop it for the actor after a restart.
                 payload["hide_from_actor"] = True

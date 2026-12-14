@@ -26,16 +26,36 @@ struct LobbyEditSheet: View {
     @State private var radiusM: Double
     @State private var isSaving = false
     private let initialRadiusM: Double?
+    private let incognitoLobby: Bool
 
-    init(kind: LobbyEditKind, timers: TimersDTO?, radiusM: Double?, dismiss: @escaping () -> Void) {
+    init(
+        kind: LobbyEditKind,
+        timers: TimersDTO?,
+        radiusM: Double?,
+        incognitoLobby: Bool,
+        hostOverrides: [String: [String: RuleValue]],
+        dismiss: @escaping () -> Void
+    ) {
         self.kind = kind
         self.dismiss = dismiss
+        self.incognitoLobby = incognitoLobby
         initialRadiusM = radiusM
-        _draft = State(initialValue: LobbyRuleDraft(timers: timers))
+        _draft = State(
+            initialValue: incognitoLobby
+                ? LobbyRuleDraft.incognitoLobby(timers: timers, hostOverrides: hostOverrides)
+                : LobbyRuleDraft(timers: timers)
+        )
         _radiusM = State(initialValue: radiusM ?? 400)
     }
 
-    private var current: LobbyRuleDraft { LobbyRuleDraft(timers: store.match?.snapshot.timers) }
+    private var current: LobbyRuleDraft {
+        incognitoLobby
+            ? LobbyRuleDraft.incognitoLobby(
+                timers: store.match?.snapshot.timers,
+                hostOverrides: store.hostLobbyOverrides
+            )
+            : LobbyRuleDraft(timers: store.match?.snapshot.timers)
+    }
 
     var body: some View {
         NavigationStack {
@@ -85,6 +105,82 @@ struct LobbyEditSheet: View {
                 ) {
                     Text("Hider reveal every: \(interval) s")
                 }
+            }
+        }
+        if incognitoLobby {
+            Section("Incognito") {
+                Picker(
+                    "Hunt structure",
+                    selection: Binding(
+                        get: { draft.huntStructure ?? "teams" },
+                        set: { draft.huntStructure = $0 }
+                    )
+                ) {
+                    ForEach(IncognitoPackChrome.huntStructureOptions, id: \.value) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .accessibilityIdentifier("lobby-hunt-structure")
+                Picker(
+                    "Map mode",
+                    selection: Binding(
+                        get: { draft.mapMode ?? "dark" },
+                        set: { draft.mapMode = $0 }
+                    )
+                ) {
+                    ForEach(IncognitoPackChrome.mapModeOptions, id: \.value) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .accessibilityIdentifier("lobby-map-mode")
+                Toggle(
+                    "Show roles to everyone",
+                    isOn: Binding(
+                        get: { draft.showRolesGlobally ?? false },
+                        set: { draft.showRolesGlobally = $0 }
+                    )
+                )
+                .accessibilityIdentifier("lobby-show-roles-globally")
+                Toggle(
+                    "Teammates know teams",
+                    isOn: Binding(
+                        get: { draft.teammatesKnowTeams ?? true },
+                        set: { draft.teammatesKnowTeams = $0 }
+                    )
+                )
+                .accessibilityIdentifier("lobby-teammates-know-teams")
+                Toggle(
+                    "Friendly fire",
+                    isOn: Binding(
+                        get: { draft.friendlyFire ?? false },
+                        set: { draft.friendlyFire = $0 }
+                    )
+                )
+                .accessibilityIdentifier("lobby-friendly-fire")
+                Picker(
+                    "Pulse volume",
+                    selection: Binding(
+                        get: { draft.pulseVolume ?? "bubble" },
+                        set: { draft.pulseVolume = $0 }
+                    )
+                ) {
+                    Text("Bubble").tag("bubble")
+                    Text("Cone").tag("cone")
+                }
+                .accessibilityIdentifier("lobby-pulse-volume")
+                Picker(
+                    "Blown cover",
+                    selection: Binding(
+                        get: { draft.blownCoverPreset ?? "run" },
+                        set: { draft.blownCoverPreset = $0 }
+                    )
+                ) {
+                    Text("Speedwalk").tag("speedwalk")
+                    Text("Jog").tag("jog")
+                    Text("Run").tag("run")
+                    Text("Never").tag("never")
+                }
+                .accessibilityIdentifier("lobby-blown-cover-preset")
             }
         }
         ForEach(draft.errors(against: current), id: \.self) { message in

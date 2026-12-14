@@ -34,6 +34,12 @@ protocol GameService: AnyObject {
     func taunt(gameID: UUID) async throws -> PlayerViewDTO
     func view(gameID: UUID) async throws -> PlayerViewDTO
     func claimQR(gameID: UUID, token: String) async throws -> PlayerViewDTO
+    func claimPulse(
+        gameID: UUID,
+        candidates: [(UUID, Double)],
+        windupS: Double?,
+        headingDeg: Double?
+    ) async throws -> PlayerViewDTO
     func purchase(
         gameID: UUID,
         powerID: String,
@@ -42,12 +48,22 @@ protocol GameService: AnyObject {
         zoneId: String?
     ) async throws -> PlayerViewDTO
     func demo(gameID: UUID, action: String, params: [String: RuleValue]) async throws -> PlayerViewDTO
+    func listBuiltInPresets() async throws -> [BuiltInPresetDTO]
     func fetchModules() async throws -> [VisualModule]
     func savePreset(name: String, modules: [String: [String: RuleValue]]) async throws -> SavedPresetDTO
     func updatePreset(id: String, name: String, modules: [String: [String: RuleValue]]) async throws -> SavedPresetDTO
     func deletePreset(id: String) async throws
     func savedPresets() async throws -> [SavedPresetDTO]
     func refresh(refreshToken: String) async throws -> AuthOut
+}
+
+/// Row from `GET /v1/presets` (classic, incognito, …).
+struct BuiltInPresetDTO: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var blurb: String?
+    var family: String?
+    var modules: [String: [String: RuleValue]]
 }
 
 struct SavedPresetDTO: Codable, Equatable, Identifiable {

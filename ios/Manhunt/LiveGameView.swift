@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LiveGameView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showCode = false
     @State private var showHost = false
     @State private var showScanner = false
@@ -367,7 +368,11 @@ struct LiveGameView: View {
                 case let .headStartWaiting(title, subtitle):
                     waitingCard(title: title, subtitle: subtitle)
                 case .activeTagging:
-                    scanTagButton
+                    if TagChrome.showsQRScan(tagMethod: store.match?.snapshot.tagMethod) {
+                        scanTagButton
+                    } else {
+                        pulseTagButton
+                    }
                     if let tagMessage = store.tagMessage {
                         Text(tagMessage)
                             .font(.caption)
@@ -395,17 +400,19 @@ struct LiveGameView: View {
                         .disabled(wait > 0)
                         .accessibilityIdentifier("taunt")
                     }
-                    Button {
-                        showCode = true
-                    } label: {
-                        Label("Show tag code", systemImage: "qrcode")
-                            .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .frame(minHeight: 48)
-                            .background(HuntColor.paper, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .foregroundStyle(HuntColor.ink)
+                    if TagChrome.showsHiderTagCode(tagMethod: store.match?.snapshot.tagMethod) {
+                        Button {
+                            showCode = true
+                        } label: {
+                            Label("Show tag code", systemImage: "qrcode")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 48)
+                                .background(HuntColor.paper, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .foregroundStyle(HuntColor.ink)
+                        }
+                        .buttonStyle(.huntPress(.light))
                     }
-                    .buttonStyle(.huntPress(.light))
                 }
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -474,7 +481,7 @@ struct LiveGameView: View {
             Button {
                 showScanner = true
             } label: {
-                Text(TagChrome.scanLabel(tagMethod: store.match?.snapshot.tagMethod))
+                Text(TagChrome.seekerTagLabel(tagMethod: store.match?.snapshot.tagMethod))
                     .font(.title3.weight(.bold))
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 52)
@@ -483,10 +490,57 @@ struct LiveGameView: View {
             }
             .buttonStyle(.huntPress(.medium))
             .accessibilityIdentifier("tag")
-            Text("Scan the hider's rotating code. Both phones have to be within pairing range.")
+            Text(TagChrome.seekerTagHelp(tagMethod: store.match?.snapshot.tagMethod))
                 .font(.caption2)
                 .foregroundStyle(HuntColor.muted)
         }
+    }
+
+    private var pulseTagButton: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                if !store.scopeEffectActive {
+                    store.pulseTag()
+                }
+            } label: {
+                Text(TagChrome.seekerTagLabel(tagMethod: store.match?.snapshot.tagMethod))
+                    .font(.title3.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 52)
+                    .background(HuntColor.seeker, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .foregroundStyle(HuntColor.paper)
+            }
+            .buttonStyle(.huntPress(.medium))
+            .disabled(!store.pulseTagEnabled)
+            .accessibilityIdentifier("tag")
+            .simultaneousGesture(scopePulseHoldGesture)
+            Text(pulseTagHelp)
+                .font(.caption2)
+                .foregroundStyle(HuntColor.muted)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                store.cancelScopePulseHold()
+            }
+        }
+    }
+
+    private var pulseTagHelp: String {
+        if store.scopeEffectActive {
+            return "Hold Pulse about a second for extended range."
+        }
+        return TagChrome.seekerTagHelp(tagMethod: store.match?.snapshot.tagMethod)
+    }
+
+    private var scopePulseHoldGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard store.scopeEffectActive else { return }
+                store.beginScopePulseHold()
+            }
+            .onEnded { _ in
+                store.cancelScopePulseHold()
+            }
     }
 
     private func banner(

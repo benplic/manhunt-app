@@ -121,6 +121,10 @@ final class GameSocket: @unchecked Sendable {
         launchRun(first: true)
     }
 
+    func sendUWBToken(_ token: String) {
+        sendJSON(["type": "uwb_token", "data": ["token": token]])
+    }
+
     func sendLocation(
         lat: Double,
         lon: Double,

@@ -24,6 +24,11 @@ _POWER_TITLES = {
     "lockdown": "Lockdown",
     "move_safe": "Move safe",
     "shrink_now": "Shrink now",
+    "scope": "Scope",
+    "listen": "Listen",
+    "tripwire": "Tripwire",
+    "footprints": "Footprints",
+    "walkie": "Walkie-Talkie",
 }
 
 
@@ -61,6 +66,59 @@ def _power_ups_fields() -> tuple[list[str], dict[str, Any]]:
                 "New safe radius", 10, 80, 30, step=5, suffix="m"
             )
             field_order.append("create_safe_radius_m")
+        elif power_id == "scope":
+            help_text = "Longer UWB pulse radius while active. Pulse needs a 1 s hold."
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["scope_radius_m"] = _int(
+                "Scope pulse radius", 3, 15, 8, step=1, suffix="m"
+            )
+            field_order.append("scope_radius_m")
+        elif power_id == "listen":
+            help_text = "~10 s private count of others in the UWB bubble (0/1/2+)."
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["listen_duration"] = _int(
+                "Listen duration", 5, 30, int(base["duration"] or 10), step=5, suffix="s"
+            )
+            field_order.append("listen_duration")
+        elif power_id == "shield":
+            fields["shield_pulse_block"] = _bool(
+                "Shield blocks one pulse",
+                False,
+                help_text="When on, the first blocked UWB pulse removes Shield (Incognito).",
+            )
+            field_order.append("shield_pulse_block")
+        elif power_id == "tripwire":
+            help_text = "Short-lived annulus; private anonymous alert when someone crosses."
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["tripwire_duration"] = _int("Tripwire life", 30, 180, 90, step=15, suffix="s")
+            fields["tripwire_max_active"] = _int("Max active wires", 1, 5, 2, step=1)
+            fields["tripwire_inner_m"] = _int("Band inner", 2, 20, 4, step=1, suffix="m")
+            fields["tripwire_outer_m"] = _int("Band outer", 5, 30, 12, step=1, suffix="m")
+            field_order.extend(
+                [
+                    "tripwire_duration",
+                    "tripwire_max_active",
+                    "tripwire_inner_m",
+                    "tripwire_outer_m",
+                ]
+            )
+        elif power_id == "footprints":
+            help_text = "Breadcrumbs on a target (~20–45 s). Blind Lobby picks nearest unknown."
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["footprints_window_s"] = _int(
+                "Footprint window", 20, 45, int(base["duration"] or 30), step=5, suffix="s"
+            )
+            field_order.append("footprints_window_s")
+        elif power_id == "walkie":
+            help_text = (
+                "Teams only. Both activate in the UWB bubble to permanently share names and "
+                "locations (Blind Lobby break)."
+            )
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["walkie_arm_s"] = _int(
+                "Walkie listen window", 15, 90, 45, step=5, suffix="s"
+            )
+            field_order.append("walkie_arm_s")
     return field_order, fields
 
 
@@ -120,10 +178,44 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "version": 1,
         "title": "Roles",
         "blurb": "How hiders and seekers are chosen in the lobby.",
-        "field_order": ["mode", "seeker_count"],
+        "field_order": [
+            "mode",
+            "seeker_count",
+            "show_roles_globally",
+            "teammates_know_teams",
+            "hunt_structure",
+        ],
         "fields": {
             "mode": _enum("Assignment", ["random", "manual"], "random", ["Random", "Manual"]),
             "seeker_count": _int("Seekers", 1, MAX_GAME_PLAYERS, 1),
+            # Default on so the shared editor does not hide Classic labels.
+            # Incognito's preset sets this false; Classic ignores the flag in the view.
+            "show_roles_globally": _bool(
+                "Show roles",
+                True,
+                help_text=(
+                    "When off, Incognito hides other players' roles. "
+                    "Classic ignores this and keeps role labels."
+                ),
+            ),
+            "teammates_know_teams": _bool(
+                "Teammates know teams",
+                True,
+                help_text=(
+                    "When Show roles is off, same-role teammates still see each other's "
+                    "role. When off, every other player's role is hidden."
+                ),
+            ),
+            "hunt_structure": _enum(
+                "Hunt structure",
+                ["teams", "ffa", "assigned_targets"],
+                "teams",
+                ["Teams", "Free for all", "Assigned targets"],
+                help_text=(
+                    "Teams: hiders vs seekers. Free for all: tag any other player. "
+                    "Assigned targets: ring hunt (target assignment is pack logic)."
+                ),
+            ),
         },
     },
     "head_start": {
@@ -257,10 +349,33 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         # Host editor hides this card. pairing_m stays in the snapshot for old clients
         # and is no longer consulted by check_tag.
         "hidden": True,
-        "field_order": ["method", "radius_m", "result", "pairing_m"],
+        "field_order": [
+            "method",
+            "radius_m",
+            "volume",
+            "cone_half_angle_deg",
+            "result",
+            "pairing_m",
+            "friendly_fire",
+        ],
         "fields": {
             "method": _enum("Method", ["qr"], "qr", ["QR code"]),
             "radius_m": _number("Radius", 1, 5, 2, step=0.5, suffix="m"),
+            "volume": _enum(
+                "Pulse volume",
+                ["bubble", "cone"],
+                "bubble",
+                ["Bubble", "Cone"],
+                help_text="UWB pulse only. Cone aims along seeker heading.",
+            ),
+            "cone_half_angle_deg": _int(
+                "Cone half-angle",
+                5,
+                90,
+                30,
+                step=5,
+                suffix="deg",
+            ),
             "result": _enum(
                 "Result",
                 ["eliminate", "convert"],
@@ -268,6 +383,14 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                 ["Eliminate", "Join seekers"],
             ),
             "pairing_m": _int("Pairing", 30, 30, 30, step=5, suffix="m"),
+            "friendly_fire": _bool(
+                "Friendly fire",
+                False,
+                help_text=(
+                    "UWB pulse only. Teammates may be tagged only when no enemy "
+                    "is in the bubble."
+                ),
+            ),
         },
     },
     "zone_policy": {
@@ -370,6 +493,61 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "blurb": "Timed effects. No host settings.",
         "field_order": [],
         "fields": {},
+    },
+    "blown_cover": {
+        "version": 1,
+        "title": "Blown cover",
+        "blurb": "Pin hiders when they run faster than the pack preset for a sustained window.",
+        "field_order": ["enabled", "preset", "sustain_s", "pin_s"],
+        "fields": {
+            "enabled": _bool("Enabled", True),
+            "preset": _enum(
+                "Speed preset",
+                ["speedwalk", "jog", "run", "never"],
+                "run",
+                ["Speedwalk", "Jog", "Run", "Never"],
+                help_text=(
+                    "Speedwalk, Jog, and Run set sustained speed limits. "
+                    "Never turns blown cover off."
+                ),
+            ),
+            "sustain_s": _int("Sustain window", 2, 30, 5, step=1, suffix="s"),
+            "pin_s": _int("Pin duration", 5, 60, 15, step=5, suffix="s"),
+        },
+    },
+    "map_mode": {
+        "version": 1,
+        "title": "Map",
+        "blurb": "How much periodic hunt intel seekers get. Incognito only.",
+        "field_order": ["mode"],
+        "fields": {
+            "mode": _enum(
+                "Map mode",
+                ["dark", "quiet", "full"],
+                "dark",
+                ["Dark", "Quiet classic", "Full classic"],
+                help_text=(
+                    "Dark: no periodic hunt pins (kit and blown cover only). "
+                    "Quiet classic: rare short pulses. Full classic: normal Classic reveals."
+                ),
+            ),
+        },
+    },
+    "blind_lobby": {
+        "version": 1,
+        "title": "Blind Lobby",
+        "blurb": "Hide other players' names until a tag you're part of reveals them.",
+        "field_order": ["enabled"],
+        "fields": {
+            "enabled": _bool(
+                "Blind Lobby",
+                False,
+                help_text=(
+                    "Enable only while you are alone in the lobby. "
+                    "Other names stay hidden until a successful tag involves you."
+                ),
+            ),
+        },
     },
 }
 

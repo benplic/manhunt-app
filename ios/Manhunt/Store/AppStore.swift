@@ -47,7 +47,13 @@ final class AppStore {
     var match: MatchHandle?
     var lastError: AppError?
     var arenas: [Arena] = []
-    var presets: [(id: String, name: String)] = [("classic", "Classic Manhunt")]
+    var presets: [(id: String, name: String)] = [
+        ("classic", "Classic Manhunt"),
+        ("incognito", "Incognito"),
+    ]
+    var homeRoute: HomeRoute = .families
+    /// Built-in preset id chosen on the home submode list; used when opening the lobby.
+    var createPresetID = HomeSubmode.classic.presetID
     var displayName = ""
     /// Fake sign-in and launch-screen seeding only; not prefilled on the sign-in form.
     static let previewDisplayName = "Morgan Reed"
@@ -56,6 +62,8 @@ final class AppStore {
     var devAuthSecret: String
     /// Whole years, entered at sign-in and sent on dev auth.
     var ageYears = ""
+    /// Keep session tokens across app relaunches until the player taps Sign out.
+    var rememberSignIn = true
     var joinDraft = ""
     var joinMessage: String?
     var note: String?
@@ -113,6 +121,9 @@ final class AppStore {
     var pingPulse: PingPulse?
     var flashlightOn = false
     var timeline: [TimelineEventDTO] = []
+    var uwbPeers: [UWBPeer] = []
+    var uwbDistance: [UUID: Double] = [:]
+    private var scopePulseWindupTask: Task<Void, Never>?
     private var tagAnnouncementExpiryTask: Task<Void, Never>?
     private var tagAnnouncementStartedAt: Date?
     private var seenTagAnnouncementSequences: Set<Int> = []
@@ -120,14 +131,22 @@ final class AppStore {
     private var presetReturn: AppScreen = .home
     private var sentLowBattery = false
     private var lastSentLocation: CLLocation?
+    /// Module overrides applied at create and in the lobby (includes hidden `tag_policy`).
+    private(set) var hostLobbyOverrides: [String: [String: RuleValue]] = [:]
+    private var pulseHeadingDeg: Double?
+    /// Cone volume: aim is fixed for Scope windup once the hold starts.
+    private var scopePulseFrozenHeading: Double?
 
     private let service: GameService
     private let fake: FakeGameService?
     private let live: LiveGameService?
+    private let ranger: UWBRanging
     private let keychain = KeychainStore()
     private let location = LocationReporter()
     private let defaults: UserDefaults
     private let torch: TorchControlling
+    /// Game we already uploaded an NI discovery token for.
+    private var uwbTokenFor: UUID?
     /// APNs device token waiting for auth, then PUT /v1/me/device-token.
     private var pendingDeviceToken: String?
     /// Consecutive WebSocket send failures. Hiccup toast needs ≥2.
@@ -143,6 +162,8 @@ final class AppStore {
     static let serverURLKey = "manhunt.serverURL"
     static let devAuthSecretKey = "manhunt.devAuthSecret"
     static let ageYearsKey = "manhunt.ageYears"
+    /// When true, access/refresh tokens stay in the Keychain across launches until Sign out.
+    static let rememberSignInKey = "manhunt.rememberSignIn"
     static let tooYoungNote = "Manhunt is not available for people under 13."
     static let nameBlockedNote = "That display name is not allowed."
     static let safetyAcknowledgedKey = "manhunt.hasAcknowledgedSafety"
@@ -161,11 +182,18 @@ final class AppStore {
         service: GameService,
         serverURL: String = AppStore.defaultServerURL(),
         defaults: UserDefaults = .standard,
-        torch: TorchControlling = DeviceTorch()
+        torch: TorchControlling = DeviceTorch(),
+        ranger: UWBRanging? = nil
     ) {
         self.service = service
         self.fake = service as? FakeGameService
-        self.live = service as? LiveGameService
+        let liveService = service as? LiveGameService
+        self.live = liveService
+        if let ranger {
+            self.ranger = ranger
+        } else {
+            self.ranger = UWBRangers.make(enabled: liveService != nil)
+        }
         self.defaults = defaults
         self.torch = torch
         if let stored = defaults.string(forKey: Self.serverURLKey), !stored.isEmpty {
@@ -177,8 +205,21 @@ final class AppStore {
         if let storedAge = defaults.string(forKey: Self.ageYearsKey), !storedAge.isEmpty {
             ageYears = storedAge
         }
+        // Default true when the key was never written (first install).
+        if defaults.object(forKey: Self.rememberSignInKey) == nil {
+            rememberSignIn = true
+            defaults.set(true, forKey: Self.rememberSignInKey)
+        } else {
+            rememberSignIn = defaults.bool(forKey: Self.rememberSignInKey)
+        }
+        // Align the live client with the last-used URL/key before any restore call.
+        live?.updateBaseURL(URL(string: self.serverURL) ?? URL(string: "http://localhost:8000")!)
+        live?.devAuthSecret = self.devAuthSecret
         if let fake {
             arenas = fake.storedArenas
+        }
+        self.ranger.onDistance = { [weak self] id, meters in
+            self?.noteUWBDistance(id: id, meters: meters)
         }
         // The ping flash plays when its alert takes the slot, so it waits behind a tag
         // or out-of-bounds alert instead of flashing over it.
@@ -239,10 +280,7 @@ final class AppStore {
         }
         live?.onTokensRotated = { [weak self] auth in
             Self.deliverLiveCallback {
-                try? self?.keychain.saveToken(auth.accessToken)
-                if let refresh = auth.refreshToken {
-                    try? self?.keychain.saveRefreshToken(refresh)
-                }
+                self?.persistSessionTokens(access: auth.accessToken, refresh: auth.refreshToken)
                 if let session = self?.session {
                     self?.session = Session(
                         displayName: session.displayName,
@@ -251,14 +289,20 @@ final class AppStore {
                 }
             }
         }
-        // Cold start: restore refresh so a 401 can rotate without forcing sign-in.
-        if let live, let storedRefresh = keychain.readRefreshToken() {
-            live.refreshToken = storedRefresh
-        }
-        if let live, let storedAccess = keychain.readToken() {
-            live.token = storedAccess
-            // Pull display_name from /v1/me so Home reflects the signed-in user.
-            Task { await restoreSessionFromStoredToken() }
+        // Cold start: only restore when the player opted to stay signed in.
+        if rememberSignIn {
+            if let live, let storedRefresh = keychain.readRefreshToken() {
+                live.refreshToken = storedRefresh
+            }
+            if let live, let storedAccess = keychain.readToken() {
+                live.token = storedAccess
+                // Pull display_name from /v1/me so Home reflects the signed-in user.
+                Task { await restoreSessionFromStoredToken() }
+            }
+        } else {
+            keychain.deleteToken()
+            live?.token = nil
+            live?.refreshToken = nil
         }
         location.onStreamFailure = { [weak self] in
             self?.situation = .reconnecting
@@ -372,6 +416,7 @@ final class AppStore {
     var isDemoGame: Bool { match?.snapshot.demo != nil }
     var demoControlsEnabled: Bool { match?.snapshot.demo?.controlsEnabled == true }
     var joinCode: String { match?.snapshot.joinCode ?? "" }
+    var lobbyPlayerCount: Int { match?.snapshot.playerCount ?? players.count }
     var hostName: String {
         guard let host = match?.snapshot.players.first(where: \.isHost) else {
             return "The host"
@@ -525,14 +570,27 @@ final class AppStore {
         fake?.signInSync(name)
         session = Session(displayName: name, token: "preview")
         displayName = name
+        homeRoute = .families
         screen = .home
         Task { await registerPendingDeviceTokenIfNeeded() }
+    }
+
+    /// Persist the stay-signed-in checkbox from the sign-in form.
+    func setRememberSignIn(_ value: Bool) {
+        rememberSignIn = value
+        defaults.set(value, forKey: Self.rememberSignInKey)
+        if !value {
+            keychain.deleteToken()
+            live?.refreshToken = nil
+            // Keep an in-memory session for this launch only.
+        }
     }
 
     func signIn() {
         lastError = nil
         note = nil
         defaults.set(serverURL, forKey: Self.serverURLKey)
+        defaults.set(rememberSignIn, forKey: Self.rememberSignInKey)
         try? keychain.saveHomeSecret(devAuthSecret)
         guard let age = Self.parseAgeYears(ageYears) else {
             note = "Enter your age as a number."
@@ -550,6 +608,7 @@ final class AppStore {
         if let fake {
             fake.signInSync(displayName)
             session = Session(displayName: displayName, token: "fake")
+            homeRoute = .families
             withAnimation(.snappy(duration: 0.35)) {
                 screen = .home
             }
@@ -639,6 +698,9 @@ final class AppStore {
     func sendFix(from location: CLLocation, isFinal: Bool, battery: Float? = nil) {
         if match?.snapshot.demo != nil { return }
         lastSentLocation = location
+        if location.course >= 0 {
+            pulseHeadingDeg = location.course
+        }
         let level = battery ?? UIDevice.current.batteryLevel
         let choice = LocationFlag.choose(battery: level, isFinal: isFinal, wasLow: sentLowBattery)
         sentLowBattery = choice.nowLow
@@ -822,6 +884,7 @@ final class AppStore {
         live?.disconnect()
         live?.refreshToken = nil
         location.stop()
+        stopUWB()
         keychain.deleteToken()
         session = nil
         match = nil
@@ -833,6 +896,7 @@ final class AppStore {
         joinDraft = ""
         joinMessage = nil
         note = nil
+        homeRoute = .families
         alerts.reset()
         seenBannerIDs = []
         clearTagAnnouncements()
@@ -855,9 +919,14 @@ final class AppStore {
         demoPicking = false
         location.stop()
         live?.disconnect()
+        stopUWB()
         match = nil
+        hostLobbyOverrides = [:]
+        pulseHeadingDeg = nil
+        scopePulseFrozenHeading = nil
         pingPulse = nil
         screen = .home
+        homeRoute = .families
         note = nil
         alerts.reset()
         seenBannerIDs = []
@@ -868,10 +937,33 @@ final class AppStore {
             try? await service.leave(gameID: gameID)
         }
     }
-    func openCreate() {
+    func openHomeFamilies() {
+        homeRoute = .families
+    }
+
+    func openShortTermFamily() {
+        homeRoute = .shortTermSubmodes
+    }
+
+    func openLongTermFamily() {
+        homeRoute = .longTermSubmodes
+    }
+
+    /// Short-term submode → arena + ruleset create screen.
+    func beginCreate(submode: HomeSubmode) {
+        createPresetID = submode.presetID
         screen = .createGame
-        // Custom preset bubbles need the saved list before the row appears.
-        Task { await refreshPresetEditor() }
+        Task { await loadCreatePresetModules() }
+    }
+
+    func backFromCreate() {
+        screen = .home
+    }
+
+    /// Legacy entry; defaults to Classic short-term create.
+    func openCreate() {
+        homeRoute = .shortTermSubmodes
+        beginCreate(submode: .classic)
     }
     func openPreset() {
         presetManagementEnabled = true
@@ -909,6 +1001,56 @@ final class AppStore {
         if let saved = try? await service.savedPresets() {
             savedPresets = saved
         }
+    }
+
+    /// Fresh schema plus built-in preset defaults for the create screen.
+    func loadCreatePresetModules() async {
+        editingPresetID = nil
+        guard let schema = try? await service.fetchModules(), !schema.isEmpty else { return }
+        let presetModules = await builtInPresetModules(for: createPresetID)
+        modules = ModuleForm.apply(presetModules, to: schema)
+        if let saved = try? await service.savedPresets() {
+            savedPresets = saved
+        }
+    }
+
+    private func builtInPresetModules(for presetID: String) async -> [String: [String: RuleValue]] {
+        if let presets = try? await service.listBuiltInPresets(),
+           let match = presets.first(where: { $0.id == presetID }),
+           !match.modules.isEmpty || presetID == "classic" {
+            return match.modules
+        }
+        return BuiltInPreset.moduleOverrides(presetID: presetID)
+    }
+
+    /// Built-in preset fields the form cannot represent still ship on create (e.g. Dark `location_mode: off`).
+    static func createOverrides(
+        modules: [VisualModule],
+        arena: Arena?,
+        presetID: String
+    ) -> [String: [String: RuleValue]] {
+        var overrides = PresetOverrides.from(modules: modules, arena: arena)
+        let presetFields = BuiltInPreset.moduleOverrides(presetID: presetID)
+        for (moduleID, fields) in presetFields {
+            var merged = overrides[moduleID] ?? [:]
+            for (key, value) in fields {
+                // Incognito create chrome edits hunt structure and map mode; keep hidden
+                // Dark-map fields authoritative over schema defaults.
+                let hostEditableIncognito =
+                    presetID == "incognito"
+                    && ((moduleID == "roles" && key == "hunt_structure")
+                        || (moduleID == "map_mode" && key == "mode"))
+                if hostEditableIncognito {
+                    if merged[key] == nil {
+                        merged[key] = value
+                    }
+                } else {
+                    merged[key] = value
+                }
+            }
+            overrides[moduleID] = merged
+        }
+        return overrides
     }
 
     func savePreset() async {
@@ -1028,7 +1170,7 @@ final class AppStore {
             lastError = .missingArena
             return
         }
-        createMatch(arenaID: id, presetID: presets[0].id)
+        createMatch(arenaID: id, presetID: createPresetID)
     }
 
     func createMatch(arenaID: UUID, presetID: String) {
@@ -1040,8 +1182,13 @@ final class AppStore {
         }
         // Keep the live map boundary in sync with the arena used for create.
         self.arenaID = arenaID.uuidString
+        let overrides = Self.createOverrides(
+            modules: modules,
+            arena: selected,
+            presetID: presetID
+        )
+        hostLobbyOverrides = overrides
         guard let fake else {
-            let overrides = PresetOverrides.from(modules: modules, arena: selected)
             Task {
                 guard await syncDisplayNameBeforeMatchIfNeeded() else { return }
                 await createMatchRemote(arenaID: arenaID, presetID: presetID, overrides: overrides)
@@ -1050,7 +1197,11 @@ final class AppStore {
         }
         syncDisplayNameBeforeMatchIfNeededSync()
         do {
-            let view = try fake.createGameSync(arenaID: arenaID, presetID: presetID)
+            let view = try fake.createGameSync(
+                arenaID: arenaID,
+                presetID: presetID,
+                overrides: overrides
+            )
             apply(view)
             screen = .lobby
         } catch {
@@ -1244,12 +1395,20 @@ final class AppStore {
 
     /// Host edits the timers from the lobby. Returns true when the server accepted the change.
     /// Roles and players are never touched. Everyone else sees the new rules on the next view.
+    /// Host toggles Incognito Blind Lobby. Enable only while alone in the lobby.
+    @discardableResult
+    func setBlindLobby(enabled: Bool) async -> Bool {
+        await updateLobbyRules(["blind_lobby": ["enabled": .bool(enabled)]])
+    }
+
     @discardableResult
     func updateLobbyRules(_ overrides: [String: [String: RuleValue]]) async -> Bool {
         guard isHost, let gameID = match?.snapshot.gameId else { return false }
         do {
             let view = try await service.updateRules(gameID: gameID, overrides: overrides)
             apply(view)
+            mergeHostLobbyOverrides(overrides)
+            syncModules(from: overrides)
             note = "Rules updated."
             return true
         } catch let error as ServiceError {
@@ -1283,10 +1442,35 @@ final class AppStore {
         return false
     }
 
+    /// Keep the host rules form aligned with lobby POST overrides.
+    private func syncModules(from overrides: [String: [String: RuleValue]]) {
+        modules = ModuleForm.apply(overrides, to: modules)
+    }
+
+    private func mergeHostLobbyOverrides(_ overrides: [String: [String: RuleValue]]) {
+        for (moduleID, fields) in overrides {
+            var module = hostLobbyOverrides[moduleID] ?? [:]
+            for (key, value) in fields {
+                module[key] = value
+            }
+            hostLobbyOverrides[moduleID] = module
+        }
+    }
+
+    private var incognitoPulseVolume: String {
+        LobbyRuleDraft.pulseVolume(from: hostLobbyOverrides)
+    }
+
+    private func pulseHeadingForClaim() -> Double? {
+        guard incognitoPulseVolume == "cone" else { return nil }
+        return scopePulseFrozenHeading ?? pulseHeadingDeg
+    }
+
     private static func lobbyEditCopy(for error: ServiceError) -> String {
         switch error.code {
         case .notHost: return "Only the host can change the rules."
         case .wrongPhase: return "Rules can only change in the lobby."
+        case .lobbyNotEmpty: return "Blind Lobby can only be turned on before anyone joins."
         default: return error.message.isEmpty ? "The change did not go through." : error.message
         }
     }
@@ -1618,7 +1802,9 @@ final class AppStore {
         guard let serverList = snapshot.powerUps else {
             return SamplePark.powerUps.filter { $0.role == viewingRole }
         }
-        let catalog = Dictionary(uniqueKeysWithValues: SamplePark.powerUps.map { ($0.id, $0) })
+        let catalog = Dictionary(
+            uniqueKeysWithValues: (SamplePark.powerUps + SamplePark.incognitoKit).map { ($0.id, $0) }
+        )
         return serverList.compactMap { dto in
             let visual = Self.visualRole(dto.role)
             guard visual == viewingRole else { return nil }
@@ -1682,11 +1868,16 @@ final class AppStore {
             return
         }
         guard PowerUpRules.chipIsTappable(request) else { return }
-        if chip.id == "decoy" || chip.id == "create_safe" {
+        if chip.id == "decoy" || chip.id == "create_safe" || chip.id == "tripwire" {
             beginMapPick(powerID: chip.id)
-            note = chip.id == "decoy"
-                ? "Pan the map, then drop a decoy inside the play area."
-                : "Pan the map, then drop a safe zone inside the play area."
+            switch chip.id {
+            case "decoy":
+                note = "Pan the map, then drop a decoy inside the play area."
+            case "tripwire":
+                note = "Pan the map, then drop a tripwire band inside the play area."
+            default:
+                note = "Pan the map, then drop a safe zone inside the play area."
+            }
             return
         }
         if chip.id == "rescue" {
@@ -1949,6 +2140,142 @@ final class AppStore {
         TrackerAvailability.syncEnabled(in: &modules)
     }
 
+    var scopeEffectActive: Bool {
+        match?.snapshot.you.effects?.contains("scope") == true
+    }
+
+    private func pulseBubbleRadiusM() -> Double {
+        PulseTagRules.bubbleRadiusM(scopeActive: scopeEffectActive)
+    }
+
+    /// True when Incognito pulse has at least one hider inside the UWB bubble.
+    var pulseTagEnabled: Bool {
+        guard TagChrome.usesPulseTagging(tagMethod: match?.snapshot.tagMethod),
+              match?.snapshot.you.role == .seeker,
+              match?.snapshot.phase == .active
+        else { return false }
+        return PulseTagRules.pulseEnabled(
+            distances: uwbDistance,
+            radiusM: pulseBubbleRadiusM()
+        )
+    }
+
+    func pulseCandidates() -> [(UUID, Double)] {
+        PulseTagRules.inBubbleCandidates(
+            distances: uwbDistance,
+            radiusM: pulseBubbleRadiusM()
+        )
+    }
+
+    /// Seeker pulse control in Incognito (`tag_method` `uwb_pulse`).
+    func pulseTag(windupS: Double? = nil) {
+        tagMessage = nil
+        guard let id = match?.snapshot.gameId else { return }
+        let candidates = pulseCandidates()
+        guard !candidates.isEmpty else { return }
+        let windup = windupS ?? (scopeEffectActive ? PulseTagRules.scopeWindupMinimumS : nil)
+        Task {
+            do {
+                let view = try await service.claimPulse(
+                    gameID: id,
+                    candidates: candidates,
+                    windupS: windup,
+                    headingDeg: pulseHeadingForClaim()
+                )
+                apply(view)
+                tagMessage = "Tag accepted."
+            } catch let error as ServiceError {
+                tagMessage = Self.copy(for: error)
+            } catch {
+                tagMessage = "Could not send the tag."
+            }
+        }
+    }
+
+    /// Hold-to-pulse while Scope is active. Cancels when range drops or the finger lifts early.
+    func beginScopePulseHold() {
+        guard scopeEffectActive, scopePulseWindupTask == nil else { return }
+        if incognitoPulseVolume == "cone" {
+            scopePulseFrozenHeading = pulseHeadingDeg ?? lastSentLocation.flatMap {
+                $0.course >= 0 ? $0.course : nil
+            }
+        }
+        scopePulseWindupTask = Task {
+            let deadline = ContinuousClock.now + .seconds(PulseTagRules.scopeWindupMinimumS)
+            while !Task.isCancelled {
+                if !pulseTagEnabled {
+                    cancelScopePulseHold()
+                    return
+                }
+                if ContinuousClock.now >= deadline {
+                    scopePulseWindupTask = nil
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    pulseTag(windupS: PulseTagRules.scopeWindupMinimumS)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    func cancelScopePulseHold() {
+        scopePulseWindupTask?.cancel()
+        scopePulseWindupTask = nil
+        scopePulseFrozenHeading = nil
+    }
+
+    func noteUWBDistance(id: UUID, meters: Double) {
+        uwbDistance[id] = meters
+    }
+
+    private func refreshUWBRanging(from view: PlayerViewDTO) {
+        let usesPulse = TagChrome.usesPulseTagging(tagMethod: view.tagMethod)
+        let pulsePhase = view.phase == .active || view.phase == .headStart
+        guard usesPulse, pulsePhase else {
+            stopUWB()
+            return
+        }
+        publishUWBTokenIfNeeded(gameID: view.gameId, tagMethod: view.tagMethod)
+        guard view.you.role == .seeker else {
+            ranger.stop()
+            uwbPeers = []
+            uwbDistance = [:]
+            return
+        }
+        let peers: [UWBPeer]
+        if let relayed = view.uwbPeers, !relayed.isEmpty {
+            peers = relayed.map {
+                UWBPeer(id: $0.playerId, name: $0.displayName, token: $0.token)
+            }
+        } else {
+            // Until NI tokens arrive from the server, keep roster rows for simulator tests.
+            peers = view.players
+                .filter { $0.role == .hider && $0.status == .active }
+                .map { UWBPeer(id: $0.playerId, name: $0.displayName, token: "") }
+        }
+        let ids = Set(peers.map(\.id))
+        uwbDistance = uwbDistance.filter { ids.contains($0.key) }
+        uwbPeers = peers
+        ranger.setPeers(peers)
+    }
+
+    private func publishUWBTokenIfNeeded(gameID: UUID, tagMethod: String?) {
+        guard TagChrome.usesPulseTagging(tagMethod: tagMethod),
+              live != nil,
+              uwbTokenFor != gameID,
+              let token = ranger.localToken()
+        else { return }
+        live?.sendUWBToken(token)
+        uwbTokenFor = gameID
+    }
+
+    private func stopUWB() {
+        ranger.stop()
+        uwbPeers = []
+        uwbDistance = [:]
+        uwbTokenFor = nil
+    }
+
     func submitQR(_ token: String) {
         tagMessage = nil
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1984,6 +2311,8 @@ final class AppStore {
         case .wrongRole: return "Only seekers can tag."
         case .eliminated, .targetNotActive: return "That player is already out."
         case .wrongPhase: return "Tags are closed during this phase."
+        case .needsTarget: return "No target."
+        case .windupIncomplete: return "Hold Pulse for a full second while Scope is active."
         default: return "The tag did not go through (\(code.rawValue))."
         }
     }
@@ -2029,6 +2358,7 @@ final class AppStore {
         switch view.phase {
         case .ended:
             pingPulse = nil
+            stopUWB()
             turnOffFlashlight()
             decoyPicking = false
             moveSafeZoneId = nil
@@ -2076,6 +2406,7 @@ final class AppStore {
         }
         // Snapshot banners render in LiveGameView only. Ephemeral toasts use
         // presentNote() with its own TTL — do not mirror banners into `note`.
+        refreshUWBRanging(from: view)
     }
 
     private func enterLive() {
@@ -2360,11 +2691,7 @@ final class AppStore {
                 installationId: InstallationID.current(keychain: keychain),
                 age: age
             )
-            try? keychain.saveToken(auth.accessToken)
-            if let refresh = auth.refreshToken {
-                try? keychain.saveRefreshToken(refresh)
-                live?.refreshToken = refresh
-            }
+            persistSessionTokens(access: auth.accessToken, refresh: auth.refreshToken)
             persistStoredAge(age)
             session = Session(displayName: auth.user.displayName, token: auth.accessToken)
             displayName = auth.user.displayName
@@ -2389,6 +2716,7 @@ final class AppStore {
             let token = live?.token ?? keychain.readToken() ?? ""
             session = Session(displayName: user.displayName, token: token)
             displayName = user.displayName
+            homeRoute = .families
             if screen == .signedOut {
                 withAnimation(.snappy(duration: 0.35)) {
                     screen = .home
@@ -2396,12 +2724,35 @@ final class AppStore {
             }
             if let loaded = try? await service.arenas() { arenas = loaded }
             await registerPendingDeviceTokenIfNeeded()
-        } catch {
+        } catch let error as ServiceError where error.code == .unauthorized {
             // Stale token: stay signed out rather than showing a stale placeholder name.
             keychain.deleteToken()
             live?.token = nil
             live?.refreshToken = nil
             session = nil
+        } catch {
+            // Network / wrong URL: keep tokens when Remember me is on so a later launch can retry.
+            if !rememberSignIn {
+                keychain.deleteToken()
+                live?.token = nil
+                live?.refreshToken = nil
+            }
+            session = nil
+            note = "Could not restore your session. Check the server URL and try Play again."
+        }
+    }
+
+    /// Writes JWTs only when Remember me is checked; otherwise clears the Keychain.
+    private func persistSessionTokens(access: String, refresh: String?) {
+        guard rememberSignIn else {
+            keychain.deleteToken()
+            live?.refreshToken = nil
+            return
+        }
+        try? keychain.saveToken(access)
+        if let refresh {
+            try? keychain.saveRefreshToken(refresh)
+            live?.refreshToken = refresh
         }
     }
 
@@ -2443,16 +2794,13 @@ final class AppStore {
     }
 
     private func finishRemoteAuth(_ auth: AuthOut) async {
-        try? keychain.saveToken(auth.accessToken)
-        if let refresh = auth.refreshToken {
-            try? keychain.saveRefreshToken(refresh)
-            live?.refreshToken = refresh
-        }
+        persistSessionTokens(access: auth.accessToken, refresh: auth.refreshToken)
         if let age = resolvedAgeForAuth() {
             persistStoredAge(age)
         }
         session = Session(displayName: auth.user.displayName, token: auth.accessToken)
         displayName = auth.user.displayName
+        homeRoute = .families
         note = nil
         if let loaded = try? await service.arenas() { arenas = loaded }
         withAnimation(.snappy(duration: 0.35)) {

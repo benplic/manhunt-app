@@ -1,4 +1,5 @@
 from app.engine.modules.base import BaseModule
+from app.engine.modules.blown_cover import BlownCoverModule
 from app.engine.modules.effects import EffectsModule
 from app.engine.modules.head_start import HeadStartModule
 from app.engine.modules.hot_cold import HotColdModule
@@ -27,6 +28,7 @@ MODULE_TYPES: dict[str, type[BaseModule]] = {
     "points": PointsModule,
     "power_ups": PowerUpsModule,
     "hot_cold": HotColdModule,
+    "blown_cover": BlownCoverModule,
 }
 
 __all__ = ["MODULE_TYPES", "BaseModule"]

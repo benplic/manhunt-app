@@ -86,7 +86,9 @@ Out of bounds is role-specific. A player is confidently outside only when the di
 
 ## Tags, win, and names
 
-Tag method in the classic preset is `qr`. Ultra Wideband and Nearby Interaction were removed on 2026-11-18 (playtest 2). Do not put them back. A QR claim still needs a GPS pairing check (default 30 m) plus signature, expiry, game, role, and active status. The hider token rotates about every 30 seconds.
+Tag method in the classic preset is `qr`. The scanned token is the proximity check (signature, expiry, game, role, active status). Classic `check_tag` does not consult GPS distance; `pairing_m` stays in the snapshot for old clients. The hider token rotates about every 30 seconds. Ultra Wideband was removed from Classic on 2026-11-18 (playtest 2). Do not put it back on Classic.
+
+Incognito uses `uwb_pulse`, bubble only. The server tags the nearest active hider whose finite `peer_range_m` is at most `radius_m`, whose recorded fixes are within `pairing_m` at accuracy ≤ 30 m, and who would pass a dry `check_tag` (not in a safe zone, not shielded, and the other vetoes). A nearer protected hider is skipped. Cone heading is ignored. A rejected in-bubble attempt sets `PlayerState.pulse_ready_at_s`; a hit clears it. Nobody taggable inside the radius is `NEEDS_TARGET` and does not start that timer.
 
 `WinModule` treats only `status == "eliminated"` as caught. `signal_lost` is still in the game. Seekers do not win because a hider went dark. The signal-loss module can eliminate a hider later, only when its `penalty` setting is `eliminate` and `penalty_after` has elapsed. Classic default penalty is `none`. An API host that still counts `signal_lost` as a tag ends the hunt early with "All hiders were tagged." The web README calls that out. Confirm the deployed server before blaming a client.
 
@@ -120,7 +122,7 @@ Debug shows Server URL and may allow local and arbitrary HTTP so a tunnel-less L
 
 Thin React UI over the same REST and WebSocket `PlayerView`. Live map is Leaflet. QR scan uses `html5-qrcode` because iOS Safari has no `BarcodeDetector`.
 
-Create posts a fresh 400 m circle arena and a classic game. There is no web arena editor and no demo panel. No Sign in with Apple, push, flashlight, haptics, or background GPS.
+Create posts a fresh 400 m circle arena and a **classic** game only (`preset_id: classic`, QR tag). Incognito (`uwb_pulse`) is listed on Home with **iPhone required** and has no web play client in P1. There is no web arena editor and no demo panel. No Sign in with Apple, push, flashlight, haptics, background GPS, or UWB pulse.
 
 Location is watched only while the tab is visible. Safari can suspend GPS when the screen locks. Desk testing heartbeats a steady fix and ignores a reading worse than ±30 m or a teleport jump.
 
@@ -160,6 +162,8 @@ Phase 0 and the Phase 1 engine are in the tree. Do not rebuild them.
 
 Also present, and not a reason to re-implement: home-host runbook, refresh tokens, trail encryption and purge, crash recovery, host undo/remove, hot/cold, points, power-ups (the original eight plus Rescue, Create safe, Move safe, Shrink now), module schemas, saved presets, invite link, results timeline, zone shrink, demo lobby, account deletion, age gate, web friend client.
 
+**Incognito P1** (in progress on branch work): built-in preset `incognito`, UWB bubble pulse on iOS only, Classic stays **QR-only** (no UWB on Classic). Spec and task plan: `docs/superpowers/specs/2026-12-13-incognito-mode-design.md`, `docs/superpowers/plans/2026-12-13-incognito-mode-p1.md`.
+
 The design spec (`docs/superpowers/specs/2026-11-08-manhunt-app-design.md`) and the roadmap contracts (`docs/superpowers/plans/2026-11-09-manhunt-roadmap.md`) describe the v1 intent. Where they still mention UWB, PostGIS, `hider_count`, or a shorter `ErrorCode` list, the code has moved. Do not "restore" the older contract.
 
 Plan frontmatter can be stale. The 2026-11-20 web friend-parity plan still shows tasks pending in its YAML. That YAML is not the gap list. Read the code and the remaining-benchmarks file.
@@ -191,6 +195,8 @@ Horizon, in this order. Closed until Scott opens one. On 2026-11-23 he said not 
 |---|---|
 | Is this bullet done? | `docs/superpowers/plans/2026-11-09-remaining-benchmarks.md` |
 | What did we intend to build, and in what order? | `docs/superpowers/plans/2026-11-09-manhunt-roadmap.md` |
+| Incognito mode (P1 scope, iOS play, web gate) | `docs/superpowers/specs/2026-12-13-incognito-mode-design.md` |
+| Incognito P1 implementation tasks | `docs/superpowers/plans/2026-12-13-incognito-mode-p1.md` |
 | Original product rules | `docs/superpowers/specs/2026-11-08-manhunt-app-design.md` |
 | How do I run a home game? | `README.md` |
 | How does the browser client differ? | `web/README.md` |
@@ -227,6 +233,14 @@ Scott's answers, America/New_York, about 6:16 PM. Repeats of the same news for o
 
 Scott, America/New_York, answering the question form: Rescue targets are converted seekers still hunting and eliminated hiders, in every mode (`_rescuable` on the server). The original convert-only wording is superseded. The event log folds open on tap on the Results screens (iOS and web). The live Log chip keeps its sheet.
 
+### 2026-12-13 — Incognito Mode MVP authorized
+
+Scott asked to implement the Incognito design end-to-end (P1 then P2 then P3) via subagent-driven development and return only when critical or when an MVP exists. Working title remains Incognito. Classic stays QR-only. Incognito play is iOS-only; web shows iPhone required. Post-v1 spectacle (Blind Lobby vignette, role-reveal animation, Camera/Smoke/Quiet step) stays deferred. Human gates (park playtest, TestFlight, etc.) stay open.
+
+### 2026-12-14 — Stay signed in; mode select first on Home
+
+Scott: after login, Short-term / Long-term mode select should be the first home action. Sign-in should remember the session (checkbox) until Sign out, not prompt again on every app reload.
+
 ## Not settled
 
-Nothing from that question remains open. Ask again only when he states a new goal.
+Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones.

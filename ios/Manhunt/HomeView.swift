@@ -29,12 +29,12 @@ struct HomeView: View {
                         .foregroundStyle(HuntColor.muted)
                 }
 
-                HuntButton(title: "New game", systemImage: "plus", action: store.openCreate)
-                    .accessibilityIdentifier("new-game")
+                // Mode select is the first action after sign-in (Short-term / Long-term).
+                homePlaySection
 
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Join with a code")
+                        Text("Or join with a code")
                             .font(.headline)
                             .foregroundStyle(HuntColor.paper)
                         TextField("PARK42", text: $store.joinDraft)
@@ -113,27 +113,6 @@ struct HomeView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(HuntColor.signal)
                     .accessibilityIdentifier("new-arena")
-
-                sectionTitle("Presets")
-                Button(action: store.openPreset) {
-                    Card {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Classic Manhunt")
-                                    .font(.headline)
-                                    .foregroundStyle(HuntColor.paper)
-                                Text("Roles, head start, reveals, tags, zones, safety.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(HuntColor.muted)
-                            }
-                            Spacer()
-                            Image(systemName: "slider.horizontal.3")
-                                .foregroundStyle(HuntColor.signal)
-                        }
-                    }
-                }
-                .buttonStyle(.huntPress(.light))
-                .accessibilityIdentifier("edit-preset")
             }
             .padding(20)
         }
@@ -179,6 +158,138 @@ struct HomeView: View {
             Button("Sign out", role: .destructive, action: store.signOut)
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    @ViewBuilder
+    private var homePlaySection: some View {
+        switch store.homeRoute {
+        case .families:
+            VStack(alignment: .leading, spacing: 12) {
+                Text(HomeCopy.chooseGameTitle)
+                    .font(HuntFont.title(28))
+                    .foregroundStyle(HuntColor.paper)
+                    .accessibilityIdentifier("home-choose-game")
+                Text(HomeCopy.chooseGameBlurb)
+                    .font(.subheadline)
+                    .foregroundStyle(HuntColor.muted)
+                playableModeCard(
+                    title: HomeCopy.shortTermTitle,
+                    blurb: HomeCopy.shortTermBlurb,
+                    identifier: "home-short-term",
+                    action: store.openShortTermFamily
+                )
+                playableModeCard(
+                    title: HomeCopy.longTermTitle,
+                    blurb: HomeCopy.longTermBlurb,
+                    identifier: "home-long-term",
+                    action: store.openLongTermFamily
+                )
+            }
+        case .shortTermSubmodes:
+            VStack(alignment: .leading, spacing: 12) {
+                homeSubmodeHeader(
+                    title: HomeCopy.shortTermTitle,
+                    back: store.openHomeFamilies
+                )
+                playableModeCard(
+                    title: HomeCopy.classicTitle,
+                    blurb: HomeCopy.classicBlurb,
+                    identifier: "submode-classic",
+                    action: { store.beginCreate(submode: .classic) }
+                )
+                playableModeCard(
+                    title: HomeCopy.incognitoTitle,
+                    blurb: HomeCopy.incognitoBlurb,
+                    identifier: "submode-incognito",
+                    action: { store.beginCreate(submode: .incognito) }
+                )
+                comingSoonModeCard(
+                    title: HomeCopy.ctfTitle,
+                    blurb: HomeCopy.ctfBlurb,
+                    identifier: "submode-ctf-coming-soon"
+                )
+            }
+        case .longTermSubmodes:
+            VStack(alignment: .leading, spacing: 12) {
+                homeSubmodeHeader(
+                    title: HomeCopy.longTermTitle,
+                    back: store.openHomeFamilies
+                )
+                comingSoonModeCard(
+                    title: HomeCopy.seniorAssassinTitle,
+                    blurb: HomeCopy.seniorAssassinBlurb,
+                    identifier: "submode-senior-assassin-coming-soon"
+                )
+                comingSoonModeCard(
+                    title: HomeCopy.collegeGameTitle,
+                    blurb: HomeCopy.collegeGameBlurb,
+                    identifier: "submode-college-game-coming-soon"
+                )
+            }
+        }
+    }
+
+    private func homeSubmodeHeader(title: String, back: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Button(action: back) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(HuntColor.inkRaised, in: Circle())
+            }
+            .buttonStyle(.huntPress)
+            .accessibilityLabel("Back")
+            .accessibilityIdentifier("home-submodes-back")
+            Text(title)
+                .font(HuntFont.title(28))
+                .foregroundStyle(HuntColor.paper)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func playableModeCard(
+        title: String,
+        blurb: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            modeCardLabel(title: title, blurb: blurb, comingSoon: false)
+        }
+        .buttonStyle(.huntPress(.medium))
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func comingSoonModeCard(title: String, blurb: String, identifier: String) -> some View {
+        modeCardLabel(title: title, blurb: blurb, comingSoon: true)
+            .accessibilityIdentifier(identifier)
+    }
+
+    private func modeCardLabel(title: String, blurb: String, comingSoon: Bool) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(comingSoon ? HuntColor.muted : HuntColor.paper)
+                    Spacer(minLength: 8)
+                    if comingSoon {
+                        Text(HomeCopy.comingSoon)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(HuntColor.muted.opacity(0.85))
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(HuntColor.signal)
+                    }
+                }
+                Text(blurb)
+                    .font(.subheadline)
+                    .foregroundStyle(HuntColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .opacity(comingSoon ? 0.72 : 1)
     }
 
     private func sectionTitle(_ title: String) -> some View {

@@ -1226,6 +1226,14 @@ private final class CapturingLiveGameService: GameService {
     func taunt(gameID: UUID) async throws -> PlayerViewDTO { throw stub }
     func view(gameID: UUID) async throws -> PlayerViewDTO { throw stub }
     func claimQR(gameID: UUID, token: String) async throws -> PlayerViewDTO { throw stub }
+    func claimPulse(
+        gameID: UUID,
+        candidates: [(UUID, Double)],
+        windupS: Double? = nil,
+        headingDeg: Double? = nil
+    ) async throws -> PlayerViewDTO {
+        throw stub
+    }
     func purchase(
         gameID: UUID,
         powerID: String,
@@ -1238,6 +1246,7 @@ private final class CapturingLiveGameService: GameService {
     func demo(gameID: UUID, action: String, params: [String: RuleValue]) async throws -> PlayerViewDTO {
         throw stub
     }
+    func listBuiltInPresets() async throws -> [BuiltInPresetDTO] { throw stub }
     func fetchModules() async throws -> [VisualModule] { throw stub }
     func savePreset(name: String, modules: [String: [String: RuleValue]]) async throws -> SavedPresetDTO {
         throw stub

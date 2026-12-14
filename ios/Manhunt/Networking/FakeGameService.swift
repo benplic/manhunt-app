@@ -23,6 +23,13 @@ final class FakeGameService: GameService {
     private(set) var storedArenas: [Arena]
     private var games: [UUID: FakeGame] = [:]
     private var presetsSaved: [SavedPresetDTO] = []
+    private(set) var lastCreatePresetID: String?
+    private(set) var lastCreateOverrides: [String: [String: RuleValue]]?
+    private(set) var lastPulseCandidates: [(UUID, Double)]?
+    private(set) var lastPulseWindupS: Double?
+    private(set) var lastPulseHeadingDeg: Double?
+    /// When set, the next pulse claim throws this error.
+    var nextPulseError: ServiceError?
     private var issuedRefresh = "fake-refresh"
     /// The known park lobby, created on init so join("park42") works before create.
     private let park = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCD")!
@@ -150,17 +157,24 @@ final class FakeGameService: GameService {
         presetID: String,
         overrides: [String: [String: RuleValue]]
     ) async throws -> PlayerViewDTO {
-        _ = overrides
-        return try createGameSync(arenaID: arenaID, presetID: presetID)
+        lastCreatePresetID = presetID
+        lastCreateOverrides = overrides
+        return try createGameSync(arenaID: arenaID, presetID: presetID, overrides: overrides)
     }
 
-    func createGameSync(arenaID: UUID, presetID: String) throws -> PlayerViewDTO {
+    func createGameSync(
+        arenaID: UUID,
+        presetID: String,
+        overrides: [String: [String: RuleValue]] = [:]
+    ) throws -> PlayerViewDTO {
+        lastCreatePresetID = presetID
+        lastCreateOverrides = overrides
         guard storedArenas.contains(where: { $0.id == arenaID }) else {
             throw ServiceError(code: .arenaNotFound, message: "Arena not found.")
         }
         let id = UUID()
         let you = signedIn?.displayName ?? "You"
-        let game = FakeGame(
+        var game = FakeGame(
             id: id,
             joinCode: JoinCode.generate(using: &rng),
             youAreHost: true,
@@ -169,6 +183,9 @@ final class FakeGameService: GameService {
                 FakePlayer(id: UUID(), name: "Riley Chen", role: .unassigned, isHost: false),
             ]
         )
+        if presetID == "incognito" {
+            game.tagMethod = "uwb_pulse"
+        }
         games[id] = game
         return game.view()
     }
@@ -431,8 +448,54 @@ final class FakeGameService: GameService {
         return game.view()
     }
 
+    func claimPulse(
+        gameID: UUID,
+        candidates: [(UUID, Double)],
+        windupS: Double? = nil,
+        headingDeg: Double? = nil
+    ) async throws -> PlayerViewDTO {
+        lastPulseCandidates = candidates
+        lastPulseWindupS = windupS
+        lastPulseHeadingDeg = headingDeg
+        if let nextPulseError {
+            defer { self.nextPulseError = nil }
+            throw nextPulseError
+        }
+        guard var game = games[gameID] else { throw ServiceError(code: .gameNotFound, message: "") }
+        guard game.tagMethod == "uwb_pulse" else {
+            throw ServiceError(code: .wrongPhase, message: "Pulse is Incognito only.")
+        }
+        guard let nearest = candidates.min(by: {
+            if $0.1 != $1.1 { return $0.1 < $1.1 }
+            return $0.0.uuidString < $1.0.uuidString
+        }) else {
+            throw ServiceError(code: .needsTarget, message: "No target.")
+        }
+        if let index = game.players.firstIndex(where: {
+            $0.id == nearest.0 && $0.role == .hider && $0.status == .active
+        }) {
+            game.players[index].status = .eliminated
+            games[gameID] = game
+            return game.view()
+        }
+        throw ServiceError(code: .needsTarget, message: "No target.")
+    }
+
     /// Tests hold the preset screen closed until the schema fetch finishes.
     var moduleFetchDelay: Duration = .zero
+
+    func listBuiltInPresets() async throws -> [BuiltInPresetDTO] {
+        [
+            BuiltInPresetDTO(id: "classic", name: "Classic Manhunt", blurb: nil, family: "short_term", modules: [:]),
+            BuiltInPresetDTO(
+                id: "incognito",
+                name: "Incognito",
+                blurb: HomeCopy.incognitoBlurb,
+                family: "short_term",
+                modules: BuiltInPreset.moduleOverrides(presetID: "incognito")
+            ),
+        ]
+    }
 
     func fetchModules() async throws -> [VisualModule] {
         if moduleFetchDelay > .zero {

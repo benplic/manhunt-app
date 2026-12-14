@@ -220,6 +220,23 @@ final class LiveGameService: GameService {
         )
     }
 
+    func claimPulse(
+        gameID: UUID,
+        candidates: [(UUID, Double)],
+        windupS: Double? = nil,
+        headingDeg: Double? = nil
+    ) async throws -> PlayerViewDTO {
+        let body = PulseBody(
+            candidates: candidates.map { PulseCandidateBody(playerId: $0.0, rangeM: $0.1) },
+            windupS: windupS,
+            headingDeg: headingDeg
+        )
+        return try await client.post(
+            "/v1/games/\(gameID.uuidString)/tags/pulse",
+            body: body
+        )
+    }
+
     func connect(gameID: UUID) {
         guard let token = client.token else { return }
         socket.beginGame(gameID)
@@ -229,6 +246,10 @@ final class LiveGameService: GameService {
         components?.path = "/v1/games/\(gameID.uuidString)/ws"
         guard let url = components?.url else { return }
         socket.connect(url: url, token: token)
+    }
+
+    func sendUWBToken(_ token: String) {
+        socket.sendUWBToken(token)
     }
 
     func sendLocation(
@@ -253,6 +274,10 @@ final class LiveGameService: GameService {
     /// Feeds the four-bar connection meter.
     func socketHealth() -> SocketHealth {
         socket.health()
+    }
+
+    func listBuiltInPresets() async throws -> [BuiltInPresetDTO] {
+        try await client.get("/v1/presets")
     }
 
     func fetchModules() async throws -> [VisualModule] {

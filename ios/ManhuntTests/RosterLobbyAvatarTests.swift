@@ -344,6 +344,27 @@ final class LobbyRuleDraftTests: XCTestCase {
         XCTAssertNil(current.overrides(against: current))
     }
 
+    func testIncognitoLobbyOverridesPulseAndBlownCover() {
+        let base = LobbyRuleDraft.incognitoLobby(timers: nil, hostOverrides: [:])
+        var draft = base
+        draft.pulseVolume = "cone"
+        draft.friendlyFire = true
+        draft.blownCoverPreset = "jog"
+        XCTAssertEqual(
+            draft.overrides(against: base),
+            [
+                "tag_policy": [
+                    "volume": .string("cone"),
+                    "friendly_fire": .bool(true),
+                ],
+                "blown_cover": [
+                    "enabled": .bool(true),
+                    "preset": .string("jog"),
+                ],
+            ]
+        )
+    }
+
     func testNeverSendsARevealIntervalWhenRevealsAreOff() {
         let off = LobbyRuleDraft(headStartS: 60, timeLimitMinutes: 30, revealIntervalS: nil)
         var draft = off

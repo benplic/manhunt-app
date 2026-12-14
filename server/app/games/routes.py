@@ -24,6 +24,19 @@ class QrIn(BaseModel):
     token: str
 
 
+class PulseCandidateIn(BaseModel):
+    player_id: UUID
+    range_m: float
+
+
+class PulseIn(BaseModel):
+    candidates: list[PulseCandidateIn] = Field(default_factory=list)
+    # Cone volume aim (degrees); omitted for bubble volume.
+    heading_deg: float | None = None
+    # Hold duration before release when Scope effect is active.
+    windup_s: float | None = None
+
+
 class LobbyRulesIn(BaseModel):
     overrides: dict[str, dict[str, Any]]
 
@@ -58,7 +71,15 @@ def bind_game_routes(get_session, current_user, service: GameService):
         user=Depends(current_user),
     ) -> dict:
         row = await service.create(session, user, body.arena_id, body.preset_id, body.overrides)
-        return {"id": str(row.id), "join_code": row.join_code, "status": row.status}
+        tag_method = str(
+            row.preset_snapshot["modules"]["tag_policy"].get("method", "qr")
+        )
+        return {
+            "id": str(row.id),
+            "join_code": row.join_code,
+            "status": row.status,
+            "tag_method": tag_method,
+        }
 
     @router.post("/games/join")
     async def join_game(
@@ -176,6 +197,24 @@ def bind_game_routes(get_session, current_user, service: GameService):
         game = await service.qr_tag(session, user, game_id, body.token)
         return _view(service, game, user.id)
 
+    @router.post("/games/{game_id}/tags/pulse")
+    async def pulse_tag(
+        game_id: UUID,
+        body: PulseIn,
+        session: AsyncSession = Depends(get_session),
+        user=Depends(current_user),
+    ) -> dict:
+        candidates = [(item.player_id, item.range_m) for item in body.candidates]
+        game = await service.pulse_tag(
+            session,
+            user,
+            game_id,
+            candidates,
+            heading_deg=body.heading_deg,
+            windup_s=body.windup_s,
+        )
+        return _view(service, game, user.id)
+
     @router.post("/games/{game_id}/players/{player_id}/remove")
     async def remove_player(
         game_id: UUID,
@@ -260,6 +299,7 @@ def bind_game_routes(get_session, current_user, service: GameService):
         from sqlalchemy import select as sel
 
         from app.db.models import GameEventRow
+        from app.realtime.manager import redact_timeline_payload
 
         rows = (
             await session.execute(
@@ -271,7 +311,11 @@ def bind_game_routes(get_session, current_user, service: GameService):
         me = str(user.id)
         return {
             "events": [
-                {"seq": r.seq, "type": r.type, "payload": _public_payload(r.payload)}
+                {
+                    "seq": r.seq,
+                    "type": r.type,
+                    "payload": redact_timeline_payload(r.payload, user.id),
+                }
                 for r in rows
                 # Mirrors engine.events.visible_to for rows read back from the database.
                 if not (r.payload.get("hide_from_actor") and r.payload.get("actor_id") == me)

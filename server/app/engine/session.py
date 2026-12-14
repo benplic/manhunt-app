@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 from datetime import datetime
 from typing import Any
@@ -13,8 +14,14 @@ from app.engine.events import GameEvent
 from app.engine.geo import distance_m
 from app.engine.modules import MODULE_TYPES, BaseModule
 from app.engine.modules.base import TagClaim
-from app.engine.modules.tag_policy import TagPolicyModule, require_tag_ok
+from app.engine.modules.tag_policy import (
+    TagPolicyModule,
+    arm_pulse_cooldown,
+    require_tag_ok,
+    resolve_pulse_target,
+)
 from app.engine.state import GameState, LocationReading, PlayerState, WinResult
+from app.engine.uwb import token_ok
 from app.errors import ErrorCode, GameRuleError
 from app.limits import MAX_GAME_PLAYERS
 
@@ -228,8 +235,71 @@ class GameSession:
         """Update a demo bot or virtual player location without event/input log bloat."""
         self._apply_location(self.state.players[player_id], reading)
 
+    def set_uwb_token(self, player_id: UUID, token: str) -> None:
+        """Store a Nearby Interaction discovery token for Incognito pulse only.
+
+        Not logged and not written to the input log.
+        """
+        method = str(self.module_settings("tag_policy").get("method", "qr"))
+        if method != "uwb_pulse":
+            raise GameRuleError(ErrorCode.WRONG_PHASE, "UWB relay is not used in this game.")
+        if player_id not in self.state.players or not token_ok(token):
+            raise GameRuleError(ErrorCode.VALIDATION_FAILED, "Discovery token length is invalid.")
+        self.state.players[player_id].uwb_token = token
+
+    def claim_pulse(
+        self,
+        seeker_id: UUID,
+        candidates: list[tuple[Any, ...]],
+        *,
+        heading_deg: float | None = None,
+        windup_s: float | None = None,
+    ) -> None:
+        """Tag the nearest eligible hider in the pulse volume (bubble or cone).
+
+        Each candidate is `(player_id, peer_range_m)`. When tag_policy volume is
+        cone, pass `heading_deg` so only targets within the cone are eligible.
+        """
+        hider_id, range_m = resolve_pulse_target(
+            self,
+            seeker_id,
+            candidates,
+            heading_deg=heading_deg,
+        )
+        from app.engine.modules.effects import has_effect
+
+        if has_effect(self, "scope", owner_id=seeker_id):
+            if windup_s is None or windup_s < 1.0:
+                raise GameRuleError(ErrorCode.WINDUP_INCOMPLETE)
+        self.claim_tag(
+            TagClaim(
+                seeker_id,
+                hider_id,
+                peer_range_m=range_m,
+                heading_deg=heading_deg,
+                windup_s=windup_s,
+            )
+        )
+
     def claim_tag(self, claim: TagClaim) -> None:
-        require_tag_ok(self, claim)
+        try:
+            require_tag_ok(self, claim)
+        except GameRuleError as exc:
+            if (
+                exc.code == ErrorCode.TARGET_SHIELDED
+                and claim.peer_range_m is not None
+                and math.isfinite(claim.peer_range_m)
+            ):
+                from app.engine.modules.power_ups import consume_shield, shield_pulse_block
+                from app.engine.modules.tag_policy import arm_pulse_cooldown
+
+                if shield_pulse_block(self):
+                    consume_shield(self, claim.hider_id)
+                    seeker = self.state.players.get(claim.seeker_id)
+                    if seeker is not None:
+                        arm_pulse_cooldown(self, seeker)
+            self._arm_pulse_miss(claim, exc.code)
+            raise
         hider = self.state.players[claim.hider_id]
         seeker = self.state.players[claim.seeker_id]
         other_hiders: dict[str, dict[str, int]] = {}
@@ -256,17 +326,36 @@ class GameSession:
             if isinstance(module, TagPolicyModule):
                 module.apply_tag(self, claim)
                 break
-        self._note_input(
-            "tag",
-            {
-                "hider_id": str(claim.hider_id),
-                "seeker_id": str(claim.seeker_id),
-                "qr_token": claim.qr_token,
-                "seeker_range": claim.seeker_range,
-                "hider_range": claim.hider_range,
-            },
-        )
+        logged = {
+            "hider_id": str(claim.hider_id),
+            "seeker_id": str(claim.seeker_id),
+            "qr_token": claim.qr_token,
+            "seeker_range": claim.seeker_range,
+            "hider_range": claim.hider_range,
+        }
+        # QR logs stay the old shape. Pulse replay needs the range that was checked.
+        if claim.peer_range_m is not None:
+            logged["peer_range_m"] = claim.peer_range_m
+        self._note_input("tag", logged)
         self._check_win()
+
+    def _arm_pulse_miss(self, claim: TagClaim, code: ErrorCode) -> None:
+        """Spend the cooldown when a real pulse was rejected, not on a bad QR token.
+
+        A missing or non-finite peer range is NOT_IN_RANGE too, but it is a
+        malformed claim, so it does not start the timer. An empty bubble
+        never reaches here.
+        """
+        if str(self.module_settings("tag_policy").get("method", "qr")) != "uwb_pulse":
+            return
+        if code not in {ErrorCode.NOT_IN_RANGE, ErrorCode.NOT_IN_PAIRING_RANGE}:
+            return
+        if claim.peer_range_m is None or not math.isfinite(claim.peer_range_m):
+            return
+        seeker = self.state.players.get(claim.seeker_id)
+        if seeker is None:
+            return
+        arm_pulse_cooldown(self, seeker)
 
     def leave_player(self, player_id: UUID) -> None:
         """A player dropping out. Replay uses the same input shape as a host remove."""

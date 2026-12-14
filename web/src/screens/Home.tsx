@@ -7,6 +7,14 @@ import { SessionExpiredError, withAuthRetry } from '../api/session'
 import type { PlayerView } from '../api/types'
 import { clearSession, loadSession } from '../auth/storage'
 import { arenaRadiusError, MAX_ARENA_RADIUS_M, MIN_ARENA_RADIUS_M } from '../geo/arenaRadius'
+import {
+  CLASSIC_BLURB,
+  CLASSIC_TITLE,
+  INCOGNITO_BLURB,
+  INCOGNITO_IPHONE_REQUIRED,
+  INCOGNITO_TITLE,
+  SHORT_TERM_TITLE,
+} from '../game/homeCopy'
 import { Account } from './Account'
 import { JoinScan } from './JoinScan'
 import './Home.css'
@@ -177,6 +185,10 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
 
       <section>
         <h2>Create</h2>
+        <p className="hint">
+          {CLASSIC_TITLE} — {CLASSIC_BLURB} QR tag on this browser; create always uses the classic
+          preset.
+        </p>
         <label>
           Play circle radius (m)
           <input
@@ -202,8 +214,19 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
           onClick={() => void onCreate()}
           disabled={busy || radiusError !== null}
         >
-          Create game
+          Create Classic game
         </button>
+      </section>
+
+      <section aria-label={SHORT_TERM_TITLE}>
+        <h2>{SHORT_TERM_TITLE}</h2>
+        <article className="mode-card mode-card--gate">
+          <h3>{INCOGNITO_TITLE}</h3>
+          <p className="hint">{INCOGNITO_BLURB}</p>
+          <p className="mode-gate" role="note">
+            {INCOGNITO_IPHONE_REQUIRED}
+          </p>
+        </article>
       </section>
 
       <section>

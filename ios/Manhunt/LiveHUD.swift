@@ -59,6 +59,13 @@ struct LiveHUD: View {
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.snappy(duration: 0.2), value: seekerPing)
                 }
+                if let targetLine = Self.assignedTargetLine(snapshot: snapshot) {
+                    Text(targetLine)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HuntColor.warning)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
                 if let zoneLine = clock.zoneLine {
                     Text(zoneLine)
                         .font(.caption2)
@@ -118,6 +125,13 @@ struct LiveHUD: View {
         default:
             return type.replacingOccurrences(of: "_", with: " ").capitalized
         }
+    }
+
+    static func assignedTargetLine(snapshot: PlayerViewDTO?) -> String? {
+        guard let targetID = snapshot?.you.currentTargetId else { return nil }
+        let name = snapshot?.players.first(where: { $0.playerId == targetID })?.displayName
+        guard let name, !name.isEmpty else { return "Target assigned" }
+        return "Target: \(name)"
     }
 
     private var primaryTint: Color {

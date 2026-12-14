@@ -836,6 +836,43 @@ final class LiveHudAndPresetsTests: XCTestCase {
         XCTAssertEqual(store.liveReveals.first?.radiusMeters, 30)
     }
 
+    func testAssignedTargetLineResolvesName() throws {
+        let youId = UUID()
+        let targetId = UUID()
+        let json = """
+        {
+          "game_id": "00000000-0000-0000-0000-000000000011",
+          "join_code": "RING42",
+          "phase": "active",
+          "game_elapsed_s": 10,
+          "time_limit_remaining_s": 1800,
+          "you": {
+            "player_id": "\(youId.uuidString)",
+            "role": "seeker",
+            "status": "active",
+            "is_host": true,
+            "bounds": {"phase": "inside", "remaining_s": null},
+            "points": 50,
+            "current_target_id": "\(targetId.uuidString)"
+          },
+          "players": [
+            {
+              "player_id": "\(targetId.uuidString)",
+              "display_name": "Jordan",
+              "role": "hider",
+              "status": "active",
+              "is_host": false
+            }
+          ],
+          "reveals": [],
+          "banners": [],
+          "result": null
+        }
+        """
+        let view = try JSONDecoder().decode(PlayerViewDTO.self, from: Data(json.utf8))
+        XCTAssertEqual(LiveHUD.assignedTargetLine(snapshot: view), "Target: Jordan")
+    }
+
     func testEffectLinesShowShieldRemainingForSelfAndOthers() throws {
         let youId = UUID()
         let otherId = UUID()

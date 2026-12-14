@@ -107,3 +107,27 @@
   background: #f2f2f2;
   border-radius: 6px;
 }
+
+.home .mode-card {
+  margin: 0;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  background: #1a1a1a;
+}
+
+.home .mode-card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.home .mode-card .hint {
+  margin: 0 0 0.5rem;
+}
+
+.home .mode-gate {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #d4c4a0;
+}

@@ -164,6 +164,18 @@ struct ActiveEffectDTO: Codable, Equatable, Identifiable {
     }
 }
 
+struct UWBPeerDTO: Codable, Equatable {
+    var playerId: UUID
+    var displayName: String
+    var token: String
+
+    enum CodingKeys: String, CodingKey {
+        case playerId = "player_id"
+        case displayName = "display_name"
+        case token
+    }
+}
+
 struct PlayerViewDTO: Codable {
     var gameId: UUID
     var joinCode: String
@@ -190,6 +202,12 @@ struct PlayerViewDTO: Codable {
     var powerUps: [PowerUpDTO]? = nil
     /// Public timed effects (shield, lockdown, …) with remaining seconds.
     var activeEffects: [ActiveEffectDTO]? = nil
+    /// Incognito pulse only: closest opposite-role NI discovery tokens.
+    var uwbPeers: [UWBPeerDTO]? = nil
+    /// Roster size from the server. Always present on modern builds.
+    var playerCount: Int? = nil
+    /// Incognito Blind Lobby is hiding other players' names until a tag involves you.
+    var blindLobby: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case gameId = "game_id"
@@ -208,6 +226,9 @@ struct PlayerViewDTO: Codable {
         case demo
         case powerUps = "power_ups"
         case activeEffects = "active_effects"
+        case uwbPeers = "uwb_peers"
+        case playerCount = "player_count"
+        case blindLobby = "blind_lobby"
     }
 }
 
@@ -269,6 +290,10 @@ struct YouDTO: Codable {
     var tauntCooldownS: Int? = nil
     /// Host turned taunts off; nil on older servers decodes as absent (show button).
     var tauntEnabled: Bool? = nil
+    /// Incognito lobby-only soft stigma when within ~5 m of another player.
+    var proximityWarning: Bool? = nil
+    /// Assigned Targets ring: who this player must pulse-tag. Nil when not in that structure.
+    var currentTargetId: UUID? = nil
 
     enum CodingKeys: String, CodingKey {
         case playerId = "player_id"
@@ -282,6 +307,8 @@ struct YouDTO: Codable {
         case effectRemaining = "effect_remaining"
         case tauntCooldownS = "taunt_cooldown_s"
         case tauntEnabled = "taunt_enabled"
+        case proximityWarning = "proximity_warning"
+        case currentTargetId = "current_target_id"
     }
 }
 

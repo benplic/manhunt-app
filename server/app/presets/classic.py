@@ -100,8 +100,20 @@ CLASSIC_MODULES: dict[str, dict[str, Any]] = {
         "move_safe_cost": 110,
         "shrink_now_enabled": True,
         "shrink_now_cost": 100,
+        "scope_enabled": False,
+        "scope_cost": 50,
+        "scope_radius_m": 8,
     },
     "effects": {},
+    "blind_lobby": {"enabled": False},
+    # Incognito pack selector; Classic ignores it.
+    "map_mode": {"mode": "dark"},
+    "blown_cover": {
+        "enabled": False,
+        "preset": "never",
+        "sustain_s": 5,
+        "pin_s": 15,
+    },
 }
 
 RANGES: dict[tuple[str, str], tuple[float, float]] = {
@@ -112,6 +124,7 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("reveal_fuzzy", "fuzz"): (0, 100),
     ("tag_policy", "radius_m"): (1, 5),
     ("tag_policy", "pairing_m"): (30, 30),
+    ("tag_policy", "cone_half_angle_deg"): (5, 90),
     ("zone_policy", "margin_m"): (0, 30),
     ("zone_policy", "oob_countdown"): (5, 120),
     ("zone_policy", "safe_visit"): (5, 300),
@@ -121,6 +134,7 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("power_ups", "scan_count"): (1, 5),
     ("power_ups", "rescue_duration"): (15, 180),
     ("power_ups", "create_safe_radius_m"): (10, 80),
+    ("power_ups", "scope_radius_m"): (3, 15),
     ("zone_shrink", "every"): (1, 30),
     ("zone_shrink", "shrink_to"): (50, 95),
     ("zone_shrink", "min_radius_m"): (30, 500),
@@ -134,6 +148,8 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("reveal_seekers", "fuzz"): (0, 100),
     ("reveal_seekers", "hints_interval"): (2, 30),
     ("points", "taunt_cooldown"): (10, 180),
+    ("blown_cover", "sustain_s"): (2, 30),
+    ("blown_cover", "pin_s"): (5, 60),
 }
 
 

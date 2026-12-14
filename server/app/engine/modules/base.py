@@ -19,12 +19,21 @@ class TagClaim:
         seeker_range: float | None = None,
         hider_range: float | None = None,
         qr_token: str | None = None,
+        peer_range_m: float | None = None,
+        heading_deg: float | None = None,
+        windup_s: float | None = None,
     ) -> None:
         self.seeker_id = seeker_id
         self.hider_id = hider_id
         self.seeker_range = seeker_range
         self.hider_range = hider_range
         self.qr_token = qr_token
+        # UWB distance from the seeker to this hider. Required when method is uwb_pulse.
+        self.peer_range_m = peer_range_m
+        # Cone aim when tag_policy volume is cone.
+        self.heading_deg = heading_deg
+        # Seeker hold duration before pulse when Scope effect is active.
+        self.windup_s = windup_s
 
 
 class BaseModule:

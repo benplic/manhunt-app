@@ -45,6 +45,14 @@ describe('Home screen', () => {
     expect(screen.getByLabelText(/join code/i)).toHaveValue('C2TX8B')
   })
 
+  it('lists Incognito as iPhone required without a play action', () => {
+    render(<Home onSignedOut={() => undefined} onEnteredGame={() => undefined} />)
+    expect(screen.getByRole('heading', { name: /incognito/i })).toBeInTheDocument()
+    expect(screen.getByText(/iPhone required/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /incognito/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /create classic game/i })).toBeInTheDocument()
+  })
+
   it('creates a game with a fresh GPS fix', async () => {
     const user = userEvent.setup()
     const onEnteredGame = vi.fn()
@@ -80,7 +88,7 @@ describe('Home screen', () => {
     })
 
     render(<Home onSignedOut={() => undefined} onEnteredGame={onEnteredGame} />)
-    await user.click(screen.getByRole('button', { name: /create game/i }))
+    await user.click(screen.getByRole('button', { name: /create classic game/i }))
 
     await waitFor(() => {
       expect(getCurrentPosition).toHaveBeenCalledWith(
@@ -104,7 +112,7 @@ describe('Home screen', () => {
     const radius = screen.getByLabelText(/play circle radius/i)
     expect(radius).toHaveAttribute('min', '30')
     expect(radius).toHaveAttribute('max', '3000')
-    const create = screen.getByRole('button', { name: /create game/i })
+    const create = screen.getByRole('button', { name: /create classic game/i })
 
     for (const [value, allowed] of [
       ['2000', true],
@@ -152,7 +160,7 @@ describe('Home screen', () => {
     const radius = screen.getByLabelText(/play circle radius/i)
     await user.clear(radius)
     await user.type(radius, '3000')
-    await user.click(screen.getByRole('button', { name: /create game/i }))
+    await user.click(screen.getByRole('button', { name: /create classic game/i }))
 
     await waitFor(() => {
       expect(createGame).toHaveBeenCalledWith(expect.objectContaining({ radiusM: 3000 }))
@@ -190,7 +198,7 @@ describe('Home screen', () => {
     refreshAccessToken.mockRejectedValue(new ApiError('TOKEN_INVALID', 'bad', 401))
 
     render(<Home onSignedOut={onSignedOut} onEnteredGame={() => undefined} />)
-    await user.click(screen.getByRole('button', { name: /create game/i }))
+    await user.click(screen.getByRole('button', { name: /create classic game/i }))
 
     await waitFor(() => {
       expect(refreshAccessToken).toHaveBeenCalled()

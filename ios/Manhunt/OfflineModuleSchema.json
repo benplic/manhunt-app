@@ -6,7 +6,10 @@
       "blurb": "How hiders and seekers are chosen in the lobby.",
       "field_order": [
         "mode",
-        "seeker_count"
+        "seeker_count",
+        "show_roles_globally",
+        "teammates_know_teams",
+        "hunt_structure"
       ],
       "fields": {
         "mode": {
@@ -30,6 +33,34 @@
           "step": 1,
           "default": 1,
           "suffix": ""
+        },
+        "show_roles_globally": {
+          "type": "bool",
+          "title": "Show roles",
+          "default": true,
+          "help": "When off, Incognito hides other players' roles. Classic ignores this and keeps role labels."
+        },
+        "teammates_know_teams": {
+          "type": "bool",
+          "title": "Teammates know teams",
+          "default": true,
+          "help": "When Show roles is off, same-role teammates still see each other's role. When off, every other player's role is hidden."
+        },
+        "hunt_structure": {
+          "type": "enum",
+          "title": "Hunt structure",
+          "values": [
+            "teams",
+            "ffa",
+            "assigned_targets"
+          ],
+          "default": "teams",
+          "labels": [
+            "Teams",
+            "Free for all",
+            "Assigned targets"
+          ],
+          "help": "Teams: hiders vs seekers. Free for all: tag any other player. Assigned targets: ring hunt (target assignment is pack logic)."
         }
       }
     },
@@ -289,8 +320,11 @@
       "field_order": [
         "method",
         "radius_m",
+        "volume",
+        "cone_half_angle_deg",
         "result",
-        "pairing_m"
+        "pairing_m",
+        "friendly_fire"
       ],
       "fields": {
         "method": {
@@ -313,6 +347,29 @@
           "default": 2,
           "suffix": "m"
         },
+        "volume": {
+          "type": "enum",
+          "title": "Pulse volume",
+          "values": [
+            "bubble",
+            "cone"
+          ],
+          "default": "bubble",
+          "labels": [
+            "Bubble",
+            "Cone"
+          ],
+          "help": "UWB pulse only. Cone aims along seeker heading."
+        },
+        "cone_half_angle_deg": {
+          "type": "int",
+          "title": "Cone half-angle",
+          "min": 5,
+          "max": 90,
+          "step": 5,
+          "default": 30,
+          "suffix": "deg"
+        },
         "result": {
           "type": "enum",
           "title": "Result",
@@ -334,6 +391,12 @@
           "step": 5,
           "default": 30,
           "suffix": "m"
+        },
+        "friendly_fire": {
+          "type": "bool",
+          "title": "Friendly fire",
+          "default": false,
+          "help": "UWB pulse only. Teammates may be tagged only when no enemy is in the bubble."
         }
       }
     },
@@ -578,6 +641,7 @@
         "jammer_cost",
         "shield_enabled",
         "shield_cost",
+        "shield_pulse_block",
         "rescue_enabled",
         "rescue_cost",
         "rescue_duration",
@@ -595,7 +659,25 @@
         "move_safe_enabled",
         "move_safe_cost",
         "shrink_now_enabled",
-        "shrink_now_cost"
+        "shrink_now_cost",
+        "scope_enabled",
+        "scope_cost",
+        "scope_radius_m",
+        "listen_enabled",
+        "listen_cost",
+        "listen_duration",
+        "tripwire_enabled",
+        "tripwire_cost",
+        "tripwire_duration",
+        "tripwire_max_active",
+        "tripwire_inner_m",
+        "tripwire_outer_m",
+        "footprints_enabled",
+        "footprints_cost",
+        "footprints_window_s",
+        "walkie_enabled",
+        "walkie_cost",
+        "walkie_arm_s"
       ],
       "fields": {
         "enabled": {
@@ -672,6 +754,12 @@
           "step": 5,
           "default": 70,
           "suffix": "pts"
+        },
+        "shield_pulse_block": {
+          "type": "bool",
+          "title": "Shield blocks one pulse",
+          "default": false,
+          "help": "When on, the first blocked UWB pulse removes Shield (Incognito)."
         },
         "rescue_enabled": {
           "type": "bool",
@@ -809,6 +897,153 @@
           "step": 5,
           "default": 100,
           "suffix": "pts"
+        },
+        "scope_enabled": {
+          "type": "bool",
+          "title": "Scope",
+          "default": true,
+          "help": "Longer UWB pulse radius while active. Pulse needs a 1 s hold."
+        },
+        "scope_cost": {
+          "type": "int",
+          "title": "Scope cost",
+          "min": 0,
+          "max": 200,
+          "step": 5,
+          "default": 50,
+          "suffix": "pts"
+        },
+        "scope_radius_m": {
+          "type": "int",
+          "title": "Scope pulse radius",
+          "min": 3,
+          "max": 15,
+          "step": 1,
+          "default": 8,
+          "suffix": "m"
+        },
+        "listen_enabled": {
+          "type": "bool",
+          "title": "Listen",
+          "default": true,
+          "help": "~10 s private count of others in the UWB bubble (0/1/2+)."
+        },
+        "listen_cost": {
+          "type": "int",
+          "title": "Listen cost",
+          "min": 0,
+          "max": 200,
+          "step": 5,
+          "default": 35,
+          "suffix": "pts"
+        },
+        "listen_duration": {
+          "type": "int",
+          "title": "Listen duration",
+          "min": 5,
+          "max": 30,
+          "step": 5,
+          "default": 10,
+          "suffix": "s"
+        },
+        "tripwire_enabled": {
+          "type": "bool",
+          "title": "Tripwire",
+          "default": true,
+          "help": "Short-lived annulus; private anonymous alert when someone crosses."
+        },
+        "tripwire_cost": {
+          "type": "int",
+          "title": "Tripwire cost",
+          "min": 0,
+          "max": 200,
+          "step": 5,
+          "default": 40,
+          "suffix": "pts"
+        },
+        "tripwire_duration": {
+          "type": "int",
+          "title": "Tripwire life",
+          "min": 30,
+          "max": 180,
+          "step": 15,
+          "default": 90,
+          "suffix": "s"
+        },
+        "tripwire_max_active": {
+          "type": "int",
+          "title": "Max active wires",
+          "min": 1,
+          "max": 5,
+          "step": 1,
+          "default": 2,
+          "suffix": ""
+        },
+        "tripwire_inner_m": {
+          "type": "int",
+          "title": "Band inner",
+          "min": 2,
+          "max": 20,
+          "step": 1,
+          "default": 4,
+          "suffix": "m"
+        },
+        "tripwire_outer_m": {
+          "type": "int",
+          "title": "Band outer",
+          "min": 5,
+          "max": 30,
+          "step": 1,
+          "default": 12,
+          "suffix": "m"
+        },
+        "footprints_enabled": {
+          "type": "bool",
+          "title": "Footprints",
+          "default": true,
+          "help": "Breadcrumbs on a target (~20\u201345 s). Blind Lobby picks nearest unknown."
+        },
+        "footprints_cost": {
+          "type": "int",
+          "title": "Footprints cost",
+          "min": 0,
+          "max": 200,
+          "step": 5,
+          "default": 45,
+          "suffix": "pts"
+        },
+        "footprints_window_s": {
+          "type": "int",
+          "title": "Footprint window",
+          "min": 20,
+          "max": 45,
+          "step": 5,
+          "default": 30,
+          "suffix": "s"
+        },
+        "walkie_enabled": {
+          "type": "bool",
+          "title": "Walkie-Talkie",
+          "default": true,
+          "help": "Teams only. Both activate in the UWB bubble to permanently share names and locations (Blind Lobby break)."
+        },
+        "walkie_cost": {
+          "type": "int",
+          "title": "Walkie-Talkie cost",
+          "min": 0,
+          "max": 200,
+          "step": 5,
+          "default": 15,
+          "suffix": "pts"
+        },
+        "walkie_arm_s": {
+          "type": "int",
+          "title": "Walkie listen window",
+          "min": 15,
+          "max": 90,
+          "step": 5,
+          "default": 45,
+          "suffix": "s"
         }
       }
     },
@@ -818,20 +1053,102 @@
       "blurb": "Timed effects. No host settings.",
       "field_order": [],
       "fields": {}
+    },
+    "blown_cover": {
+      "version": 1,
+      "title": "Blown cover",
+      "blurb": "Pin hiders when they run faster than the pack preset for a sustained window.",
+      "field_order": [
+        "enabled",
+        "preset",
+        "sustain_s",
+        "pin_s"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "title": "Enabled",
+          "default": true
+        },
+        "preset": {
+          "type": "enum",
+          "title": "Speed preset",
+          "values": [
+            "speedwalk",
+            "jog",
+            "run",
+            "never"
+          ],
+          "default": "run",
+          "labels": [
+            "Speedwalk",
+            "Jog",
+            "Run",
+            "Never"
+          ],
+          "help": "Speedwalk, Jog, and Run set sustained speed limits. Never turns blown cover off."
+        },
+        "sustain_s": {
+          "type": "int",
+          "title": "Sustain window",
+          "min": 2,
+          "max": 30,
+          "step": 1,
+          "default": 5,
+          "suffix": "s"
+        },
+        "pin_s": {
+          "type": "int",
+          "title": "Pin duration",
+          "min": 5,
+          "max": 60,
+          "step": 5,
+          "default": 15,
+          "suffix": "s"
+        }
+      }
+    },
+    "map_mode": {
+      "version": 1,
+      "title": "Map",
+      "blurb": "How much periodic hunt intel seekers get. Incognito only.",
+      "field_order": [
+        "mode"
+      ],
+      "fields": {
+        "mode": {
+          "type": "enum",
+          "title": "Map mode",
+          "values": [
+            "dark",
+            "quiet",
+            "full"
+          ],
+          "default": "dark",
+          "labels": [
+            "Dark",
+            "Quiet classic",
+            "Full classic"
+          ],
+          "help": "Dark: no periodic hunt pins (kit and blown cover only). Quiet classic: rare short pulses. Full classic: normal Classic reveals."
+        }
+      }
+    },
+    "blind_lobby": {
+      "version": 1,
+      "title": "Blind Lobby",
+      "blurb": "Hide other players' names until a tag you're part of reveals them.",
+      "field_order": [
+        "enabled"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "title": "Blind Lobby",
+          "default": false,
+          "help": "Enable only while you are alone in the lobby. Other names stay hidden until a successful tag involves you."
+        }
+      }
     }
-  },
-  "order": [
-    "roles",
-    "head_start",
-    "reveal_fuzzy",
-    "reveal_seekers",
-    "tag_policy",
-    "zone_policy",
-    "zone_shrink",
-    "signal_loss",
-    "win",
-    "points",
-    "power_ups",
-    "effects"
-  ]
+  }
 }
