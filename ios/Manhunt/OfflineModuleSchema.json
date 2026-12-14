@@ -8,6 +8,7 @@
         "mode",
         "seeker_count",
         "show_roles_globally",
+        "teammates_know_teams",
         "hunt_structure"
       ],
       "fields": {
@@ -38,6 +39,12 @@
           "title": "Show roles",
           "default": true,
           "help": "When off, Incognito hides other players' roles. Classic ignores this and keeps role labels."
+        },
+        "teammates_know_teams": {
+          "type": "bool",
+          "title": "Teammates know teams",
+          "default": true,
+          "help": "When Show roles is off, same-role teammates still see each other's role. When off, every other player's role is hidden."
         },
         "hunt_structure": {
           "type": "enum",
@@ -309,8 +316,11 @@
       "field_order": [
         "method",
         "radius_m",
+        "volume",
+        "cone_half_angle_deg",
         "result",
-        "pairing_m"
+        "pairing_m",
+        "friendly_fire"
       ],
       "fields": {
         "method": {
@@ -333,6 +343,29 @@
           "default": 2,
           "suffix": "m"
         },
+        "volume": {
+          "type": "enum",
+          "title": "Pulse volume",
+          "values": [
+            "bubble",
+            "cone"
+          ],
+          "default": "bubble",
+          "labels": [
+            "Bubble",
+            "Cone"
+          ],
+          "help": "UWB pulse only. Cone aims along seeker heading."
+        },
+        "cone_half_angle_deg": {
+          "type": "int",
+          "title": "Cone half-angle",
+          "min": 5,
+          "max": 90,
+          "step": 5,
+          "default": 30,
+          "suffix": "deg"
+        },
         "result": {
           "type": "enum",
           "title": "Result",
@@ -354,6 +387,12 @@
           "step": 5,
           "default": 30,
           "suffix": "m"
+        },
+        "friendly_fire": {
+          "type": "bool",
+          "title": "Friendly fire",
+          "default": false,
+          "help": "UWB pulse only. Teammates may be tagged only when no enemy is in the bubble."
         }
       }
     },
@@ -615,7 +654,10 @@
         "move_safe_enabled",
         "move_safe_cost",
         "shrink_now_enabled",
-        "shrink_now_cost"
+        "shrink_now_cost",
+        "scope_enabled",
+        "scope_cost",
+        "scope_radius_m"
       ],
       "fields": {
         "enabled": {
@@ -829,6 +871,30 @@
           "step": 5,
           "default": 100,
           "suffix": "pts"
+        },
+        "scope_enabled": {
+          "type": "bool",
+          "title": "Scope",
+          "default": true,
+          "help": "Longer UWB pulse radius while active. Pulse needs a 1 s hold."
+        },
+        "scope_cost": {
+          "type": "int",
+          "title": "Scope cost",
+          "min": 0,
+          "max": 200,
+          "step": 5,
+          "default": 50,
+          "suffix": "pts"
+        },
+        "scope_radius_m": {
+          "type": "int",
+          "title": "Scope pulse radius",
+          "min": 3,
+          "max": 15,
+          "step": 1,
+          "default": 8,
+          "suffix": "m"
         }
       }
     },
@@ -838,6 +904,76 @@
       "blurb": "Timed effects. No host settings.",
       "field_order": [],
       "fields": {}
+    },
+    "blown_cover": {
+      "version": 1,
+      "title": "Blown cover",
+      "blurb": "Pin hiders when they run faster than the pack preset for a sustained window.",
+      "field_order": [
+        "enabled",
+        "preset",
+        "sustain_s",
+        "pin_s"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "title": "Enabled",
+          "default": true
+        },
+        "preset": {
+          "type": "enum",
+          "title": "Speed preset",
+          "values": [
+            "speedwalk",
+            "jog",
+            "run",
+            "never"
+          ],
+          "default": "run",
+          "labels": [
+            "Speedwalk",
+            "Jog",
+            "Run",
+            "Never"
+          ],
+          "help": "Speedwalk, Jog, and Run set sustained speed limits. Never turns blown cover off."
+        },
+        "sustain_s": {
+          "type": "int",
+          "title": "Sustain window",
+          "min": 2,
+          "max": 30,
+          "step": 1,
+          "default": 5,
+          "suffix": "s"
+        },
+        "pin_s": {
+          "type": "int",
+          "title": "Pin duration",
+          "min": 5,
+          "max": 60,
+          "step": 5,
+          "default": 15,
+          "suffix": "s"
+        }
+      }
+    },
+    "blind_lobby": {
+      "version": 1,
+      "title": "Blind Lobby",
+      "blurb": "Hide other players' names until a tag you're part of reveals them.",
+      "field_order": [
+        "enabled"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "title": "Blind Lobby",
+          "default": false,
+          "help": "Enable only while you are alone in the lobby. Other names stay hidden until a successful tag involves you."
+        }
+      }
     }
   },
   "order": [
@@ -852,6 +988,8 @@
     "win",
     "points",
     "power_ups",
-    "effects"
+    "effects",
+    "blown_cover",
+    "blind_lobby"
   ]
 }

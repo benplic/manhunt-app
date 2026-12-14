@@ -223,11 +223,13 @@ final class LiveGameService: GameService {
     func claimPulse(
         gameID: UUID,
         candidates: [(UUID, Double)],
-        windupS: Double? = nil
+        windupS: Double? = nil,
+        headingDeg: Double? = nil
     ) async throws -> PlayerViewDTO {
         let body = PulseBody(
             candidates: candidates.map { PulseCandidateBody(playerId: $0.0, rangeM: $0.1) },
-            windupS: windupS
+            windupS: windupS,
+            headingDeg: headingDeg
         )
         return try await client.post(
             "/v1/games/\(gameID.uuidString)/tags/pulse",

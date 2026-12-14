@@ -37,7 +37,8 @@ protocol GameService: AnyObject {
     func claimPulse(
         gameID: UUID,
         candidates: [(UUID, Double)],
-        windupS: Double?
+        windupS: Double?,
+        headingDeg: Double?
     ) async throws -> PlayerViewDTO
     func purchase(
         gameID: UUID,

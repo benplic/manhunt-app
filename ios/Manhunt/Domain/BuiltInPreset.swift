@@ -9,20 +9,33 @@ enum BuiltInPreset {
         }
     }
 
-  private static let incognitoModules: [String: [String: RuleValue]] = [
+    private static let incognitoModules: [String: [String: RuleValue]] = [
         "tag_policy": [
             "method": .string("uwb_pulse"),
             "radius_m": .int(3),
             "pulse_cooldown_s": .int(20),
             "volume": .string("bubble"),
+            "friendly_fire": .bool(false),
         ],
         "reveal_fuzzy": ["location_mode": .string("off")],
         "reveal_seekers": ["location_mode": .string("off")],
         "hot_cold": ["enabled": .bool(false)],
-        "power_ups": ["enabled": .bool(false)],
+        "power_ups": [
+            "enabled": .bool(true),
+            "scope_enabled": .bool(true),
+            "scope_cost": .int(50),
+            "scope_radius_m": .int(8),
+        ],
         "roles": [
             "show_roles_globally": .bool(false),
+            "teammates_know_teams": .bool(true),
             "hunt_structure": .string("teams"),
+        ],
+        "blown_cover": [
+            "enabled": .bool(true),
+            "preset": .string("run"),
+            "sustain_s": .int(5),
+            "pin_s": .int(15),
         ],
         "blind_lobby": ["enabled": .bool(false)],
     ]

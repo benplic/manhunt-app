@@ -1191,7 +1191,8 @@ private final class CapturingLiveGameService: GameService {
     func claimPulse(
         gameID: UUID,
         candidates: [(UUID, Double)],
-        windupS: Double? = nil
+        windupS: Double? = nil,
+        headingDeg: Double? = nil
     ) async throws -> PlayerViewDTO {
         throw stub
     }

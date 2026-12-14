@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 @testable import Manhunt
 
@@ -71,6 +72,70 @@ final class PulseTagStoreTests: XCTestCase {
         )
         ranger.injectDistance(id: hiderID, meters: 4.0)
         XCTAssertFalse(store.pulseTagEnabled)
+    }
+
+    func testConeVolumePulseSendsHeadingDeg() async throws {
+        let fake = FakeGameService()
+        let ranger = FakeUWBRanger()
+        let (defaults, suite) = testDefaults()
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let store = AppStore(service: fake, defaults: defaults, ranger: ranger)
+        store.signInPreview()
+        store.createMatch(arenaID: Arena.sampleSquare().id, presetID: "incognito")
+        let coneAccepted = await store.updateLobbyRules(["tag_policy": ["volume": .string("cone")]])
+        XCTAssertTrue(coneAccepted)
+        let gameID = try XCTUnwrap(store.match?.snapshot.gameId)
+        let hostID = try XCTUnwrap(fake.currentUser?.id)
+        let hiderID = try XCTUnwrap(
+            store.match?.snapshot.players.first { $0.playerId != hostID }?.playerId
+        )
+        _ = try fake.setRoleSync(gameID: gameID, playerID: hostID, role: .seeker)
+        _ = try fake.setRoleSync(gameID: gameID, playerID: hiderID, role: .hider)
+        store.apply(try await fake.view(gameID: gameID))
+        _ = try fake.startSync(gameID: gameID)
+        var active = try await fake.view(gameID: gameID)
+        active.phase = MatchPhase.active
+        store.apply(active)
+        ranger.injectDistance(id: hiderID, meters: 2.0)
+        let fix = CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 37.0, longitude: -122.0),
+            altitude: 0,
+            horizontalAccuracy: 5,
+            verticalAccuracy: 5,
+            course: 120,
+            speed: 1,
+            timestamp: Date()
+        )
+        store.sendFix(from: fix, isFinal: false)
+        store.pulseTag()
+        try await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(try XCTUnwrap(fake.lastPulseHeadingDeg), 120, accuracy: 0.01)
+    }
+
+    func testBubbleVolumeOmitsHeadingDeg() async throws {
+        let fake = FakeGameService()
+        let ranger = FakeUWBRanger()
+        let (defaults, suite) = testDefaults()
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let (store, _, hiderID) = try await incognitoSeekerStore(
+            fake: fake,
+            ranger: ranger,
+            defaults: defaults
+        )
+        ranger.injectDistance(id: hiderID, meters: 2.0)
+        let fix = CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 37.0, longitude: -122.0),
+            altitude: 0,
+            horizontalAccuracy: 5,
+            verticalAccuracy: 5,
+            course: 120,
+            speed: 1,
+            timestamp: Date()
+        )
+        store.sendFix(from: fix, isFinal: false)
+        store.pulseTag()
+        try await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertNil(fake.lastPulseHeadingDeg)
     }
 
     func testPulseClaimSendsInRangeCandidate() async throws {

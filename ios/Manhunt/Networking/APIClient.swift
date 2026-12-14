@@ -182,10 +182,12 @@ struct PulseCandidateBody: Encodable {
 struct PulseBody: Encodable {
     var candidates: [PulseCandidateBody]
     var windupS: Double?
+    var headingDeg: Double?
 
     enum CodingKeys: String, CodingKey {
         case candidates
         case windupS = "windup_s"
+        case headingDeg = "heading_deg"
     }
 }
 

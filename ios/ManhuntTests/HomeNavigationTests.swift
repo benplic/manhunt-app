@@ -38,7 +38,7 @@ final class HomeNavigationTests: XCTestCase {
             .rows.first { $0.id == "show_roles_globally" }
         XCTAssertEqual(roles?.flag, false)
         let powerUps = store.modules.first { $0.id == "power_ups" }
-        XCTAssertEqual(powerUps?.enabled, false)
+        XCTAssertEqual(powerUps?.enabled, true, "Incognito P2 enables Scope via power-ups.")
     }
 
     @MainActor

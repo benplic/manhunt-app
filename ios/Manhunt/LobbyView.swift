@@ -311,7 +311,7 @@ struct LobbyView: View {
                 timers: store.match?.snapshot.timers,
                 radiusM: store.match?.snapshot.arena?.boundaryCircle?.radiusMeters,
                 incognitoLobby: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod),
-                showRolesGlobally: Self.showRolesGlobally(from: store.modules)
+                hostOverrides: store.hostLobbyOverrides
             ) { editing = nil }
                 .presentationDetents([.medium])
         }
@@ -342,10 +342,4 @@ struct LobbyView: View {
         TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
     }
 
-    private static func showRolesGlobally(from modules: [VisualModule]) -> Bool? {
-        guard let module = modules.first(where: { $0.id == "roles" }),
-              let row = module.rows.first(where: { $0.id == "show_roles_globally" })
-        else { return nil }
-        return row.flag
-    }
 }

@@ -129,6 +129,11 @@ final class AppStore {
     private var presetReturn: AppScreen = .home
     private var sentLowBattery = false
     private var lastSentLocation: CLLocation?
+    /// Module overrides applied at create and in the lobby (includes hidden `tag_policy`).
+    private(set) var hostLobbyOverrides: [String: [String: RuleValue]] = [:]
+    private var pulseHeadingDeg: Double?
+    /// Cone volume: aim is fixed for Scope windup once the hold starts.
+    private var scopePulseFrozenHeading: Double?
 
     private let service: GameService
     private let fake: FakeGameService?
@@ -660,6 +665,9 @@ final class AppStore {
     func sendFix(from location: CLLocation, isFinal: Bool, battery: Float? = nil) {
         if match?.snapshot.demo != nil { return }
         lastSentLocation = location
+        if location.course >= 0 {
+            pulseHeadingDeg = location.course
+        }
         let level = battery ?? UIDevice.current.batteryLevel
         let choice = LocationFlag.choose(battery: level, isFinal: isFinal, wasLow: sentLowBattery)
         sentLowBattery = choice.nowLow
@@ -880,6 +888,9 @@ final class AppStore {
         live?.disconnect()
         stopUWB()
         match = nil
+        hostLobbyOverrides = [:]
+        pulseHeadingDeg = nil
+        scopePulseFrozenHeading = nil
         pingPulse = nil
         screen = .home
         homeRoute = .families
@@ -1131,6 +1142,7 @@ final class AppStore {
             arena: selected,
             presetID: presetID
         )
+        hostLobbyOverrides = overrides
         guard let fake else {
             Task {
                 guard await syncDisplayNameBeforeMatchIfNeeded() else { return }
@@ -1350,6 +1362,7 @@ final class AppStore {
         do {
             let view = try await service.updateRules(gameID: gameID, overrides: overrides)
             apply(view)
+            mergeHostLobbyOverrides(overrides)
             syncModules(from: overrides)
             note = "Rules updated."
             return true
@@ -1387,6 +1400,25 @@ final class AppStore {
     /// Keep the host rules form aligned with lobby POST overrides.
     private func syncModules(from overrides: [String: [String: RuleValue]]) {
         modules = ModuleForm.apply(overrides, to: modules)
+    }
+
+    private func mergeHostLobbyOverrides(_ overrides: [String: [String: RuleValue]]) {
+        for (moduleID, fields) in overrides {
+            var module = hostLobbyOverrides[moduleID] ?? [:]
+            for (key, value) in fields {
+                module[key] = value
+            }
+            hostLobbyOverrides[moduleID] = module
+        }
+    }
+
+    private var incognitoPulseVolume: String {
+        LobbyRuleDraft.pulseVolume(from: hostLobbyOverrides)
+    }
+
+    private func pulseHeadingForClaim() -> Double? {
+        guard incognitoPulseVolume == "cone" else { return nil }
+        return scopePulseFrozenHeading ?? pulseHeadingDeg
     }
 
     private static func lobbyEditCopy(for error: ServiceError) -> String {
@@ -2090,7 +2122,8 @@ final class AppStore {
                 let view = try await service.claimPulse(
                     gameID: id,
                     candidates: candidates,
-                    windupS: windup
+                    windupS: windup,
+                    headingDeg: pulseHeadingForClaim()
                 )
                 apply(view)
                 tagMessage = "Tag accepted."
@@ -2105,6 +2138,11 @@ final class AppStore {
     /// Hold-to-pulse while Scope is active. Cancels when range drops or the finger lifts early.
     func beginScopePulseHold() {
         guard scopeEffectActive, scopePulseWindupTask == nil else { return }
+        if incognitoPulseVolume == "cone" {
+            scopePulseFrozenHeading = pulseHeadingDeg ?? lastSentLocation.flatMap {
+                $0.course >= 0 ? $0.course : nil
+            }
+        }
         scopePulseWindupTask = Task {
             let deadline = ContinuousClock.now + .seconds(PulseTagRules.scopeWindupMinimumS)
             while !Task.isCancelled {
@@ -2126,6 +2164,7 @@ final class AppStore {
     func cancelScopePulseHold() {
         scopePulseWindupTask?.cancel()
         scopePulseWindupTask = nil
+        scopePulseFrozenHeading = nil
     }
 
     func noteUWBDistance(id: UUID, meters: Double) {
