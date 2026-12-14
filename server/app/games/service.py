@@ -940,6 +940,57 @@ class GameService:
         await self.manager.broadcast(game_id)
         return game
 
+    async def pulse_tag(
+        self,
+        session: AsyncSession,
+        user: User,
+        game_id: UUID,
+        candidates: list[tuple[UUID, float]],
+    ) -> GameSession:
+        """Resolve UWB candidates server-side, then persist even on a spent miss."""
+        row, _ = await self.require_member(session, game_id, user)
+        game = self._live(row)
+        method = str(game.module_settings("tag_policy").get("method", "qr"))
+        if method != "uwb_pulse":
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                "Pulse tagging is not enabled for this game.",
+                status_code=422,
+            )
+        seeker_state = game.state.players.get(user.id)
+        cooldown_before = seeker_state.pulse_ready_at_s if seeker_state else None
+        try:
+            game.claim_pulse(user.id, candidates)
+        except GameRuleError as exc:
+            cooldown_after = (
+                game.state.players[user.id].pulse_ready_at_s
+                if user.id in game.state.players
+                else None
+            )
+            if cooldown_after != cooldown_before:
+                async with self._persist_lock(game_id):
+                    await self._persist_events(session, game)
+                    row.status = game.state.phase
+                    await session.commit()
+                    self.finalize_persist(game)
+                await self.manager.broadcast(game_id)
+            raise _http_for_rule(exc) from exc
+        async with self._persist_lock(game_id):
+            await self._persist_events(session, game)
+            row.status = game.state.phase
+            await session.commit()
+            self.finalize_persist(game)
+        get_playtest_log().emit(
+            "tag_claimed",
+            game_id=game_id,
+            player_id=user.id,
+            join_code=row.join_code,
+            method="uwb_pulse",
+            phase=game.state.phase,
+        )
+        await self.manager.broadcast(game_id)
+        return game
+
     def _trail_material(self) -> tuple[bytes | None, str]:
         from app.config import get_settings
         from app.crypto import TrailKeyError, load_trail_key

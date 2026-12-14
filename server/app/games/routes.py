@@ -24,6 +24,15 @@ class QrIn(BaseModel):
     token: str
 
 
+class PulseCandidateIn(BaseModel):
+    player_id: UUID
+    range_m: float
+
+
+class PulseIn(BaseModel):
+    candidates: list[PulseCandidateIn] = Field(default_factory=list)
+
+
 class LobbyRulesIn(BaseModel):
     overrides: dict[str, dict[str, Any]]
 
@@ -182,6 +191,17 @@ def bind_game_routes(get_session, current_user, service: GameService):
     ) -> dict:
         # Returns PlayerView (not {result:"accepted"}). Deploy with matching clients.
         game = await service.qr_tag(session, user, game_id, body.token)
+        return _view(service, game, user.id)
+
+    @router.post("/games/{game_id}/tags/pulse")
+    async def pulse_tag(
+        game_id: UUID,
+        body: PulseIn,
+        session: AsyncSession = Depends(get_session),
+        user=Depends(current_user),
+    ) -> dict:
+        candidates = [(item.player_id, item.range_m) for item in body.candidates]
+        game = await service.pulse_tag(session, user, game_id, candidates)
         return _view(service, game, user.id)
 
     @router.post("/games/{game_id}/players/{player_id}/remove")
