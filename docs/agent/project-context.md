@@ -96,7 +96,7 @@ Classic role assignment is `seeker_count` (default 1, range 1 to `MAX_GAME_PLAYE
 
 Start requires both a hider and a seeker (`NEED_BOTH_ROLES`). Player cap is 40 (`GAME_FULL`), from `server/app/limits.py::MAX_GAME_PLAYERS`.
 
-Join codes are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no I, L, O, 0, 1), shared by `server/app/games/join_code.py`, `ios/Manhunt/Domain/JoinCode.swift`, and `web/src/api/joinCode.ts`. `PARK42` is reserved for the sample lobby. A live join code is unique; it may be reused after the game is `ended` or `abandoned`. The eleventh join from one user inside a minute is `RATE_LIMITED`.
+Join codes are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no I, L, O, 0, 1), shared by `server/app/games/join_code.py`, `ios/Manhunt/Domain/JoinCode.swift`, and `web/src/api/joinCode.ts`. Reserved sample lobbies: `PARK42` (Classic park demo) and `MERC42` (Incognito mall demo). A live join code is unique; it may be reused after the game is `ended` or `abandoned`. The eleventh join from one user inside a minute is `RATE_LIMITED`.
 
 Display name: trimmed, collapsed whitespace, 1 to 40 characters. The blocklist tokens in `server/app/auth/names.py` and `ios/Manhunt/Domain/DisplayNameRules.swift` must match. The server returns `NAME_BLOCKED`. The sign-in field starts empty. `Casey` is a test fixture name, not a product default. Do not prefill it.
 
@@ -141,7 +141,7 @@ Access token, refresh token, and home key live in `localStorage`. The origin is 
 | HTTP games | `server/app/games/` | Create, join, roles, tags, host actions |
 | Realtime | `server/app/realtime/` | WebSocket, tick loop, fan-out |
 | Auth | `server/app/auth/` | Dev sign-in, Apple stub, tokens, account delete |
-| Demo | `server/app/demo/` | PARK42 bots and host controls |
+| Demo | `server/app/demo/` | `PARK42` (Classic) and `MERC42` (Incognito) sample lobbies, bots, and host controls |
 
 Startup refuses to boot when:
 
