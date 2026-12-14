@@ -217,17 +217,19 @@ class GameSession:
             player_id=player_id,
             sensitive=True,
         )
-        self._note_input(
-            "location",
-            {
-                "player_id": str(player_id),
-                "lat": reading.lat,
-                "lon": reading.lon,
-                "accuracy_m": reading.accuracy_m,
-                "flag": reading.flag,
-                "battery": reading.battery,
-            },
-        )
+        logged: dict[str, Any] = {
+            "player_id": str(player_id),
+            "lat": reading.lat,
+            "lon": reading.lon,
+            "accuracy_m": reading.accuracy_m,
+            "flag": reading.flag,
+            "battery": reading.battery,
+        }
+        if apply_floor_id:
+            logged["floor_id"] = floor_id
+        if apply_rel_alt_m:
+            logged["rel_alt_m"] = rel_alt_m
+        self._note_input("location", logged)
         if reading.flag == "low_battery":
             self.emit(
                 "low_battery",

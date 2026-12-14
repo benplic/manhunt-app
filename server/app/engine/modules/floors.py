@@ -23,6 +23,8 @@ class FloorsModule(BaseModule):
             return
         countdown = int(self.settings.get("wrong_floor_countdown", 15))
         unknown_grace_s = int(self.settings.get("unknown_grace_s", 30))
+        hider_penalty = str(self.settings.get("hider_penalty", "auto_tag"))
+        seeker_penalty = str(self.settings.get("seeker_penalty", "forced_reveal"))
         active_elapsed = _active_elapsed_s(s)
         for player in s.state.players.values():
             wrong = _is_wrong_floor(player, allowed, unknown_grace_s, active_elapsed)
@@ -39,6 +41,7 @@ class FloorsModule(BaseModule):
                     player.role == "hider"
                     and player.floor_phase == "penalized"
                     and player.status == "active"
+                    and hider_penalty == "auto_tag"
                 ):
                     player.status = "eliminated"
                     s.emit(
@@ -51,9 +54,14 @@ class FloorsModule(BaseModule):
                         player_id=player.player_id,
                         tone="warning",
                     )
-            player.wrong_floor_revealed = (
-                player.role == "seeker" and player.floor_phase != "inside"
-            )
+            # Mirror zone_policy: seekers reveal while wrong-floor; hiders only when
+            # hider_penalty is forced_reveal (default preset uses auto_tag instead).
+            if player.role == "seeker" and seeker_penalty == "forced_reveal":
+                player.wrong_floor_revealed = player.floor_phase != "inside"
+            elif player.role == "hider" and hider_penalty == "forced_reveal":
+                player.wrong_floor_revealed = player.floor_phase != "inside"
+            else:
+                player.wrong_floor_revealed = False
 
     def check_tag(self, s: GameSession, claim: TagClaim) -> ErrorCode | None:
         if not bool(self.settings.get("enforced", False)):

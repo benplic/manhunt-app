@@ -132,6 +132,27 @@ def test_head_start_wrong_floor_warns_only() -> None:
     assert session.state.players[seeker].wrong_floor_revealed is True
 
 
+def test_hider_forced_reveal_penalty_reveals_instead_of_eliminating() -> None:
+    session, clock, hider, seeker = two_player_hunt(
+        overrides=_floor_overrides(hider_penalty="forced_reveal", wrong_floor_countdown=3)
+    )
+    session.state.arena = _two_floor_arena()
+    session.record_location(
+        hider,
+        reading(meters(100, 100), clock),
+        floor_id="L9",
+        apply_floor_id=True,
+    )
+    run_for(session, clock, 6)
+    assert session.state.players[hider].status == "active"
+    assert session.state.players[hider].wrong_floor_revealed is True
+    assert not any(e.type == "wrong_floor" for e in session.drain_events())
+    seeker_view = build_view(session, seeker)
+    pin = next(p for p in seeker_view["players"] if p["player_id"] == str(hider))
+    assert pin["location"] is not None
+    assert pin["location"]["kind"] == "exact"
+
+
 def test_returning_to_allowed_floor_clears_penalty_path() -> None:
     session, clock, hider, _seeker = two_player_hunt(overrides=_floor_overrides())
     session.state.arena = _two_floor_arena()
