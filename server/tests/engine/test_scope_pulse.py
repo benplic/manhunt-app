@@ -10,10 +10,12 @@ from app.presets.incognito import INCOGNITO_MODULES
 from tests.engine.test_pulse_tag import _incognito_hunt, _place
 
 
-def test_incognito_preset_enables_scope_only() -> None:
+def test_incognito_preset_enables_scope_shield_listen() -> None:
     pu = INCOGNITO_MODULES["power_ups"]
     assert pu["enabled"] is True
     assert pu["scope_enabled"] is True
+    assert pu["shield_enabled"] is True
+    assert pu["listen_enabled"] is True
     assert pu["ghost_enabled"] is False
     assert pu["scan_enabled"] is False
 

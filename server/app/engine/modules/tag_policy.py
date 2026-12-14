@@ -216,10 +216,33 @@ def _nearest_pulse_target(
         if _pulse_claim_would_pass(s, seeker_id, player_id, range_m, heading_deg=heading_deg)
     ]
     if not taggable:
+        from app.engine.modules.power_ups import shield_pulse_block
+
+        if shield_pulse_block(s):
+            shielded = [
+                (range_m, player_id)
+                for range_m, player_id in eligible
+                if _target_is_shielded(s, player_id)
+            ]
+            if shielded:
+                shielded.sort(key=lambda item: (item[0], str(item[1])))
+                range_m, player_id = shielded[0]
+                return player_id, range_m
         return None
     taggable.sort(key=lambda item: (item[0], str(item[1])))
     range_m, player_id = taggable[0]
     return player_id, range_m
+
+
+def _target_is_shielded(s: GameSession, player_id: Any) -> bool:
+    from app.engine.modules.effects import has_effect
+
+    player = s.state.players.get(player_id)
+    if player is None:
+        return False
+    if player.shield_until_s is not None and s.state.game_elapsed_s < player.shield_until_s:
+        return True
+    return has_effect(s, "shield", owner_id=player_id)
 
 
 def _pulse_claim_would_pass(

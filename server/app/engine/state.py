@@ -88,6 +88,9 @@ class PlayerState:
     jammer_until_s: int | None = None
     tracker_until_s: int | None = None
     scope_until_s: int | None = None
+    listen_until_s: int | None = None
+    # While Listen is active: 0, 1, or 2 meaning 2+ others in the UWB bubble.
+    listen_nearby_band: int | None = None
     lockdown_until_s: int | None = None
     taunt_until_s: int | None = None
     # Game second when another taunt is allowed. Separate from the reveal window.

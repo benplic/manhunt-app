@@ -279,6 +279,19 @@ class GameSession:
         try:
             require_tag_ok(self, claim)
         except GameRuleError as exc:
+            if (
+                exc.code == ErrorCode.TARGET_SHIELDED
+                and claim.peer_range_m is not None
+                and math.isfinite(claim.peer_range_m)
+            ):
+                from app.engine.modules.power_ups import consume_shield, shield_pulse_block
+                from app.engine.modules.tag_policy import arm_pulse_cooldown
+
+                if shield_pulse_block(self):
+                    consume_shield(self, claim.hider_id)
+                    seeker = self.state.players.get(claim.seeker_id)
+                    if seeker is not None:
+                        arm_pulse_cooldown(self, seeker)
             self._arm_pulse_miss(claim, exc.code)
             raise
         hider = self.state.players[claim.hider_id]

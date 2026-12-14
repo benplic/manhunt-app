@@ -25,6 +25,12 @@ enum BuiltInPreset {
             "scope_enabled": .bool(true),
             "scope_cost": .int(50),
             "scope_radius_m": .int(8),
+            "shield_enabled": .bool(true),
+            "shield_cost": .int(50),
+            "shield_pulse_block": .bool(true),
+            "listen_enabled": .bool(true),
+            "listen_cost": .int(35),
+            "listen_duration": .int(10),
         ],
         "roles": [
             "show_roles_globally": .bool(false),

@@ -74,6 +74,9 @@ def _clear(s: GameSession, effect: Effect) -> None:
         player.tracker_until_s = None
     elif effect.type == "scope":
         player.scope_until_s = None
+    elif effect.type == "listen":
+        player.listen_until_s = None
+        player.listen_nearby_band = None
     elif effect.type == "taunt":
         player.taunt_until_s = None
     elif effect.type == "blown_cover":

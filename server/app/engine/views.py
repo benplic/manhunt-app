@@ -7,6 +7,7 @@ from uuid import UUID
 from app.engine.arena import ZoneKind, arena_to_dict
 from app.engine.blind_lobby import blind_lobby_enabled, display_name_for, identity_visible
 from app.engine.geo import ACCURACY_CUTOFF_M, GeoPoint, distance_m
+from app.engine.modules.effects import has_effect
 from app.engine.modules.head_start import spawn_clock_held
 from app.engine.modules.zone_policy import safe_zones_active
 from app.engine.modules.zone_shrink import zone_shrink_schedule
@@ -17,6 +18,18 @@ from app.engine.uwb import select_uwb_peers
 # Incognito lobby only. iOS shows: "You may be too close to someone..."
 # No penalty, no other-player name, no map pins.
 _LOBBY_PROXIMITY_WARNING_M = 5.0
+
+
+def has_listen_effect(session: GameSession, viewer_id: UUID) -> bool:
+    return has_effect(session, "listen", owner_id=viewer_id)
+
+
+def _listen_nearby_for(session: GameSession, viewer: PlayerState) -> int | None:
+    if not has_listen_effect(session, viewer.player_id):
+        return None
+    from app.engine.modules.power_ups import _listen_band
+
+    return _listen_band(session, viewer.player_id)
 
 
 def build_view(
@@ -99,6 +112,7 @@ def build_view(
             "taunt_cooldown_s": taunt_cooldown_s,
             "taunt_enabled": bool(session.module_settings("points").get("taunt_enabled", True)),
             "proximity_warning": _lobby_proximity_warning(session, viewer),
+            "listen_nearby": _listen_nearby_for(session, viewer),
         },
         "arena": _arena_for_view(session),
         "players": players,
@@ -323,6 +337,7 @@ def _power_ups_for(session: GameSession, viewer: PlayerState) -> list[dict]:
         "move_safe": "Move safe",
         "shrink_now": "Shrink now",
         "scope": "Scope",
+        "listen": "Listen",
     }
     tracker_ok = tracker_allowed(session=session)
     rows = []

@@ -25,14 +25,21 @@ INCOGNITO_MODULES["tag_policy"].update(
 INCOGNITO_MODULES["reveal_fuzzy"]["location_mode"] = "off"
 INCOGNITO_MODULES["reveal_seekers"]["location_mode"] = "off"
 INCOGNITO_MODULES["hot_cold"]["enabled"] = False
+_INCOGNITO_KIT = frozenset({"scope", "shield", "listen"})
 _incognito_power_ups: dict[str, Any] = {
     "enabled": True,
     "scope_enabled": True,
     "scope_cost": 50,
     "scope_radius_m": 8,
+    "shield_enabled": True,
+    "shield_cost": 50,
+    "shield_pulse_block": True,
+    "listen_enabled": True,
+    "listen_cost": 35,
+    "listen_duration": 10,
 }
 for power_id in CATALOG:
-    if power_id != "scope":
+    if power_id not in _INCOGNITO_KIT:
         _incognito_power_ups[f"{power_id}_enabled"] = False
 INCOGNITO_MODULES["power_ups"].update(_incognito_power_ups)
 INCOGNITO_MODULES["blind_lobby"] = {"enabled": False}

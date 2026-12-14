@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from uuid import UUID, uuid4
 
 from app.engine.arena import ArenaZone, CircleShape, ZoneKind, clip_arena
-from app.engine.geo import GeoPoint, contains
+from app.engine.geo import ACCURACY_CUTOFF_M, GeoPoint, contains, distance_m
 from app.engine.modules.base import BaseModule, TagClaim
 from app.engine.modules.effects import add_effect, has_effect
 from app.engine.modules.zone_shrink import advance_shrink_schedule, apply_scheduled_shrink
@@ -82,7 +82,20 @@ CATALOG: dict[str, dict[str, Any]] = {
         "cooldown": 60,
         "needs_target": False,
     },
+    "listen": {
+        "role": "hider",
+        "cost": 35,
+        "duration": 10,
+        "cooldown": 45,
+        "needs_target": False,
+    },
 }
+
+
+def shield_pulse_block(s: GameSession) -> bool:
+    """Incognito Shield blocks one pulse then drops; Classic keeps timed immunity."""
+    settings = s.module_settings("power_ups")
+    return bool(settings.get("shield_pulse_block", False))
 
 
 def tracker_allowed(
@@ -129,6 +142,9 @@ def resolve_power(s: GameSession, power_id: str) -> dict[str, Any]:
 class PowerUpsModule(BaseModule):
     module_id: ClassVar[str] = "power_ups"
 
+    def on_tick(self, s: GameSession) -> None:
+        _refresh_listen_bands(s)
+
     def check_tag(self, s: GameSession, claim: TagClaim) -> ErrorCode | None:
         hider = s.state.players.get(claim.hider_id)
         if hider is None:
@@ -138,6 +154,20 @@ class PowerUpsModule(BaseModule):
         if has_effect(s, "shield", owner_id=claim.hider_id):
             return ErrorCode.TARGET_SHIELDED
         return None
+
+
+def consume_shield(s: GameSession, player_id) -> None:
+    """Drop timed shield on the player after it blocks one pulse."""
+    player = s.state.players.get(player_id)
+    if player is None:
+        return
+    player.shield_until_s = None
+    live = []
+    for effect in s.state.effects:
+        if effect.type == "shield" and effect.owner_id == player_id:
+            continue
+        live.append(effect)
+    s.state.effects = live
 
 
 def apply_purchase(s: GameSession, player_id, power_id: str, **kwargs: Any) -> None:
@@ -188,6 +218,11 @@ def apply_purchase(s: GameSession, player_id, power_id: str, **kwargs: Any) -> N
         _scan(s, player_id)
     elif power_id == "scope":
         _arm_timed(s, player_id, "scope", int(duration), on=player)
+    elif power_id == "listen":
+        pu_settings = s.module_settings("power_ups")
+        listen_s = int(pu_settings.get("listen_duration", duration or 10))
+        _arm_timed(s, player_id, "listen", listen_s, on=player)
+        player.listen_nearby_band = _listen_band(s, player_id)
     s.emit("purchase", {"power": power_id, "text": f"{player.display_name} armed {power_id}."})
     s._note_input("purchase", {"player_id": str(player_id), "power_id": power_id, **kwargs})
 
@@ -310,6 +345,39 @@ def _shrink_now(s: GameSession) -> None:
     if not advance_shrink_schedule(s):
         raise GameRuleError(ErrorCode.WRONG_PHASE, "No zone shrink is available.")
     apply_scheduled_shrink(s, emit_warning=False)
+
+
+def _refresh_listen_bands(s: GameSession) -> None:
+    for player in s.state.players.values():
+        if has_effect(s, "listen", owner_id=player.player_id):
+            player.listen_nearby_band = _listen_band(s, player.player_id)
+        elif player.listen_nearby_band is not None:
+            player.listen_nearby_band = None
+
+
+def _listen_band(s: GameSession, viewer_id) -> int:
+    """Bucketed count of other active players inside the pulse bubble (GPS)."""
+    viewer = s.state.players[viewer_id]
+    radius_m = float(s.module_settings("tag_policy").get("radius_m", 3))
+    count = 0
+    viewer_fix = viewer.location
+    for other in s.state.players.values():
+        if other.player_id == viewer_id or other.status != "active":
+            continue
+        other_fix = other.location or other.last_precise
+        if viewer_fix is None or other_fix is None:
+            continue
+        if (
+            viewer_fix.accuracy_m > ACCURACY_CUTOFF_M
+            or other_fix.accuracy_m > ACCURACY_CUTOFF_M
+        ):
+            continue
+        if distance_m(viewer_fix.point, other_fix.point) > radius_m:
+            continue
+        count += 1
+    if count >= 2:
+        return 2
+    return count
 
 
 def _scan(s: GameSession, seeker_id) -> None:

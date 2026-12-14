@@ -25,6 +25,7 @@ _POWER_TITLES = {
     "move_safe": "Move safe",
     "shrink_now": "Shrink now",
     "scope": "Scope",
+    "listen": "Listen",
 }
 
 
@@ -69,6 +70,20 @@ def _power_ups_fields() -> tuple[list[str], dict[str, Any]]:
                 "Scope pulse radius", 3, 15, 8, step=1, suffix="m"
             )
             field_order.append("scope_radius_m")
+        elif power_id == "listen":
+            help_text = "~10 s private count of others in the UWB bubble (0/1/2+)."
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["listen_duration"] = _int(
+                "Listen duration", 5, 30, int(base["duration"] or 10), step=5, suffix="s"
+            )
+            field_order.append("listen_duration")
+        elif power_id == "shield":
+            fields["shield_pulse_block"] = _bool(
+                "Shield blocks one pulse",
+                False,
+                help_text="When on, the first blocked UWB pulse removes Shield (Incognito).",
+            )
+            field_order.append("shield_pulse_block")
     return field_order, fields
 
 
