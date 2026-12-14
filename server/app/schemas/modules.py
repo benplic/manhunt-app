@@ -28,6 +28,7 @@ _POWER_TITLES = {
     "listen": "Listen",
     "tripwire": "Tripwire",
     "footprints": "Footprints",
+    "walkie": "Walkie-Talkie",
 }
 
 
@@ -108,6 +109,16 @@ def _power_ups_fields() -> tuple[list[str], dict[str, Any]]:
                 "Footprint window", 20, 45, int(base["duration"] or 30), step=5, suffix="s"
             )
             field_order.append("footprints_window_s")
+        elif power_id == "walkie":
+            help_text = (
+                "Teams only. Both activate in the UWB bubble to permanently share names and "
+                "locations (Blind Lobby break)."
+            )
+            fields[f"{power_id}_enabled"]["help"] = help_text
+            fields["walkie_arm_s"] = _int(
+                "Walkie listen window", 15, 90, 45, step=5, suffix="s"
+            )
+            field_order.append("walkie_arm_s")
     return field_order, fields
 
 

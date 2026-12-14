@@ -25,7 +25,7 @@ INCOGNITO_MODULES["tag_policy"].update(
 INCOGNITO_MODULES["reveal_fuzzy"]["location_mode"] = "off"
 INCOGNITO_MODULES["reveal_seekers"]["location_mode"] = "off"
 INCOGNITO_MODULES["hot_cold"]["enabled"] = False
-_INCOGNITO_KIT = frozenset({"scope", "shield", "listen", "tripwire", "footprints"})
+_INCOGNITO_KIT = frozenset({"scope", "shield", "listen", "tripwire", "footprints", "walkie"})
 _incognito_power_ups: dict[str, Any] = {
     "enabled": True,
     "scope_enabled": True,
@@ -46,6 +46,9 @@ _incognito_power_ups: dict[str, Any] = {
     "footprints_enabled": True,
     "footprints_cost": 45,
     "footprints_window_s": 30,
+    "walkie_enabled": True,
+    "walkie_cost": 15,
+    "walkie_arm_s": 45,
 }
 for power_id in CATALOG:
     if power_id not in _INCOGNITO_KIT:

@@ -40,6 +40,9 @@ enum BuiltInPreset {
             "footprints_enabled": .bool(true),
             "footprints_cost": .int(45),
             "footprints_window_s": .int(30),
+            "walkie_enabled": .bool(true),
+            "walkie_cost": .int(15),
+            "walkie_arm_s": .int(45),
         ],
         "roles": [
             "show_roles_globally": .bool(false),

@@ -150,6 +150,10 @@ class PlayerState:
     spawn_in_streak: int = 0
     # Blind Lobby: player ids whose display names this viewer may see after a tag they joined.
     blind_lobby_known: set[UUID] = field(default_factory=set)
+    # Walkie-Talkie: pending mutual-activate window ends at this game second.
+    walkie_armed_until_s: int | None = None
+    # Walkie-Talkie: permanent name + location share for the rest of the hunt.
+    walkie_linked: set[UUID] = field(default_factory=set)
     # Assigned Targets hunt structure: whom this player may pulse-tag next.
     current_target_id: UUID | None = None
 

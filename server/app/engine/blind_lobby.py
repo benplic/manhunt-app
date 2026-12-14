@@ -46,12 +46,25 @@ def record_tag_reveal(
     """After a successful tag, the two participants may see each other's names."""
     if not blind_lobby_enabled(preset):
         return
-    seeker = state.players.get(seeker_id)
-    hider = state.players.get(hider_id)
-    if seeker is not None:
-        seeker.blind_lobby_known.add(hider_id)
-    if hider is not None:
-        hider.blind_lobby_known.add(seeker_id)
+    _mutual_blind_lobby_known(state, seeker_id, hider_id)
+
+
+def record_walkie_reveal(
+    preset: dict[str, Any], state: GameState, player_a: UUID, player_b: UUID
+) -> None:
+    """Walkie-Talkie mutual unlock breaks Blind Lobby between the two players."""
+    if not blind_lobby_enabled(preset):
+        return
+    _mutual_blind_lobby_known(state, player_a, player_b)
+
+
+def _mutual_blind_lobby_known(state: GameState, player_a: UUID, player_b: UUID) -> None:
+    a = state.players.get(player_a)
+    b = state.players.get(player_b)
+    if a is not None:
+        a.blind_lobby_known.add(player_b)
+    if b is not None:
+        b.blind_lobby_known.add(player_a)
 
 
 def _is_incognito_preset(preset: dict[str, Any]) -> bool:

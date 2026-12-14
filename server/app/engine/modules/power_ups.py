@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from uuid import UUID, uuid4
 
 from app.engine.arena import ArenaZone, CircleShape, ZoneKind, clip_arena
-from app.engine.blind_lobby import blind_lobby_enabled, identity_visible
+from app.engine.blind_lobby import blind_lobby_enabled, identity_visible, record_walkie_reveal
 from app.engine.geo import ACCURACY_CUTOFF_M, GeoPoint, contains, distance_m
 from app.engine.modules.base import BaseModule, TagClaim
 from app.engine.modules.effects import add_effect, has_effect
@@ -113,6 +113,14 @@ CATALOG: dict[str, dict[str, Any]] = {
         "needs_target": False,
         "target": "player_optional",
     },
+    "walkie": {
+        "role": "hider",
+        "cost": 15,
+        "duration": None,
+        "cooldown": 0,
+        "needs_target": False,
+        "target": "player_optional",
+    },
 }
 
 
@@ -156,6 +164,8 @@ def resolve_power(s: GameSession, power_id: str) -> dict[str, Any]:
             ErrorCode.WRONG_PHASE,
             "Tracker needs timed Fuzzy or Precise location (not Hot/cold or Persistent).",
         )
+    if power_id == "walkie" and _hunt_structure(s) != "teams":
+        raise GameRuleError(ErrorCode.WRONG_PHASE, "Walkie-Talkie is teams only.")
     spec = dict(base)
     spec["cost"] = int(settings.get(f"{power_id}_cost", base["cost"]))
     if power_id == "rescue":
@@ -205,7 +215,7 @@ def apply_purchase(s: GameSession, player_id, power_id: str, **kwargs: Any) -> N
     player = s.state.players[player_id]
     if s.state.phase != "active":
         raise GameRuleError(ErrorCode.WRONG_PHASE)
-    if player.role != spec["role"]:
+    if power_id != "walkie" and player.role != spec["role"]:
         raise GameRuleError(ErrorCode.WRONG_ROLE)
     if player.status == "eliminated":
         raise GameRuleError(ErrorCode.ELIMINATED)
@@ -257,6 +267,8 @@ def apply_purchase(s: GameSession, player_id, power_id: str, **kwargs: Any) -> N
         _place_tripwire(s, player_id, kwargs)
     elif power_id == "footprints":
         _start_footprints(s, player_id, kwargs)
+    elif power_id == "walkie":
+        _activate_walkie(s, player_id, kwargs)
     s.emit("purchase", {"power": power_id, "text": f"{player.display_name} armed {power_id}."})
     s._note_input("purchase", {"player_id": str(player_id), "power_id": power_id, **kwargs})
 
@@ -635,3 +647,63 @@ def _scan(s: GameSession, seeker_id) -> None:
                 expires_at_game_s=s.state.game_elapsed_s + 10,
             )
         )
+
+
+def _hunt_structure(s: GameSession) -> str:
+    return str(s.module_settings("roles").get("hunt_structure", "teams"))
+
+
+def _walkie_radius_m(s: GameSession) -> float:
+    return float(s.module_settings("tag_policy").get("radius_m", 3))
+
+
+def _walkie_near_ok(s: GameSession, player_a: PlayerState, player_b: PlayerState) -> bool:
+    radius_m = _walkie_radius_m(s)
+    fix_a = player_a.location or player_a.last_precise
+    fix_b = player_b.location or player_b.last_precise
+    if fix_a is None or fix_b is None:
+        return False
+    if fix_a.accuracy_m > ACCURACY_CUTOFF_M or fix_b.accuracy_m > ACCURACY_CUTOFF_M:
+        return False
+    return distance_m(fix_a.point, fix_b.point) <= radius_m
+
+
+def _activate_walkie(s: GameSession, player_id, kwargs: dict[str, Any]) -> None:
+    player = s.state.players[player_id]
+    target_raw = kwargs.get("target_player_id")
+    now = s.state.game_elapsed_s
+    if target_raw is not None:
+        target_id = UUID(str(target_raw))
+        partner = s.state.players.get(target_id)
+        if partner is None or partner.status != "active" or target_id == player_id:
+            raise GameRuleError(ErrorCode.TARGET_NOT_ACTIVE)
+        if target_id in player.walkie_linked:
+            raise GameRuleError(ErrorCode.WRONG_PHASE, "Already linked on walkie.")
+        armed_until = partner.walkie_armed_until_s
+        if armed_until is None or armed_until <= now:
+            raise GameRuleError(ErrorCode.WRONG_PHASE, "Partner is not on walkie.")
+        if not _walkie_near_ok(s, player, partner):
+            raise GameRuleError(ErrorCode.NOT_IN_RANGE)
+        _complete_walkie_link(s, player_id, target_id)
+        return
+    player.walkie_armed_until_s = now + int(
+        s.module_settings("power_ups").get("walkie_arm_s", 45)
+    )
+
+
+def _complete_walkie_link(s: GameSession, player_a_id, player_b_id) -> None:
+    a = s.state.players[player_a_id]
+    b = s.state.players[player_b_id]
+    a.walkie_linked.add(player_b_id)
+    b.walkie_linked.add(player_a_id)
+    a.walkie_armed_until_s = None
+    b.walkie_armed_until_s = None
+    record_walkie_reveal(s.state.preset, s.state, player_a_id, player_b_id)
+    s.emit(
+        "walkie_linked",
+        {
+            "text": "Walkie-Talkie linked.",
+            "player_ids": [str(player_a_id), str(player_b_id)],
+        },
+        tone="info",
+    )

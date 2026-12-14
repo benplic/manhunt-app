@@ -348,11 +348,16 @@ def _power_ups_for(session: GameSession, viewer: PlayerState) -> list[dict]:
         "listen": "Listen",
         "tripwire": "Tripwire",
         "footprints": "Footprints",
+        "walkie": "Walkie-Talkie",
     }
     tracker_ok = tracker_allowed(session=session)
+    hunt_structure = str(session.module_settings("roles").get("hunt_structure", "teams"))
     rows = []
     for power_id, base in CATALOG.items():
-        if base["role"] != viewer.role:
+        if power_id == "walkie":
+            if hunt_structure != "teams":
+                continue
+        elif base["role"] != viewer.role:
             continue
         if not bool(settings.get(f"{power_id}_enabled", True)):
             continue
@@ -360,12 +365,13 @@ def _power_ups_for(session: GameSession, viewer: PlayerState) -> list[dict]:
         available = True
         if power_id == "tracker" and not tracker_ok:
             available = False
+        row_role = viewer.role if power_id == "walkie" else base["role"]
         rows.append(
             {
                 "id": power_id,
                 "title": titles[power_id],
                 "cost": int(settings.get(f"{power_id}_cost", base["cost"])),
-                "role": base["role"],
+                "role": row_role,
                 "available": available,
             }
         )
@@ -429,6 +435,8 @@ def _visible_location(state, viewer: PlayerState, other: PlayerState) -> dict | 
     if other.status == "signal_lost":
         return pack("last_known")
     if other.role == viewer.role and other.role != "unassigned":
+        return pack("exact")
+    if other.player_id in viewer.walkie_linked:
         return pack("exact")
     # Seeker out of bounds is shown to everyone, including hiders.
     if other.role == "seeker" and other.oob_revealed:
