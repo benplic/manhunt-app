@@ -349,7 +349,8 @@ struct HuntMap: View {
                     .frame(width: width, height: height)
                     .rotationEffect(.degrees(overlay.bearingDeg))
                     .position(x: midX, y: midY)
-                    .opacity(0.9)
+                    // Under zone MapKit layers; keep translucent so spawn/safe/OOB stay readable.
+                    .opacity(0.5)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
