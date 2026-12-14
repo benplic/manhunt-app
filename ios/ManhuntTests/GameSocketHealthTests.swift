@@ -84,6 +84,18 @@ final class GameSocketHealthTests: XCTestCase {
         XCTAssertEqual(data["flag"] as? String, "normal")
     }
 
+    func testSendLocationIncludesFloorIdWhenProvided() throws {
+        let socket = GameSocket(pathObserver: FakePathObserver())
+        var frames: [[String: Any]] = []
+        socket.frameSink = { frames.append($0) }
+
+        socket.sendLocation(lat: 1, lon: 2, accuracyM: 5, floorId: "L2")
+
+        XCTAssertEqual(frames.count, 1)
+        let data = try XCTUnwrap(frames.first?["data"] as? [String: Any])
+        XCTAssertEqual(data["floor_id"] as? String, "L2")
+    }
+
     func testWelcomeSendsNothingWhenThereIsNoFixYet() {
         let socket = GameSocket(pathObserver: FakePathObserver())
         var frames: [[String: Any]] = []

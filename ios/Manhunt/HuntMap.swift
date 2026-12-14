@@ -33,6 +33,8 @@ struct HuntMap: View {
     var defaultFloorId: String? = nil
     /// API origin used to resolve demo overlay assets such as `hide42_l1`.
     var overlayBaseURL: URL? = nil
+    /// When set, floor switches update the reporter pick (live game). Nil uses local map-only state.
+    var reportedFloorId: Binding<String?>? = nil
 
     @State private var position: MapCameraPosition = .automatic
     @State private var selectedFloorId: String?
@@ -48,9 +50,17 @@ struct HuntMap: View {
     /// Keep the timeline running while people are on the map so stale pins dim over time.
     private var needsClock: Bool { animates || !people.isEmpty }
 
+    private var floorSelection: Binding<String?> {
+        if let reportedFloorId {
+            return reportedFloorId
+        }
+        return $selectedFloorId
+    }
+
     private var activeFloor: ArenaFloor? {
         guard !floors.isEmpty else { return nil }
-        if let selectedFloorId, let match = floors.first(where: { $0.id == selectedFloorId }) {
+        if let picked = floorSelection.wrappedValue,
+           let match = floors.first(where: { $0.id == picked }) {
             return match
         }
         if let defaultFloorId, let match = floors.first(where: { $0.id == defaultFloorId }) {
@@ -78,23 +88,23 @@ struct HuntMap: View {
             }
         }
         .onAppear {
-            if selectedFloorId == nil {
-                selectedFloorId = defaultFloorId ?? floors.first?.id
+            if floorSelection.wrappedValue == nil {
+                floorSelection.wrappedValue = defaultFloorId ?? floors.first?.id
             }
             loadFloorPlanIfNeeded()
         }
         .onChange(of: floors) { _, _ in
-            if selectedFloorId == nil {
-                selectedFloorId = defaultFloorId ?? floors.first?.id
+            if floorSelection.wrappedValue == nil {
+                floorSelection.wrappedValue = defaultFloorId ?? floors.first?.id
             }
             loadFloorPlanIfNeeded()
         }
-        .onChange(of: selectedFloorId) { _, _ in
+        .onChange(of: floorSelection.wrappedValue) { _, _ in
             loadFloorPlanIfNeeded()
         }
         .onChange(of: defaultFloorId) { _, id in
-            if selectedFloorId == nil {
-                selectedFloorId = id ?? floors.first?.id
+            if floorSelection.wrappedValue == nil {
+                floorSelection.wrappedValue = id ?? floors.first?.id
             }
         }
     }
@@ -108,7 +118,7 @@ struct HuntMap: View {
             loadedFloorPlanKey = nil
             return
         }
-        let cacheKey = "\(selectedFloorId ?? "")-\(url.absoluteString)"
+        let cacheKey = "\(floorSelection.wrappedValue ?? "")-\(url.absoluteString)"
         if loadedFloorPlanKey == cacheKey, floorPlanImage != nil {
             return
         }
@@ -297,7 +307,7 @@ struct HuntMap: View {
                 }
             }
             .overlay(alignment: .top) {
-                if floors.count > 1 {
+                if !floors.isEmpty {
                     floorSwitcher
                         .padding(.top, 8)
                 }
@@ -311,8 +321,8 @@ struct HuntMap: View {
 
     private var floorSwitcher: some View {
         Picker("Floor", selection: Binding(
-            get: { selectedFloorId ?? defaultFloorId ?? floors.first?.id ?? "" },
-            set: { selectedFloorId = $0 }
+            get: { floorSelection.wrappedValue ?? defaultFloorId ?? floors.first?.id ?? "" },
+            set: { floorSelection.wrappedValue = $0 }
         )) {
             ForEach(floors) { floor in
                 Text(floor.name).tag(floor.id)

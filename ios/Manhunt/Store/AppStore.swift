@@ -70,6 +70,8 @@ final class AppStore {
     var seekerCount = 1
     var editor = ArenaEditorModel()
     var situation: LiveSituation = .active
+    /// Manual floor pick sent on WebSocket `location` when the arena lists floors.
+    var reportedFloorId: String?
     /// Map-target purchase step (decoy / create_safe / move_safe): pan and drop before POST.
     var decoyPicking = false
     /// Which power-up opened `decoyPicking` (`decoy`, `create_safe`, or `move_safe`).
@@ -709,7 +711,8 @@ final class AppStore {
             lon: location.coordinate.longitude,
             accuracyM: location.horizontalAccuracy,
             flag: choice.flag,
-            battery: level >= 0 ? level : nil
+            battery: level >= 0 ? level : nil,
+            floorId: reportedFloorId
         )
         fake?.recordLocationFlag(choice.flag)
     }
@@ -717,6 +720,27 @@ final class AppStore {
     func sendFinalPing() {
         guard let fix = lastSentLocation ?? location.lastFix else { return }
         sendFix(from: fix, isFinal: true)
+    }
+
+    /// Player-selected floor for multi-floor arenas. Re-sends the latest fix so the server updates immediately.
+    func setReportedFloorId(_ id: String?) {
+        reportedFloorId = id
+        guard match?.snapshot.demo == nil else { return }
+        if let fix = lastSentLocation ?? location.lastFix {
+            sendFix(from: fix, isFinal: false)
+        }
+    }
+
+    private func syncReportedFloorIfNeeded(from view: PlayerViewDTO) {
+        guard !mapArena.floors.isEmpty else {
+            reportedFloorId = nil
+            return
+        }
+        if reportedFloorId == nil {
+            reportedFloorId = view.you.floorId
+                ?? mapArena.defaultFloorId
+                ?? mapArena.floors.first?.id
+        }
     }
 
     func recordLiveEvent(_ event: LiveEventDTO, now: Date = Date()) {
@@ -771,7 +795,7 @@ final class AppStore {
     /// Tag and out-of-bounds outrank a player going dark, which outranks everything else.
     static func alertPriority(forEventType type: String) -> AlertPriority {
         switch type {
-        case "tag", "out_of_bounds": return .tagOrBounds
+        case "tag", "out_of_bounds", "wrong_floor": return .tagOrBounds
         case "signal_lost", "signal_loss_penalty", "final_ping": return .safety
         default: return .update
         }
@@ -922,6 +946,7 @@ final class AppStore {
         stopUWB()
         match = nil
         hostLobbyOverrides = [:]
+        reportedFloorId = nil
         pulseHeadingDeg = nil
         scopePulseFrozenHeading = nil
         pingPulse = nil
@@ -2383,6 +2408,8 @@ final class AppStore {
             paused = false
             if view.you.bounds.phase != "inside" {
                 situation = .outOfBounds
+            } else if view.you.floor.showsWrongFloorBanner {
+                situation = .wrongFloor
             } else if view.you.status == .signalLost {
                 situation = .signalLost
             } else if situation == .reconnecting {
@@ -2401,8 +2428,12 @@ final class AppStore {
         if screen == .lobby, view.phase == .headStart || view.phase == .active || view.phase == .paused {
             enterLive()
         }
+        syncReportedFloorIfNeeded(from: view)
         if view.you.bounds.phase != "inside", view.phase == .active || view.phase == .headStart {
             situation = .outOfBounds
+        } else if view.you.floor.showsWrongFloorBanner,
+                  view.phase == .active || view.phase == .headStart {
+            situation = .wrongFloor
         }
         // Snapshot banners render in LiveGameView only. Ephemeral toasts use
         // presentNote() with its own TTL — do not mirror banners into `note`.

@@ -257,9 +257,17 @@ final class LiveGameService: GameService {
         lon: Double,
         accuracyM: Double,
         flag: String = "normal",
-        battery: Float? = nil
+        battery: Float? = nil,
+        floorId: String? = nil
     ) {
-        socket.sendLocation(lat: lat, lon: lon, accuracyM: accuracyM, flag: flag, battery: battery)
+        socket.sendLocation(
+            lat: lat,
+            lon: lon,
+            accuracyM: accuracyM,
+            flag: flag,
+            battery: battery,
+            floorId: floorId
+        )
     }
 
     func disconnect() {

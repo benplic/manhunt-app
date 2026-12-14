@@ -52,7 +52,11 @@ struct LiveGameView: View {
                 pingIntervalS: FixFreshness.pingInterval(timers: snapshot?.timers),
                 floors: store.mapArena.floors,
                 defaultFloorId: store.mapArena.defaultFloorId,
-                overlayBaseURL: URL(string: store.serverURL)
+                overlayBaseURL: URL(string: store.serverURL),
+                reportedFloorId: Binding(
+                    get: { store.reportedFloorId },
+                    set: { store.setReportedFloorId($0) }
+                )
             )
             .ignoresSafeArea()
 
@@ -91,6 +95,16 @@ struct LiveGameView: View {
                     banner(
                         title: remaining.map { "Out of bounds · \(clock($0))" } ?? "Out of bounds",
                         detail: "Get back inside the yellow line before the penalty.",
+                        tint: HuntColor.warning
+                    )
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                }
+                if store.situation == .wrongFloor {
+                    let remaining = store.match?.snapshot.you.floor.remainingS
+                    banner(
+                        title: remaining.map { "Wrong floor · \(clock($0))" } ?? "Wrong floor",
+                        detail: "Pick the floor you are on before the penalty.",
                         tint: HuntColor.warning
                     )
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -135,6 +149,7 @@ struct LiveGameView: View {
                           store.match?.snapshot.banners.isEmpty != false,
                           store.situation != .reconnecting,
                           store.situation != .outOfBounds,
+                          store.situation != .wrongFloor,
                           !store.paused,
                           let note = store.note {
                     LiveUpdatePill(triggerKey: "note:\(note)", text: note, tone: "info")
@@ -228,7 +243,7 @@ struct LiveGameView: View {
             Button("Cancel", role: .cancel, action: store.cancelMoveSafePicker)
         }
         .onChange(of: store.situation) { _, situation in
-            if situation == .outOfBounds {
+            if situation == .outOfBounds || situation == .wrongFloor {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
             }
         }

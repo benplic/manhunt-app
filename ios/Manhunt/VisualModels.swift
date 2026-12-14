@@ -132,6 +132,7 @@ enum LiveSituation: String, CaseIterable, Identifiable {
     case headStart = "Head start"
     case active = "Live"
     case outOfBounds = "Out of bounds"
+    case wrongFloor = "Wrong floor"
     case signalLost = "Signal lost"
     case reconnecting = "Reconnecting"
 

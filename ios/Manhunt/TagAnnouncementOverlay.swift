@@ -18,6 +18,8 @@ struct TagAnnouncement: Equatable, Identifiable {
             text = "\(shownName) was tagged!"
         case "player_tagged_out_of_bounds":
             text = "\(shownName) was tagged out of bounds!"
+        case "player_tagged_wrong_floor":
+            text = "\(shownName) was tagged on the wrong floor!"
         default:
             return nil
         }
