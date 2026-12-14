@@ -29,11 +29,12 @@ struct HomeView: View {
                         .foregroundStyle(HuntColor.muted)
                 }
 
+                // Mode select is the first action after sign-in (Short-term / Long-term).
                 homePlaySection
 
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Join with a code")
+                        Text("Or join with a code")
                             .font(.headline)
                             .foregroundStyle(HuntColor.paper)
                         TextField("PARK42", text: $store.joinDraft)
@@ -164,7 +165,13 @@ struct HomeView: View {
         switch store.homeRoute {
         case .families:
             VStack(alignment: .leading, spacing: 12) {
-                sectionTitle("Play")
+                Text(HomeCopy.chooseGameTitle)
+                    .font(HuntFont.title(28))
+                    .foregroundStyle(HuntColor.paper)
+                    .accessibilityIdentifier("home-choose-game")
+                Text(HomeCopy.chooseGameBlurb)
+                    .font(.subheadline)
+                    .foregroundStyle(HuntColor.muted)
                 playableModeCard(
                     title: HomeCopy.shortTermTitle,
                     blurb: HomeCopy.shortTermBlurb,

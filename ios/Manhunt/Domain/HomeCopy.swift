@@ -2,6 +2,9 @@ import Foundation
 
 /// Verbatim home + submode blurbs from Incognito P1 global constraints.
 enum HomeCopy {
+    static let chooseGameTitle = "Choose a game"
+    static let chooseGameBlurb = "Pick short-term or long-term, then a mode."
+
     static let shortTermTitle = "Short-term games"
     static let shortTermBlurb = "One-session games in a park or plaza you draw."
 

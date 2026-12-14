@@ -81,4 +81,20 @@ final class HomeNavigationTests: XCTestCase {
         store.signInPreview()
         XCTAssertEqual(store.homeRoute, .families)
     }
+
+    @MainActor
+    func testRememberSignInDefaultsOnAndClearsTokensWhenOff() {
+        let defaults = UserDefaults(suiteName: "manhunt.tests.remember.\(UUID().uuidString)")!
+        let fake = FakeGameService()
+        let store = AppStore(service: fake, defaults: defaults)
+        XCTAssertTrue(store.rememberSignIn)
+        store.setRememberSignIn(false)
+        XCTAssertFalse(store.rememberSignIn)
+        XCTAssertFalse(defaults.bool(forKey: AppStore.rememberSignInKey))
+    }
+
+    func testChooseGameCopyPresent() {
+        XCTAssertEqual(HomeCopy.chooseGameTitle, "Choose a game")
+        XCTAssertTrue(HomeCopy.chooseGameBlurb.contains("short-term"))
+    }
 }

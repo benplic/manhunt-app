@@ -88,6 +88,17 @@ struct SignInView: View {
                             .background(HuntColor.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .foregroundStyle(HuntColor.paper)
                             .accessibilityIdentifier("dev-auth-secret")
+
+                        Toggle(isOn: rememberSignInBinding) {
+                            Text("Stay signed in")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(HuntColor.paper)
+                        }
+                        .tint(HuntColor.signal)
+                        .accessibilityIdentifier("remember-sign-in")
+                        Text("Skip this screen next time until you tap Sign out.")
+                            .font(.footnote)
+                            .foregroundStyle(HuntColor.muted)
                     }
 
                     if let url = AppStore.privacyPolicyURL() {
@@ -137,6 +148,13 @@ struct SignInView: View {
                 return 18
             },
             set: { store.ageYears = String($0) }
+        )
+    }
+
+    private var rememberSignInBinding: Binding<Bool> {
+        Binding(
+            get: { store.rememberSignIn },
+            set: { store.setRememberSignIn($0) }
         )
     }
 

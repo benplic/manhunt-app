@@ -62,6 +62,8 @@ final class AppStore {
     var devAuthSecret: String
     /// Whole years, entered at sign-in and sent on dev auth.
     var ageYears = ""
+    /// Keep session tokens across app relaunches until the player taps Sign out.
+    var rememberSignIn = true
     var joinDraft = ""
     var joinMessage: String?
     var note: String?
@@ -160,6 +162,8 @@ final class AppStore {
     static let serverURLKey = "manhunt.serverURL"
     static let devAuthSecretKey = "manhunt.devAuthSecret"
     static let ageYearsKey = "manhunt.ageYears"
+    /// When true, access/refresh tokens stay in the Keychain across launches until Sign out.
+    static let rememberSignInKey = "manhunt.rememberSignIn"
     static let tooYoungNote = "Manhunt is not available for people under 13."
     static let nameBlockedNote = "That display name is not allowed."
     static let safetyAcknowledgedKey = "manhunt.hasAcknowledgedSafety"
@@ -201,6 +205,16 @@ final class AppStore {
         if let storedAge = defaults.string(forKey: Self.ageYearsKey), !storedAge.isEmpty {
             ageYears = storedAge
         }
+        // Default true when the key was never written (first install).
+        if defaults.object(forKey: Self.rememberSignInKey) == nil {
+            rememberSignIn = true
+            defaults.set(true, forKey: Self.rememberSignInKey)
+        } else {
+            rememberSignIn = defaults.bool(forKey: Self.rememberSignInKey)
+        }
+        // Align the live client with the last-used URL/key before any restore call.
+        live?.updateBaseURL(URL(string: self.serverURL) ?? URL(string: "http://localhost:8000")!)
+        live?.devAuthSecret = self.devAuthSecret
         if let fake {
             arenas = fake.storedArenas
         }
@@ -266,10 +280,7 @@ final class AppStore {
         }
         live?.onTokensRotated = { [weak self] auth in
             Self.deliverLiveCallback {
-                try? self?.keychain.saveToken(auth.accessToken)
-                if let refresh = auth.refreshToken {
-                    try? self?.keychain.saveRefreshToken(refresh)
-                }
+                self?.persistSessionTokens(access: auth.accessToken, refresh: auth.refreshToken)
                 if let session = self?.session {
                     self?.session = Session(
                         displayName: session.displayName,
@@ -278,14 +289,20 @@ final class AppStore {
                 }
             }
         }
-        // Cold start: restore refresh so a 401 can rotate without forcing sign-in.
-        if let live, let storedRefresh = keychain.readRefreshToken() {
-            live.refreshToken = storedRefresh
-        }
-        if let live, let storedAccess = keychain.readToken() {
-            live.token = storedAccess
-            // Pull display_name from /v1/me so Home reflects the signed-in user.
-            Task { await restoreSessionFromStoredToken() }
+        // Cold start: only restore when the player opted to stay signed in.
+        if rememberSignIn {
+            if let live, let storedRefresh = keychain.readRefreshToken() {
+                live.refreshToken = storedRefresh
+            }
+            if let live, let storedAccess = keychain.readToken() {
+                live.token = storedAccess
+                // Pull display_name from /v1/me so Home reflects the signed-in user.
+                Task { await restoreSessionFromStoredToken() }
+            }
+        } else {
+            keychain.deleteToken()
+            live?.token = nil
+            live?.refreshToken = nil
         }
         location.onStreamFailure = { [weak self] in
             self?.situation = .reconnecting
@@ -551,14 +568,27 @@ final class AppStore {
         fake?.signInSync(name)
         session = Session(displayName: name, token: "preview")
         displayName = name
+        homeRoute = .families
         screen = .home
         Task { await registerPendingDeviceTokenIfNeeded() }
+    }
+
+    /// Persist the stay-signed-in checkbox from the sign-in form.
+    func setRememberSignIn(_ value: Bool) {
+        rememberSignIn = value
+        defaults.set(value, forKey: Self.rememberSignInKey)
+        if !value {
+            keychain.deleteToken()
+            live?.refreshToken = nil
+            // Keep an in-memory session for this launch only.
+        }
     }
 
     func signIn() {
         lastError = nil
         note = nil
         defaults.set(serverURL, forKey: Self.serverURLKey)
+        defaults.set(rememberSignIn, forKey: Self.rememberSignInKey)
         try? keychain.saveHomeSecret(devAuthSecret)
         guard let age = Self.parseAgeYears(ageYears) else {
             note = "Enter your age as a number."
@@ -576,6 +606,7 @@ final class AppStore {
         if let fake {
             fake.signInSync(displayName)
             session = Session(displayName: displayName, token: "fake")
+            homeRoute = .families
             withAnimation(.snappy(duration: 0.35)) {
                 screen = .home
             }
@@ -2653,11 +2684,7 @@ final class AppStore {
                 installationId: InstallationID.current(keychain: keychain),
                 age: age
             )
-            try? keychain.saveToken(auth.accessToken)
-            if let refresh = auth.refreshToken {
-                try? keychain.saveRefreshToken(refresh)
-                live?.refreshToken = refresh
-            }
+            persistSessionTokens(access: auth.accessToken, refresh: auth.refreshToken)
             persistStoredAge(age)
             session = Session(displayName: auth.user.displayName, token: auth.accessToken)
             displayName = auth.user.displayName
@@ -2682,6 +2709,7 @@ final class AppStore {
             let token = live?.token ?? keychain.readToken() ?? ""
             session = Session(displayName: user.displayName, token: token)
             displayName = user.displayName
+            homeRoute = .families
             if screen == .signedOut {
                 withAnimation(.snappy(duration: 0.35)) {
                     screen = .home
@@ -2689,12 +2717,35 @@ final class AppStore {
             }
             if let loaded = try? await service.arenas() { arenas = loaded }
             await registerPendingDeviceTokenIfNeeded()
-        } catch {
+        } catch let error as ServiceError where error.code == .unauthorized {
             // Stale token: stay signed out rather than showing a stale placeholder name.
             keychain.deleteToken()
             live?.token = nil
             live?.refreshToken = nil
             session = nil
+        } catch {
+            // Network / wrong URL: keep tokens when Remember me is on so a later launch can retry.
+            if !rememberSignIn {
+                keychain.deleteToken()
+                live?.token = nil
+                live?.refreshToken = nil
+            }
+            session = nil
+            note = "Could not restore your session. Check the server URL and try Play again."
+        }
+    }
+
+    /// Writes JWTs only when Remember me is checked; otherwise clears the Keychain.
+    private func persistSessionTokens(access: String, refresh: String?) {
+        guard rememberSignIn else {
+            keychain.deleteToken()
+            live?.refreshToken = nil
+            return
+        }
+        try? keychain.saveToken(access)
+        if let refresh {
+            try? keychain.saveRefreshToken(refresh)
+            live?.refreshToken = refresh
         }
     }
 
@@ -2736,16 +2787,13 @@ final class AppStore {
     }
 
     private func finishRemoteAuth(_ auth: AuthOut) async {
-        try? keychain.saveToken(auth.accessToken)
-        if let refresh = auth.refreshToken {
-            try? keychain.saveRefreshToken(refresh)
-            live?.refreshToken = refresh
-        }
+        persistSessionTokens(access: auth.accessToken, refresh: auth.refreshToken)
         if let age = resolvedAgeForAuth() {
             persistStoredAge(age)
         }
         session = Session(displayName: auth.user.displayName, token: auth.accessToken)
         displayName = auth.user.displayName
+        homeRoute = .families
         note = nil
         if let loaded = try? await service.arenas() { arenas = loaded }
         withAnimation(.snappy(duration: 0.35)) {
