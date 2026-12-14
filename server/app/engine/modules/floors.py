@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from app.engine.modules.base import BaseModule
+from app.engine.modules.base import BaseModule, TagClaim
+from app.errors import ErrorCode
 
 if TYPE_CHECKING:
     from app.engine.session import GameSession
@@ -53,6 +54,35 @@ class FloorsModule(BaseModule):
             player.wrong_floor_revealed = (
                 player.role == "seeker" and player.floor_phase != "inside"
             )
+
+    def check_tag(self, s: GameSession, claim: TagClaim) -> ErrorCode | None:
+        if not bool(self.settings.get("enforced", False)):
+            return None
+        allowed = {floor.id for floor in s.state.arena.floors}
+        if not allowed:
+            return None
+        seeker = s.state.players.get(claim.seeker_id)
+        hider = s.state.players.get(claim.hider_id)
+        if seeker is None or hider is None:
+            return None
+        if _floors_match_for_tag(seeker, hider, allowed):
+            return None
+        return ErrorCode.NEEDS_TARGET
+
+
+def _floors_match_for_tag(
+    seeker: PlayerState,
+    hider: PlayerState,
+    allowed: set[str],
+) -> bool:
+    """Tag/pulse requires the same non-null floor_id from the arena allowed set."""
+    seeker_floor = seeker.floor_id
+    hider_floor = hider.floor_id
+    if seeker_floor is None or hider_floor is None:
+        return False
+    if seeker_floor not in allowed or hider_floor not in allowed:
+        return False
+    return seeker_floor == hider_floor
 
 
 def _active_elapsed_s(s: GameSession) -> int:
