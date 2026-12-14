@@ -70,18 +70,21 @@ def resolve_pulse_target(
     seeker_id: Any,
     candidates: list[tuple[Any, ...]],
 ) -> tuple[Any, float]:
-    """Pick the nearest eligible hider in the bubble.
+    """Pick the nearest eligible target in the bubble.
 
     `candidates` are `(player_id, peer_range_m, ...)`. A trailing cone heading
     is ignored: P1 volume is bubble only, whatever `volume` says.
 
     Nobody inside the radius is NEEDS_TARGET and does not spend the cooldown.
     Someone inside the radius who fails GPS pairing is NOT_IN_PAIRING_RANGE
-    and does spend it. After pairing, a hider a dry check_tag would reject
-    (safe zone, shield, and the other vetoes) is skipped. The nearest hider
-    who would pass is tagged. If every paired hider is vetoed, the pulse is
-    NEEDS_TARGET and does not start the timer. Teams P1 tags hiders only; a
-    teammate in the bubble is skipped so the failure stays "no target".
+    and does spend it. After pairing, a target a dry check_tag would reject
+    (safe zone, shield, and the other vetoes) is skipped. The nearest target
+    who would pass is tagged. If every paired candidate is vetoed, the pulse is
+    NEEDS_TARGET and does not start the timer.
+
+    Enemies (opposing role) always win over teammates in the same bubble.
+    Friendly fire off: teammates in the bubble do not count as targets.
+    Friendly fire on: a teammate may be tagged only when no enemy is in volume.
     """
     seeker = s.state.players.get(seeker_id)
     if seeker is None:
@@ -93,8 +96,11 @@ def resolve_pulse_target(
     if pulse_is_cooling(s, seeker):
         raise GameRuleError(ErrorCode.COOLING_DOWN)
 
+    settings = s.module_settings("tag_policy")
+    friendly_fire = bool(settings.get("friendly_fire", False))
     radius, pairing_m, _cooldown = _pulse_limits(s)
-    in_bubble: list[tuple[float, Any, PlayerState]] = []
+    in_bubble_enemies: list[tuple[float, Any, PlayerState]] = []
+    in_bubble_teammates: list[tuple[float, Any, PlayerState]] = []
     for raw in candidates:
         player_id = raw[0]
         range_m = float(raw[1])
@@ -102,17 +108,38 @@ def resolve_pulse_target(
         # bubble test or it sorts ahead of a real peer range.
         if not math.isfinite(range_m) or range_m < 0 or range_m > radius:
             continue
-        hider = s.state.players.get(player_id)
-        if hider is None or hider.role != "hider" or hider.status != "active":
+        target = s.state.players.get(player_id)
+        if target is None or target.status != "active":
             continue
-        in_bubble.append((range_m, player_id, hider))
-    if not in_bubble:
+        if target.role == seeker.role:
+            if not friendly_fire:
+                continue
+            in_bubble_teammates.append((range_m, player_id, target))
+        elif target.role in {"hider", "seeker"}:
+            in_bubble_enemies.append((range_m, player_id, target))
+    if not in_bubble_enemies and not in_bubble_teammates:
         raise GameRuleError(ErrorCode.NEEDS_TARGET)
 
+    for pool in (in_bubble_enemies, in_bubble_teammates):
+        if not pool:
+            continue
+        picked = _nearest_pulse_target(s, seeker, seeker_id, pool, pairing_m)
+        if picked is not None:
+            return picked
+    raise GameRuleError(ErrorCode.NEEDS_TARGET)
+
+
+def _nearest_pulse_target(
+    s: GameSession,
+    seeker: PlayerState,
+    seeker_id: Any,
+    in_bubble: list[tuple[float, Any, PlayerState]],
+    pairing_m: float,
+) -> tuple[Any, float] | None:
     eligible = [
         (range_m, player_id)
-        for range_m, player_id, hider in in_bubble
-        if gps_pairing_ok(seeker, hider, pairing_m)
+        for range_m, player_id, target in in_bubble
+        if gps_pairing_ok(seeker, target, pairing_m)
     ]
     if not eligible:
         arm_pulse_cooldown(s, seeker)
@@ -123,7 +150,7 @@ def resolve_pulse_target(
         if _pulse_claim_would_pass(s, seeker_id, player_id, range_m)
     ]
     if not taggable:
-        raise GameRuleError(ErrorCode.NEEDS_TARGET)
+        return None
     taggable.sort(key=lambda item: (item[0], str(item[1])))
     range_m, player_id = taggable[0]
     return player_id, range_m
@@ -186,8 +213,14 @@ def _check_participants(s: GameSession, claim: TagClaim) -> ErrorCode | None:
         return ErrorCode.TARGET_NOT_ACTIVE
     if seeker.role != "seeker":
         return ErrorCode.WRONG_ROLE
-    if hider.role != "hider" or hider.status != "active":
+    if hider.status != "active":
         return ErrorCode.TARGET_NOT_ACTIVE
+    tag_settings = s.module_settings("tag_policy")
+    pulse = str(tag_settings.get("method", "qr")) == "uwb_pulse"
+    friendly_fire = bool(tag_settings.get("friendly_fire", False))
+    if hider.role != "hider":
+        if not (pulse and friendly_fire and hider.role == "seeker" and seeker.role == "seeker"):
+            return ErrorCode.TARGET_NOT_ACTIVE
     if s.state.phase not in {"active"}:
         return ErrorCode.WRONG_PHASE
     return None

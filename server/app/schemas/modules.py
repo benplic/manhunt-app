@@ -277,7 +277,13 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         # Host editor hides this card. pairing_m stays in the snapshot for old clients
         # and is no longer consulted by check_tag.
         "hidden": True,
-        "field_order": ["method", "radius_m", "result", "pairing_m"],
+        "field_order": [
+            "method",
+            "radius_m",
+            "result",
+            "pairing_m",
+            "friendly_fire",
+        ],
         "fields": {
             "method": _enum("Method", ["qr"], "qr", ["QR code"]),
             "radius_m": _number("Radius", 1, 5, 2, step=0.5, suffix="m"),
@@ -288,6 +294,14 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                 ["Eliminate", "Join seekers"],
             ),
             "pairing_m": _int("Pairing", 30, 30, 30, step=5, suffix="m"),
+            "friendly_fire": _bool(
+                "Friendly fire",
+                False,
+                help_text=(
+                    "UWB pulse only. Teammates may be tagged only when no enemy "
+                    "is in the bubble."
+                ),
+            ),
         },
     },
     "zone_policy": {

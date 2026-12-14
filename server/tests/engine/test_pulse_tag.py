@@ -17,16 +17,18 @@ from tests.engine.helpers import gazebo_arena, meters, reading, run_for, square,
 
 def _incognito_hunt(
     *hider_names: str,
+    tag_policy_overrides: dict | None = None,
 ) -> tuple[GameSession, FakeClock, UUID, list[UUID]]:
     """Active Incognito hunt. Head start is one second; going-dark is off."""
     clock = FakeClock(datetime(2023, 11, 14, 12, 0, tzinfo=UTC))
-    preset = incognito_preset(
-        {
-            "head_start": {"enabled": True, "duration": 1},
-            "signal_loss": {"enabled": False},
-            "reveal_fuzzy": {"interval": 6000},
-        }
-    )
+    override_blocks: dict = {
+        "head_start": {"enabled": True, "duration": 1},
+        "signal_loss": {"enabled": False},
+        "reveal_fuzzy": {"interval": 6000},
+    }
+    if tag_policy_overrides:
+        override_blocks["tag_policy"] = tag_policy_overrides
+    preset = incognito_preset(override_blocks)
     session = GameSession(
         game_id=uuid4(),
         arena=square(),

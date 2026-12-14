@@ -18,6 +18,7 @@ INCOGNITO_MODULES["tag_policy"].update(
         "radius_m": 3,
         "pulse_cooldown_s": 20,
         "volume": "bubble",
+        "friendly_fire": False,
     }
 )
 INCOGNITO_MODULES["reveal_fuzzy"]["location_mode"] = "off"
