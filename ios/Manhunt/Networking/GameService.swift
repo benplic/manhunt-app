@@ -34,6 +34,7 @@ protocol GameService: AnyObject {
     func taunt(gameID: UUID) async throws -> PlayerViewDTO
     func view(gameID: UUID) async throws -> PlayerViewDTO
     func claimQR(gameID: UUID, token: String) async throws -> PlayerViewDTO
+    func claimPulse(gameID: UUID, candidates: [(UUID, Double)]) async throws -> PlayerViewDTO
     func purchase(
         gameID: UUID,
         powerID: String,

@@ -169,6 +169,20 @@ struct QRBody: Encodable {
     var token: String
 }
 
+struct PulseCandidateBody: Encodable {
+    var playerId: UUID
+    var rangeM: Double
+
+    enum CodingKeys: String, CodingKey {
+        case playerId = "player_id"
+        case rangeM = "range_m"
+    }
+}
+
+struct PulseBody: Encodable {
+    var candidates: [PulseCandidateBody]
+}
+
 struct DevAuthBody: Encodable {
     var displayName: String
     var installationId: String

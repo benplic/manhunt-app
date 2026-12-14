@@ -119,6 +119,8 @@ final class AppStore {
     var pingPulse: PingPulse?
     var flashlightOn = false
     var timeline: [TimelineEventDTO] = []
+    var uwbPeers: [UWBPeer] = []
+    var uwbDistance: [UUID: Double] = [:]
     private var tagAnnouncementExpiryTask: Task<Void, Never>?
     private var tagAnnouncementStartedAt: Date?
     private var seenTagAnnouncementSequences: Set<Int> = []
@@ -130,6 +132,7 @@ final class AppStore {
     private let service: GameService
     private let fake: FakeGameService?
     private let live: LiveGameService?
+    private let ranger: UWBRanging
     private let keychain = KeychainStore()
     private let location = LocationReporter()
     private let defaults: UserDefaults
@@ -167,11 +170,18 @@ final class AppStore {
         service: GameService,
         serverURL: String = AppStore.defaultServerURL(),
         defaults: UserDefaults = .standard,
-        torch: TorchControlling = DeviceTorch()
+        torch: TorchControlling = DeviceTorch(),
+        ranger: UWBRanging? = nil
     ) {
         self.service = service
         self.fake = service as? FakeGameService
-        self.live = service as? LiveGameService
+        let liveService = service as? LiveGameService
+        self.live = liveService
+        if let ranger {
+            self.ranger = ranger
+        } else {
+            self.ranger = UWBRangers.make(enabled: liveService != nil)
+        }
         self.defaults = defaults
         self.torch = torch
         if let stored = defaults.string(forKey: Self.serverURLKey), !stored.isEmpty {
@@ -185,6 +195,9 @@ final class AppStore {
         }
         if let fake {
             arenas = fake.storedArenas
+        }
+        self.ranger.onDistance = { [weak self] id, meters in
+            self?.noteUWBDistance(id: id, meters: meters)
         }
         // The ping flash plays when its alert takes the slot, so it waits behind a tag
         // or out-of-bounds alert instead of flashing over it.
@@ -826,6 +839,7 @@ final class AppStore {
         live?.disconnect()
         live?.refreshToken = nil
         location.stop()
+        stopUWB()
         keychain.deleteToken()
         session = nil
         match = nil
@@ -860,6 +874,7 @@ final class AppStore {
         demoPicking = false
         location.stop()
         live?.disconnect()
+        stopUWB()
         match = nil
         pingPulse = nil
         screen = .home
@@ -2025,10 +2040,65 @@ final class AppStore {
         TrackerAvailability.syncEnabled(in: &modules)
     }
 
-    /// Seeker pulse control in Incognito. Task 9 wires UWB ranging and `claimPulse`.
+    /// True when Incognito pulse has at least one hider inside the UWB bubble.
+    var pulseTagEnabled: Bool {
+        guard TagChrome.usesPulseTagging(tagMethod: match?.snapshot.tagMethod),
+              match?.snapshot.you.role == .seeker,
+              match?.snapshot.phase == .active
+        else { return false }
+        return PulseTagRules.pulseEnabled(distances: uwbDistance)
+    }
+
+    func pulseCandidates() -> [(UUID, Double)] {
+        PulseTagRules.inBubbleCandidates(distances: uwbDistance)
+    }
+
+    /// Seeker pulse control in Incognito (`tag_method` `uwb_pulse`).
     func pulseTag() {
         tagMessage = nil
-        // TODO: Task 9 — gather UWB candidates and POST claim_pulse.
+        guard let id = match?.snapshot.gameId else { return }
+        let candidates = pulseCandidates()
+        guard !candidates.isEmpty else { return }
+        Task {
+            do {
+                let view = try await service.claimPulse(gameID: id, candidates: candidates)
+                apply(view)
+                tagMessage = "Tag accepted."
+            } catch let error as ServiceError {
+                tagMessage = Self.copy(for: error)
+            } catch {
+                tagMessage = "Could not send the tag."
+            }
+        }
+    }
+
+    func noteUWBDistance(id: UUID, meters: Double) {
+        uwbDistance[id] = meters
+    }
+
+    private func refreshUWBRanging(from view: PlayerViewDTO) {
+        let shouldRange = TagChrome.usesPulseTagging(tagMethod: view.tagMethod)
+            && (view.phase == .active || view.phase == .headStart)
+            && view.you.role == .seeker
+        guard shouldRange else {
+            stopUWB()
+            return
+        }
+        let peers = view.players
+            .filter { $0.role == .hider && $0.status == .active }
+            .map { UWBPeer(id: $0.playerId, name: $0.displayName, token: "") }
+        let ids = Set(peers.map(\.id))
+        uwbDistance = uwbDistance.filter { ids.contains($0.key) }
+        uwbPeers = peers
+        ranger.setPeers(peers)
+        // TODO: Populate `token` from server `uwb_peer` view fields when token relay ships.
+        _ = ranger.localToken()
+    }
+
+    private func stopUWB() {
+        ranger.stop()
+        uwbPeers = []
+        uwbDistance = [:]
     }
 
     func submitQR(_ token: String) {
@@ -2066,6 +2136,7 @@ final class AppStore {
         case .wrongRole: return "Only seekers can tag."
         case .eliminated, .targetNotActive: return "That player is already out."
         case .wrongPhase: return "Tags are closed during this phase."
+        case .needsTarget: return "No target."
         default: return "The tag did not go through (\(code.rawValue))."
         }
     }
@@ -2111,6 +2182,7 @@ final class AppStore {
         switch view.phase {
         case .ended:
             pingPulse = nil
+            stopUWB()
             turnOffFlashlight()
             decoyPicking = false
             moveSafeZoneId = nil
@@ -2158,6 +2230,7 @@ final class AppStore {
         }
         // Snapshot banners render in LiveGameView only. Ephemeral toasts use
         // presentNote() with its own TTL — do not mirror banners into `note`.
+        refreshUWBRanging(from: view)
     }
 
     private func enterLive() {

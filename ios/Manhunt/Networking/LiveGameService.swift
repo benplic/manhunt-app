@@ -220,6 +220,16 @@ final class LiveGameService: GameService {
         )
     }
 
+    func claimPulse(gameID: UUID, candidates: [(UUID, Double)]) async throws -> PlayerViewDTO {
+        let body = PulseBody(
+            candidates: candidates.map { PulseCandidateBody(playerId: $0.0, rangeM: $0.1) }
+        )
+        return try await client.post(
+            "/v1/games/\(gameID.uuidString)/tags/pulse",
+            body: body
+        )
+    }
+
     func connect(gameID: UUID) {
         guard let token = client.token else { return }
         socket.beginGame(gameID)

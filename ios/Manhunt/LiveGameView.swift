@@ -498,6 +498,7 @@ struct LiveGameView: View {
                     .foregroundStyle(HuntColor.paper)
             }
             .buttonStyle(.huntPress(.medium))
+            .disabled(!store.pulseTagEnabled)
             .accessibilityIdentifier("tag")
             Text(TagChrome.seekerTagHelp(tagMethod: store.match?.snapshot.tagMethod))
                 .font(.caption2)

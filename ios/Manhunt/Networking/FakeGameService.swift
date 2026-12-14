@@ -23,6 +23,9 @@ final class FakeGameService: GameService {
     private var presetsSaved: [SavedPresetDTO] = []
     private(set) var lastCreatePresetID: String?
     private(set) var lastCreateOverrides: [String: [String: RuleValue]]?
+    private(set) var lastPulseCandidates: [(UUID, Double)]?
+    /// When set, the next pulse claim throws this error.
+    var nextPulseError: ServiceError?
     private var issuedRefresh = "fake-refresh"
     /// The known park lobby, created on init so join("park42") works before create.
     private let park = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCD")!
@@ -439,6 +442,32 @@ final class FakeGameService: GameService {
             games[gameID] = game
         }
         return game.view()
+    }
+
+    func claimPulse(gameID: UUID, candidates: [(UUID, Double)]) async throws -> PlayerViewDTO {
+        lastPulseCandidates = candidates
+        if let nextPulseError {
+            defer { self.nextPulseError = nil }
+            throw nextPulseError
+        }
+        guard var game = games[gameID] else { throw ServiceError(code: .gameNotFound, message: "") }
+        guard game.tagMethod == "uwb_pulse" else {
+            throw ServiceError(code: .wrongPhase, message: "Pulse is Incognito only.")
+        }
+        guard let nearest = candidates.min(by: {
+            if $0.1 != $1.1 { return $0.1 < $1.1 }
+            return $0.0.uuidString < $1.0.uuidString
+        }) else {
+            throw ServiceError(code: .needsTarget, message: "No target.")
+        }
+        if let index = game.players.firstIndex(where: {
+            $0.id == nearest.0 && $0.role == .hider && $0.status == .active
+        }) {
+            game.players[index].status = .eliminated
+            games[gameID] = game
+            return game.view()
+        }
+        throw ServiceError(code: .needsTarget, message: "No target.")
     }
 
     /// Tests hold the preset screen closed until the schema fetch finishes.
