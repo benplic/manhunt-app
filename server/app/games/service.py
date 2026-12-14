@@ -162,7 +162,7 @@ def _sample_arena() -> dict:
 
 
 def _sample_mall_arena() -> dict:
-    # Circle near Queens Center Mall so HIDE42 exercises incognito rules on a mall layout.
+    # Circle near Queens Center Mall so MERC42 exercises incognito rules on a mall layout.
     center = GeoPoint(lat=40.7348, lon=-73.8688)
     radius_m = 210.0
     spawn = [
@@ -298,8 +298,7 @@ class GameService:
         # Count the attempt before we look the code up, including misses.
         self.join_limiter.hit(user.id, client_ip=client_ip)
         code_norm = normalize(code)
-        # HIDE42 uses letter I, which normal codes exclude to avoid confusion with 1.
-        if not is_valid(code) and not is_reserved_sample(code_norm):
+        if not is_valid(code):
             raise ApiError(ErrorCode.INVALID_JOIN_CODE, "Codes are 6 characters.", status_code=422)
         if is_reserved_sample(code_norm):
             existing = await session.scalar(
@@ -737,7 +736,7 @@ class GameService:
         """
         if ended.join_code in RESERVED_SAMPLE_CODES:
             # Reserved demo codes are singleton samples. join() may retire a live row, so
-            # a normal rematch lobby must never sit on PARK42 or HIDE42.
+            # a normal rematch lobby must never sit on PARK42 or MERC42.
             return await self._unique_code(session)
         taken = await session.scalar(
             select(GameRow.id).where(
@@ -1374,7 +1373,7 @@ class GameService:
         return row
 
     async def _create_incognito_sample(self, session: AsyncSession, host: User) -> GameRow:
-        """HIDE42: the host, five stable bots, incognito rules, start after 30 lobby seconds."""
+        """MERC42: the host, five stable bots, incognito rules, start after 30 lobby seconds."""
         bots = await self._sample_bots(session)
         host_key = _norm_name(host.display_name)
         for _, bot_name in _SAMPLE_BOTS:

@@ -1,4 +1,4 @@
-"""HIDE42 is the incognito sample lobby: bots, mall arena, 30s start, then head_start."""
+"""MERC42 is the incognito sample lobby: bots, mall arena, 30s start, then head_start."""
 
 from uuid import UUID, uuid4
 
@@ -16,9 +16,9 @@ def _headers(auth: dict) -> dict:
     return {"Authorization": f"Bearer {auth['access_token']}"}
 
 
-def test_hide42_fills_bots_starts_with_incognito_and_mall(client: TestClient) -> None:
+def test_merc42_fills_bots_starts_with_incognito_and_mall(client: TestClient) -> None:
     headers = _headers(_auth(client, "Casey"))
-    joined = client.post("/v1/games/join", headers=headers, json={"join_code": "HIDE42"})
+    joined = client.post("/v1/games/join", headers=headers, json={"join_code": "MERC42"})
     assert joined.status_code == 200
     game_id = joined.json()["id"]
     body = client.get(f"/v1/games/{game_id}", headers=headers).json()
@@ -37,29 +37,29 @@ def test_hide42_fills_bots_starts_with_incognito_and_mall(client: TestClient) ->
     assert client.get(f"/v1/games/{game_id}", headers=headers).json()["phase"] == "head_start"
 
 
-def test_hide42_rejects_host_name_matching_a_bot(client: TestClient) -> None:
+def test_merc42_rejects_host_name_matching_a_bot(client: TestClient) -> None:
     headers = _headers(_auth(client, "Riley Chen"))
-    denied = client.post("/v1/games/join", headers=headers, json={"join_code": "HIDE42"})
+    denied = client.post("/v1/games/join", headers=headers, json={"join_code": "MERC42"})
     assert denied.status_code == 409
     assert denied.json()["error"]["code"] == "DISPLAY_NAME_TAKEN"
 
 
-def test_hide42_second_join_reuses_lobby(client: TestClient) -> None:
+def test_merc42_second_join_reuses_lobby(client: TestClient) -> None:
     first = _headers(_auth(client, "Casey"))
     second = _headers(_auth(client, "Morgan"))
-    created = client.post("/v1/games/join", headers=first, json={"join_code": "hide42"})
+    created = client.post("/v1/games/join", headers=first, json={"join_code": "merc42"})
     assert created.status_code == 200
     game_id = created.json()["id"]
-    again = client.post("/v1/games/join", headers=second, json={"join_code": "HIDE42"})
+    again = client.post("/v1/games/join", headers=second, json={"join_code": "MERC42"})
     assert again.status_code == 200
     assert again.json()["id"] == game_id
     view = client.get(f"/v1/games/{game_id}", headers=first).json()
     assert len(view["players"]) == 7
 
 
-def test_hide42_join_recycles_a_started_sample(client: TestClient) -> None:
+def test_merc42_join_recycles_a_started_sample(client: TestClient) -> None:
     host = _headers(_auth(client, "Casey"))
-    first = client.post("/v1/games/join", headers=host, json={"join_code": "HIDE42"})
+    first = client.post("/v1/games/join", headers=host, json={"join_code": "MERC42"})
     assert first.status_code == 200
     old_id = first.json()["id"]
     for _ in range(30):
@@ -68,7 +68,7 @@ def test_hide42_join_recycles_a_started_sample(client: TestClient) -> None:
     assert started["phase"] != "lobby"
 
     stranger = _headers(_auth(client, "Morgan"))
-    recycled = client.post("/v1/games/join", headers=stranger, json={"join_code": "HIDE42"})
+    recycled = client.post("/v1/games/join", headers=stranger, json={"join_code": "MERC42"})
     assert recycled.status_code == 200
     assert recycled.json()["id"] != old_id
     view = client.get(f"/v1/games/{recycled.json()['id']}", headers=stranger).json()
@@ -76,11 +76,11 @@ def test_hide42_join_recycles_a_started_sample(client: TestClient) -> None:
     assert view["you"]["is_host"] is True
 
 
-def test_hide42_uses_circle_zones_and_shrink(client: TestClient) -> None:
+def test_merc42_uses_circle_zones_and_shrink(client: TestClient) -> None:
     from app.engine.arena import ZoneKind, validate_arena
 
     headers = _headers(_auth(client, "Casey"))
-    joined = client.post("/v1/games/join", headers=headers, json={"join_code": "HIDE42"})
+    joined = client.post("/v1/games/join", headers=headers, json={"join_code": "MERC42"})
     assert joined.status_code == 200
     game_id = joined.json()["id"]
     game = client.app.state.manager.sessions[UUID(game_id)]

@@ -241,6 +241,18 @@ Scott asked to implement the Incognito design end-to-end (P1 then P2 then P3) vi
 
 Scott: after login, Short-term / Long-term mode select should be the first home action. Sign-in should remember the session (checkbox) until Sign out, not prompt again on every app reload.
 
+### 2026-12-14 — MERC42 Incognito sample lobby
+
+Scott asked for more demo lobbies: add `MERC42` as an Incognito-mode sample lobby (reserved join code; alphabet-safe — not `HIDE42`/`MALL42`, which use I/L outside the join alphabet), modeled on the Classic `PARK42` demo, using a real-world mall as the example location. Plan: `docs/superpowers/plans/2026-12-14-hide42-incognito-demo-lobby.md` (Queens Center Mall centroid as the default arena center).
+
+### 2026-12-14 — Mall floors and demo floor plan
+
+Scott: limiting a mall hunt to one floor feels too restrictive and too honor-system. Apple/IMDF indoor maps stay later. The MERC42 demo lobby should still show a custom floor-plan overlay (not Apple) plus store/orientation pins.
+
+### 2026-12-14 — Wrong-floor policy (toggleable)
+
+Scott: in a live multi-floor game, leaving the hunt’s floors is a wrong-floor warning like out-of-bounds (warning → countdown → hider auto-tag / seeker reveal). Host-toggleable: when enforcement is off, floor-ambiguous play is fine (floor is map-only; no wrong-floor penalty). Plan: `docs/superpowers/plans/2026-12-14-hide42-incognito-demo-lobby.md` (Parts A MERC42, B overlay/pins, C floors module).
+
 ## Not settled
 
-Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones.
+Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. Absolute automatic floor ID without manual pick / lobby calibration (altimeter assist is stretch; Apple Indoor later).

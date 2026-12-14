@@ -169,14 +169,14 @@ def test_rematch_of_the_sample_game_does_not_reuse_park42(client: TestClient) ->
     assert rematch.json()["join_code"] != "PARK42"
 
 
-def test_rematch_of_the_incognito_sample_does_not_reuse_hide42(client: TestClient) -> None:
+def test_rematch_of_the_incognito_sample_does_not_reuse_merc42(client: TestClient) -> None:
     host = _auth(client, "Casey")
     ended = _ended_game(client, host)
-    _set_code(client, ended["id"], "HIDE42")
-    client.app.state.manager.sessions[UUID(ended["id"])].state.join_code = "HIDE42"
+    _set_code(client, ended["id"], "MERC42")
+    client.app.state.manager.sessions[UUID(ended["id"])].state.join_code = "MERC42"
     rematch = client.post(f"/v1/games/{ended['id']}/rematch", headers=ended["headers"])
     assert rematch.status_code == 200
-    assert rematch.json()["join_code"] != "HIDE42"
+    assert rematch.json()["join_code"] != "MERC42"
 
 
 def test_guest_joining_with_old_code_before_host_rematches_is_not_found(
