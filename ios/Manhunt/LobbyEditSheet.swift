@@ -109,6 +109,30 @@ struct LobbyEditSheet: View {
         }
         if incognitoLobby {
             Section("Incognito") {
+                Picker(
+                    "Hunt structure",
+                    selection: Binding(
+                        get: { draft.huntStructure ?? "teams" },
+                        set: { draft.huntStructure = $0 }
+                    )
+                ) {
+                    ForEach(IncognitoPackChrome.huntStructureOptions, id: \.value) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .accessibilityIdentifier("lobby-hunt-structure")
+                Picker(
+                    "Map mode",
+                    selection: Binding(
+                        get: { draft.mapMode ?? "dark" },
+                        set: { draft.mapMode = $0 }
+                    )
+                ) {
+                    ForEach(IncognitoPackChrome.mapModeOptions, id: \.value) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .accessibilityIdentifier("lobby-map-mode")
                 Toggle(
                     "Show roles to everyone",
                     isOn: Binding(

@@ -292,6 +292,8 @@ struct YouDTO: Codable {
     var tauntEnabled: Bool? = nil
     /// Incognito lobby-only soft stigma when within ~5 m of another player.
     var proximityWarning: Bool? = nil
+    /// Assigned Targets ring: who this player must pulse-tag. Nil when not in that structure.
+    var currentTargetId: UUID? = nil
 
     enum CodingKeys: String, CodingKey {
         case playerId = "player_id"
@@ -306,6 +308,7 @@ struct YouDTO: Codable {
         case tauntCooldownS = "taunt_cooldown_s"
         case tauntEnabled = "taunt_enabled"
         case proximityWarning = "proximity_warning"
+        case currentTargetId = "current_target_id"
     }
 }
 

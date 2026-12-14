@@ -142,6 +142,10 @@ struct CreateGameView: View {
                     .font(.footnote)
                     .foregroundStyle(HuntColor.muted)
 
+                if store.createPresetID == "incognito" {
+                    incognitoPackCard
+                }
+
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
                         quickStepperRow(
@@ -303,5 +307,45 @@ struct CreateGameView: View {
         if seconds < 60 { return "\(seconds) s" }
         if seconds % 60 == 0 { return "\(seconds / 60) min" }
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private var incognitoPackCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Hunt structure")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HuntColor.paper)
+                Picker(
+                    "Hunt structure",
+                    selection: Binding(
+                        get: { IncognitoPackChrome.huntStructure(in: store.modules) },
+                        set: { IncognitoPackChrome.setHuntStructure($0, modules: &store.modules) }
+                    )
+                ) {
+                    ForEach(IncognitoPackChrome.huntStructureOptions, id: \.value) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("create-hunt-structure")
+
+                Text("Map mode")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HuntColor.paper)
+                Picker(
+                    "Map mode",
+                    selection: Binding(
+                        get: { IncognitoPackChrome.mapMode(in: store.modules) },
+                        set: { IncognitoPackChrome.setMapMode($0, modules: &store.modules) }
+                    )
+                ) {
+                    ForEach(IncognitoPackChrome.mapModeOptions, id: \.value) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("create-map-mode")
+            }
+        }
     }
 }

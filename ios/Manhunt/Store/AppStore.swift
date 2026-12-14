@@ -1001,7 +1001,19 @@ final class AppStore {
         for (moduleID, fields) in presetFields {
             var merged = overrides[moduleID] ?? [:]
             for (key, value) in fields {
-                merged[key] = value
+                // Incognito create chrome edits hunt structure and map mode; keep hidden
+                // Dark-map fields authoritative over schema defaults.
+                let hostEditableIncognito =
+                    presetID == "incognito"
+                    && ((moduleID == "roles" && key == "hunt_structure")
+                        || (moduleID == "map_mode" && key == "mode"))
+                if hostEditableIncognito {
+                    if merged[key] == nil {
+                        merged[key] = value
+                    }
+                } else {
+                    merged[key] = value
+                }
             }
             overrides[moduleID] = merged
         }
@@ -1757,7 +1769,9 @@ final class AppStore {
         guard let serverList = snapshot.powerUps else {
             return SamplePark.powerUps.filter { $0.role == viewingRole }
         }
-        let catalog = Dictionary(uniqueKeysWithValues: SamplePark.powerUps.map { ($0.id, $0) })
+        let catalog = Dictionary(
+            uniqueKeysWithValues: (SamplePark.powerUps + SamplePark.incognitoKit).map { ($0.id, $0) }
+        )
         return serverList.compactMap { dto in
             let visual = Self.visualRole(dto.role)
             guard visual == viewingRole else { return nil }
@@ -1821,11 +1835,16 @@ final class AppStore {
             return
         }
         guard PowerUpRules.chipIsTappable(request) else { return }
-        if chip.id == "decoy" || chip.id == "create_safe" {
+        if chip.id == "decoy" || chip.id == "create_safe" || chip.id == "tripwire" {
             beginMapPick(powerID: chip.id)
-            note = chip.id == "decoy"
-                ? "Pan the map, then drop a decoy inside the play area."
-                : "Pan the map, then drop a safe zone inside the play area."
+            switch chip.id {
+            case "decoy":
+                note = "Pan the map, then drop a decoy inside the play area."
+            case "tripwire":
+                note = "Pan the map, then drop a tripwire band inside the play area."
+            default:
+                note = "Pan the map, then drop a safe zone inside the play area."
+            }
             return
         }
         if chip.id == "rescue" {

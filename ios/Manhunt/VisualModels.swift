@@ -298,6 +298,16 @@ enum SamplePark {
         VisualPlayer(id: "sam", name: "Sam Patel", role: .hider, isYou: false, isHost: false, point: VisualPoint(latitude: 40.66140, longitude: -73.96790), points: 55, earned: 55),
     ]
 
+    /// Incognito stealth kit (server filters Classic chase items out of the dock).
+    static let incognitoKit: [PowerChip] = [
+        PowerChip(id: "scope", title: "Scope", detail: "Widen pulse bubble", cost: 50, role: .seeker, systemImage: "scope"),
+        PowerChip(id: "shield", title: "Shield", detail: "Block one incoming pulse", cost: 50, role: .hider, systemImage: "shield.fill"),
+        PowerChip(id: "listen", title: "Listen", detail: "Private nearby count", cost: 35, role: .hider, systemImage: "ear.fill"),
+        PowerChip(id: "tripwire", title: "Tripwire", detail: "Drop a motion band", cost: 40, role: .hider, systemImage: "sensor.tag.radiowaves.forward.fill"),
+        PowerChip(id: "footprints", title: "Footprints", detail: "Breadcrumb trail on a hider", cost: 45, role: .seeker, systemImage: "figure.walk"),
+        PowerChip(id: "walkie", title: "Walkie", detail: "Mutual unlock when near", cost: 15, role: .hider, systemImage: "antenna.radiowaves.left.and.right"),
+    ]
+
     static let powerUps: [PowerChip] = [
         PowerChip(id: "ghost", title: "Ghost", detail: "Skip the next reveal", cost: 20, role: .hider, systemImage: "eye.slash"),
         PowerChip(id: "decoy", title: "Decoy", detail: "Next pin is a fake", cost: 40, role: .hider, systemImage: "person.fill.questionmark"),

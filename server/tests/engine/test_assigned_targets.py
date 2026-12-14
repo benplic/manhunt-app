@@ -7,6 +7,7 @@ import pytest
 
 from app.engine.clock import FakeClock
 from app.engine.session import GameSession
+from app.engine.views import build_view
 from app.errors import ErrorCode, GameRuleError
 from app.presets.incognito import incognito_preset
 from tests.engine.helpers import run_for, square
@@ -68,6 +69,15 @@ def _assert_single_ring(players: dict[UUID, object]) -> None:
 def test_assigned_targets_ring_at_start() -> None:
     session, _clock, _hunters = _assigned_hunt("A", "B", "C")
     _assert_single_ring(session.state.players)
+
+
+def test_view_exposes_current_target_on_you() -> None:
+    session, _clock, hunters = _assigned_hunt("A", "B", "C")
+    viewer = hunters[0]
+    target_id = session.state.players[viewer].current_target_id
+    assert target_id is not None
+    view = build_view(session, viewer)
+    assert view["you"]["current_target_id"] == str(target_id)
 
 
 def test_pulse_tags_only_current_target_eliminates() -> None:

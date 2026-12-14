@@ -32,6 +32,19 @@ def _listen_nearby_for(session: GameSession, viewer: PlayerState) -> int | None:
     return _listen_band(session, viewer.player_id)
 
 
+def _you_assigned_target(session: GameSession, viewer: PlayerState) -> dict[str, str]:
+    """Expose ring target on ``you`` for Assigned Targets hunt structure."""
+    structure = str(session.module_settings("roles").get("hunt_structure", "teams"))
+    if structure != "assigned_targets":
+        return {}
+    target_id = viewer.current_target_id
+    if target_id is None:
+        return {}
+    if session.state.phase not in {"head_start", "active", "paused"}:
+        return {}
+    return {"current_target_id": str(target_id)}
+
+
 def _footprints_for(session: GameSession, viewer: PlayerState) -> dict | None:
     from app.engine.modules.power_ups import footprint_trail_for
 
@@ -121,6 +134,7 @@ def build_view(
             "listen_nearby": _listen_nearby_for(session, viewer),
             "tripwire_alert": viewer.tripwire_alert,
             "footprints": _footprints_for(session, viewer),
+            **_you_assigned_target(session, viewer),
         },
         "arena": _arena_for_view(session),
         "players": players,

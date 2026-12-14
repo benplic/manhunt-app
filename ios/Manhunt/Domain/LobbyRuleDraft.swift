@@ -9,6 +9,8 @@ struct LobbyRuleDraft: Equatable {
     static let revealIntervalRange = 20...600
     static let pulseVolumeOptions = ["bubble", "cone"]
     static let blownCoverPresets = ["speedwalk", "jog", "run", "never"]
+    static let huntStructureOptions = IncognitoPackChrome.huntStructureValues
+    static let mapModeOptions = IncognitoPackChrome.mapModeValues
 
     var headStartS: Int
     var timeLimitMinutes: Int
@@ -20,6 +22,8 @@ struct LobbyRuleDraft: Equatable {
     var friendlyFire: Bool?
     var pulseVolume: String?
     var blownCoverPreset: String?
+    var huntStructure: String?
+    var mapMode: String?
 
     init(
         headStartS: Int,
@@ -29,7 +33,9 @@ struct LobbyRuleDraft: Equatable {
         teammatesKnowTeams: Bool? = nil,
         friendlyFire: Bool? = nil,
         pulseVolume: String? = nil,
-        blownCoverPreset: String? = nil
+        blownCoverPreset: String? = nil,
+        huntStructure: String? = nil,
+        mapMode: String? = nil
     ) {
         self.headStartS = headStartS
         self.timeLimitMinutes = timeLimitMinutes
@@ -39,6 +45,8 @@ struct LobbyRuleDraft: Equatable {
         self.friendlyFire = friendlyFire
         self.pulseVolume = pulseVolume
         self.blownCoverPreset = blownCoverPreset
+        self.huntStructure = huntStructure
+        self.mapMode = mapMode
     }
 
     init(timers: TimersDTO?, showRolesGlobally: Bool? = nil) {
@@ -50,6 +58,8 @@ struct LobbyRuleDraft: Equatable {
         friendlyFire = nil
         pulseVolume = nil
         blownCoverPreset = nil
+        huntStructure = nil
+        mapMode = nil
     }
 
     /// Incognito lobby editor: merge create-time overrides with built-in preset defaults.
@@ -61,6 +71,8 @@ struct LobbyRuleDraft: Equatable {
         draft.friendlyFire = Self.boolValue(module: "tag_policy", field: "friendly_fire", in: merged)
         draft.pulseVolume = Self.stringValue(module: "tag_policy", field: "volume", in: merged)
         draft.blownCoverPreset = Self.stringValue(module: "blown_cover", field: "preset", in: merged)
+        draft.huntStructure = IncognitoPackChrome.huntStructure(in: merged)
+        draft.mapMode = IncognitoPackChrome.mapMode(in: merged)
         return draft
     }
 
@@ -104,6 +116,13 @@ struct LobbyRuleDraft: Equatable {
         if let preset = blownCoverPreset, !Self.blownCoverPresets.contains(preset) {
             found.append("Blown cover preset is not valid.")
         }
+        if let structure = huntStructure, structure != current?.huntStructure,
+           !Self.huntStructureOptions.contains(structure) {
+            found.append("Hunt structure is not valid.")
+        }
+        if let mode = mapMode, mode != current?.mapMode, !Self.mapModeOptions.contains(mode) {
+            found.append("Map mode is not valid.")
+        }
         return found
     }
 
@@ -144,6 +163,14 @@ struct LobbyRuleDraft: Equatable {
                 "enabled": .bool(preset != "never"),
                 "preset": .string(preset),
             ]
+        }
+        if let structure = huntStructure, structure != current.huntStructure {
+            var roles = result["roles"] ?? [:]
+            roles["hunt_structure"] = .string(structure)
+            result["roles"] = roles
+        }
+        if let mode = mapMode, mode != current.mapMode {
+            result["map_mode"] = ["mode": .string(mode)]
         }
         return result.isEmpty ? nil : result
     }
