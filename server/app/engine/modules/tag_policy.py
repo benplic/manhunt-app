@@ -28,7 +28,7 @@ class TagPolicyModule(BaseModule):
         return _check_qr(s, claim)
 
     def apply_tag(self, s: GameSession, claim: TagClaim) -> None:
-        result = self.settings.get("result", "eliminate")
+        result = _effective_tag_result(s, self.settings)
         hider = s.state.players[claim.hider_id]
         seeker = s.state.players[claim.seeker_id]
         if result == "convert":
@@ -59,6 +59,17 @@ class TagPolicyModule(BaseModule):
             player_id=hider.player_id,
             tone="success",
         )
+
+
+def _hunt_structure(s: GameSession) -> str:
+    return str(s.module_settings("roles").get("hunt_structure", "teams"))
+
+
+def _effective_tag_result(s: GameSession, tag_settings: dict[str, Any]) -> str:
+    """FFA and Assigned Targets eliminate only; Teams honors pack convert/eliminate."""
+    if _hunt_structure(s) in {"ffa", "assigned_targets"}:
+        return "eliminate"
+    return str(tag_settings.get("result", "eliminate"))
 
 
 def require_tag_ok(s: GameSession, claim: TagClaim) -> None:
@@ -107,14 +118,18 @@ def resolve_pulse_target(
     radius, pairing_m, _cooldown = _pulse_limits(s, seeker_id)
     volume = str(settings.get("volume", "bubble"))
     cone_half_angle = float(settings.get("cone_half_angle_deg", 30))
+    structure = _hunt_structure(s)
     in_bubble_enemies: list[tuple[float, Any, PlayerState]] = []
     in_bubble_teammates: list[tuple[float, Any, PlayerState]] = []
+    in_bubble_ffa: list[tuple[float, Any, PlayerState]] = []
     for raw in candidates:
         player_id = raw[0]
         range_m = float(raw[1])
         # NaN compares false to both bounds, so it must be dropped before the
         # bubble test or it sorts ahead of a real peer range.
         if not math.isfinite(range_m) or range_m < 0 or range_m > radius:
+            continue
+        if player_id == seeker_id:
             continue
         target = s.state.players.get(player_id)
         if target is None or target.status != "active":
@@ -123,12 +138,24 @@ def resolve_pulse_target(
             seeker, target, heading_deg, cone_half_angle
         ):
             continue
+        if structure == "ffa":
+            in_bubble_ffa.append((range_m, player_id, target))
+            continue
         if target.role == seeker.role:
             if not friendly_fire:
                 continue
             in_bubble_teammates.append((range_m, player_id, target))
         elif target.role in {"hider", "seeker"}:
             in_bubble_enemies.append((range_m, player_id, target))
+    if structure == "ffa":
+        if not in_bubble_ffa:
+            raise GameRuleError(ErrorCode.NEEDS_TARGET)
+        picked = _nearest_pulse_target(
+            s, seeker, seeker_id, in_bubble_ffa, pairing_m, heading_deg=heading_deg
+        )
+        if picked is None:
+            raise GameRuleError(ErrorCode.NEEDS_TARGET)
+        return picked
     if not in_bubble_enemies and not in_bubble_teammates:
         raise GameRuleError(ErrorCode.NEEDS_TARGET)
 
@@ -281,7 +308,10 @@ def _check_participants(s: GameSession, claim: TagClaim) -> ErrorCode | None:
     tag_settings = s.module_settings("tag_policy")
     pulse = str(tag_settings.get("method", "qr")) == "uwb_pulse"
     friendly_fire = bool(tag_settings.get("friendly_fire", False))
-    if hider.role != "hider":
+    if _hunt_structure(s) == "ffa":
+        if claim.seeker_id == claim.hider_id:
+            return ErrorCode.TARGET_NOT_ACTIVE
+    elif hider.role != "hider":
         if not (pulse and friendly_fire and hider.role == "seeker" and seeker.role == "seeker"):
             return ErrorCode.TARGET_NOT_ACTIVE
     if s.state.phase not in {"active"}:

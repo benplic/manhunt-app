@@ -3,12 +3,9 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-import pytest
-
 from app.engine.clock import FakeClock
 from app.engine.session import GameSession
 from app.engine.views import build_view
-from app.errors import ApiError
 from app.presets.incognito import incognito_preset
 from app.schemas.modules import SCHEMAS
 from tests.engine.helpers import meters, reading, run_for, square
@@ -28,33 +25,27 @@ def _session(preset: dict) -> tuple[GameSession, FakeClock]:
     return session, clock
 
 
-def test_roles_schema_exposes_secrecy_and_teams_only() -> None:
+def test_roles_schema_exposes_hunt_structure_enum() -> None:
     fields = SCHEMAS["roles"]["fields"]
     # Shared editor default stays on. Classic ignores the flag; Incognito sets it false.
     assert fields["show_roles_globally"]["type"] == "bool"
     assert fields["show_roles_globally"]["default"] is True
     structure = fields["hunt_structure"]
     assert structure["type"] == "enum"
-    assert structure["values"] == ["teams"]
+    assert structure["values"] == ["teams", "ffa", "assigned_targets"]
     assert structure["default"] == "teams"
     order = SCHEMAS["roles"]["field_order"]
     assert order.index("show_roles_globally") > order.index("seeker_count")
     assert "hunt_structure" in order
 
 
-def test_incognito_rejects_ffa_and_assigned_targets() -> None:
-    for structure in ("ffa", "assigned_targets"):
-        with pytest.raises(ApiError) as exc:
-            incognito_preset(
-                {"roles": {"hunt_structure": structure}},
-                validate=True,
-            )
-        assert exc.value.status_code == 422
-        message = exc.value.message
-        assert "P2" in message and "P3" in message
-        assert "teams" in message
-    accepted = incognito_preset({"roles": {"hunt_structure": "teams"}}, validate=True)
-    assert accepted["modules"]["roles"]["hunt_structure"] == "teams"
+def test_incognito_accepts_ffa_and_assigned_targets() -> None:
+    for structure in ("ffa", "assigned_targets", "teams"):
+        accepted = incognito_preset(
+            {"roles": {"hunt_structure": structure}},
+            validate=True,
+        )
+        assert accepted["modules"]["roles"]["hunt_structure"] == structure
 
 
 def test_incognito_hides_other_roles_when_secrecy_on() -> None:

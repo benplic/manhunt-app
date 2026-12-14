@@ -156,14 +156,14 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                     "role. When off, every other player's role is hidden."
                 ),
             ),
-            # P1 accepts teams only. ffa and assigned_targets are rejected at create.
             "hunt_structure": _enum(
                 "Hunt structure",
-                ["teams"],
+                ["teams", "ffa", "assigned_targets"],
                 "teams",
-                ["Teams"],
+                ["Teams", "Free for all", "Assigned targets"],
                 help_text=(
-                    "P1 accepts teams only. Free-for-all and assigned targets are P2/P3."
+                    "Teams: hiders vs seekers. Free for all: tag any other player. "
+                    "Assigned targets: ring hunt (target assignment is pack logic)."
                 ),
             ),
         },
