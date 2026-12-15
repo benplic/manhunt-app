@@ -33,7 +33,7 @@ struct HuntPressStyle: ButtonStyle {
             configuration.label
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
                 .opacity(configuration.isPressed ? 0.88 : 1)
-                .animation(.spring(response: 0.22, dampingFraction: 0.7), value: configuration.isPressed)
+                .animation(reduceMotion ? nil : HuntMotion.press, value: configuration.isPressed)
                 .sensoryFeedback(haptic.feedback, trigger: configuration.isPressed) { _, pressed in
                     pressed && isEnabled
                 }
