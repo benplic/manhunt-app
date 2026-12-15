@@ -51,8 +51,8 @@ struct HuntPeakOverlay: View {
 
                 VStack(spacing: 12) {
                     Text(shown.title)
-                        .font(HuntFont.title(44))
-                        .tracking(HuntFont.titleTracking(for: 44))
+                        .font(HuntFont.title(HuntMatchedNav.resultsTitlePointSize))
+                        .tracking(HuntFont.titleTracking(for: HuntMatchedNav.resultsTitlePointSize))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(HuntColor.paper)
                         .shadow(color: .black.opacity(0.85), radius: 10)
