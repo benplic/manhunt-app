@@ -84,6 +84,16 @@ Arena limits enforced with the validator: 3 to 100 vertices, at most 30 zones, l
 
 Out of bounds is role-specific. A player is confidently outside only when the distance past the boundary is greater than `accuracy_m + margin` (margin default 5 m) and accuracy is within the 30 m cutoff. Hiders: warning, then countdown (default 15 s), then `auto_tag` (eliminated). Seekers: exact pin to everyone while outside, not auto-tagged. The warning still tells them to return.
 
+### Multi-floor (`floors` module)
+
+Arenas may list `floors` (id, name, optional georeferenced overlay, landmarks). `default_floor_id` picks the map default. Players report `floor_id` on WebSocket `location` updates; iOS offers a lobby picker and live map control when the arena lists floors.
+
+Preset module `floors` defaults with `enforced: false` (Classic and Incognito). Hosts can toggle **Enforce floors** in the preset editor. When `enforced` is **false**, floor is map-only: no wrong-floor penalty, and pulse/tag may cross floors. When `enforced` is **true**, leaving the hunt’s floor ids (or staying unknown past `unknown_grace_s` after active play starts) mirrors out-of-bounds: `floor_phase` warning → countdown (`wrong_floor_countdown`, default 15 s) → hider `eliminated` with `wrong_floor` event / seeker `wrong_floor_revealed` exact pin. `FloorsModule.check_tag` returns `NEEDS_TARGET` when seeker and hider floors differ (pulse and tag paths).
+
+The view exposes each player’s `floor_id` only when the viewer would see that player’s map pin. `you` includes `floor` `{ phase, remaining_s }` for wrong-floor HUD. Seeker pins use `wrong_floor_revealed` like `oob_revealed`.
+
+**MERC42 demo:** sample mall arena (Queens Center–inspired) ships one floor (`L1`) with custom overlay asset `hide42_l1` (`GET /static/demo/hide42_l1.png`, bounds on the floor record) and store/orientation landmarks. The sample Incognito preset overrides `floors.enforced: true` so the mall demo exercises wrong-floor policy; add more `floors[]` entries when a host builds a multi-level mall arena.
+
 ## Tags, win, and names
 
 Tag method in the classic preset is `qr`. The scanned token is the proximity check (signature, expiry, game, role, active status). Classic `check_tag` does not consult GPS distance; `pairing_m` stays in the snapshot for old clients. The hider token rotates about every 30 seconds. Ultra Wideband was removed from Classic on 2026-11-18 (playtest 2). Do not put it back on Classic.
@@ -96,7 +106,7 @@ Classic role assignment is `seeker_count` (default 1, range 1 to `MAX_GAME_PLAYE
 
 Start requires both a hider and a seeker (`NEED_BOTH_ROLES`). Player cap is 40 (`GAME_FULL`), from `server/app/limits.py::MAX_GAME_PLAYERS`.
 
-Join codes are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no I, L, O, 0, 1), shared by `server/app/games/join_code.py`, `ios/Manhunt/Domain/JoinCode.swift`, and `web/src/api/joinCode.ts`. `PARK42` is reserved for the sample lobby. A live join code is unique; it may be reused after the game is `ended` or `abandoned`. The eleventh join from one user inside a minute is `RATE_LIMITED`.
+Join codes are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no I, L, O, 0, 1), shared by `server/app/games/join_code.py`, `ios/Manhunt/Domain/JoinCode.swift`, and `web/src/api/joinCode.ts`. Reserved sample lobbies: `PARK42` (Classic park demo) and `MERC42` (Incognito mall demo). A live join code is unique; it may be reused after the game is `ended` or `abandoned`. The eleventh join from one user inside a minute is `RATE_LIMITED`.
 
 Display name: trimmed, collapsed whitespace, 1 to 40 characters. The blocklist tokens in `server/app/auth/names.py` and `ios/Manhunt/Domain/DisplayNameRules.swift` must match. The server returns `NAME_BLOCKED`. The sign-in field starts empty. `Casey` is a test fixture name, not a product default. Do not prefill it.
 
@@ -137,11 +147,11 @@ Access token, refresh token, and home key live in `localStorage`. The origin is 
 | Composition root | `server/app/main.py` | App, lifespan, crash recovery, routes |
 | Settings | `server/app/config.py` | Env, startup guards |
 | Engine | `server/app/engine/` | Pure rules, views, QR, recovery |
-| Modules | `server/app/engine/modules/` | roles, head_start, reveal_fuzzy, tag_policy, zone_policy, zone_shrink, signal_loss, win, effects, points, power_ups, hot_cold |
+| Modules | `server/app/engine/modules/` | roles, head_start, reveal_fuzzy, tag_policy, zone_policy, **floors**, zone_shrink, signal_loss, win, effects, points, power_ups, hot_cold |
 | HTTP games | `server/app/games/` | Create, join, roles, tags, host actions |
 | Realtime | `server/app/realtime/` | WebSocket, tick loop, fan-out |
 | Auth | `server/app/auth/` | Dev sign-in, Apple stub, tokens, account delete |
-| Demo | `server/app/demo/` | PARK42 bots and host controls |
+| Demo | `server/app/demo/` | `PARK42` (Classic) and `MERC42` (Incognito) sample lobbies, bots, and host controls |
 
 Startup refuses to boot when:
 
@@ -241,6 +251,18 @@ Scott asked to implement the Incognito design end-to-end (P1 then P2 then P3) vi
 
 Scott: after login, Short-term / Long-term mode select should be the first home action. Sign-in should remember the session (checkbox) until Sign out, not prompt again on every app reload.
 
+### 2026-12-14 — MERC42 Incognito sample lobby
+
+Scott asked for more demo lobbies: add `MERC42` as an Incognito-mode sample lobby (reserved join code; alphabet-safe — not `HIDE42`/`MALL42`, which use I/L outside the join alphabet), modeled on the Classic `PARK42` demo, using a real-world mall as the example location. Plan: `docs/superpowers/plans/2026-12-14-hide42-incognito-demo-lobby.md` (Queens Center Mall centroid as the default arena center).
+
+### 2026-12-14 — Mall floors and demo floor plan
+
+Scott: limiting a mall hunt to one floor feels too restrictive and too honor-system. Apple/IMDF indoor maps stay later. The MERC42 demo lobby should still show a custom floor-plan overlay (not Apple) plus store/orientation pins.
+
+### 2026-12-14 — Wrong-floor policy (toggleable)
+
+Scott: in a live multi-floor game, leaving the hunt’s floors is a wrong-floor warning like out-of-bounds (warning → countdown → hider auto-tag / seeker reveal). Host-toggleable: when enforcement is off, floor-ambiguous play is fine (floor is map-only; no wrong-floor penalty). Plan: `docs/superpowers/plans/2026-12-14-hide42-incognito-demo-lobby.md` (Parts A MERC42, B overlay/pins, C floors module).
+
 ## Not settled
 
-Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones.
+Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** shipped approach is manual pick from the arena floor list (lobby + live). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred; they are not required for MERC42.

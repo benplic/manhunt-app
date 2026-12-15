@@ -277,6 +277,9 @@ struct YouDTO: Codable {
     var status: PlayerStatus
     var isHost: Bool
     var bounds: BoundsDTO
+    /// Player-reported floor from the arena list. Nil when the arena has no floors.
+    var floorId: String? = nil
+    var floor: FloorDTO = .inside
     var safeZone: SafeDTO?
     var points: Int
     /// Lifetime earned score; nil on older servers decodes as absent.
@@ -300,6 +303,8 @@ struct YouDTO: Codable {
         case role, status
         case isHost = "is_host"
         case bounds
+        case floorId = "floor_id"
+        case floor
         case safeZone = "safe_zone"
         case points
         case pointsEarned = "points_earned"
@@ -309,6 +314,68 @@ struct YouDTO: Codable {
         case tauntEnabled = "taunt_enabled"
         case proximityWarning = "proximity_warning"
         case currentTargetId = "current_target_id"
+    }
+
+    init(
+        playerId: UUID,
+        role: PlayerRole,
+        status: PlayerStatus,
+        isHost: Bool,
+        bounds: BoundsDTO,
+        floorId: String? = nil,
+        floor: FloorDTO = .inside,
+        safeZone: SafeDTO? = nil,
+        points: Int,
+        pointsEarned: Int? = nil,
+        hint: HintDTO? = nil,
+        effects: [String]? = nil,
+        effectRemaining: [String: Int]? = nil,
+        cooldowns: [String: Int]? = nil,
+        tauntCooldownS: Int? = nil,
+        tauntEnabled: Bool? = nil,
+        proximityWarning: Bool? = nil,
+        currentTargetId: UUID? = nil
+    ) {
+        self.playerId = playerId
+        self.role = role
+        self.status = status
+        self.isHost = isHost
+        self.bounds = bounds
+        self.floorId = floorId
+        self.floor = floor
+        self.safeZone = safeZone
+        self.points = points
+        self.pointsEarned = pointsEarned
+        self.hint = hint
+        self.effects = effects
+        self.effectRemaining = effectRemaining
+        self.cooldowns = cooldowns
+        self.tauntCooldownS = tauntCooldownS
+        self.tauntEnabled = tauntEnabled
+        self.proximityWarning = proximityWarning
+        self.currentTargetId = currentTargetId
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        playerId = try container.decode(UUID.self, forKey: .playerId)
+        role = try container.decode(PlayerRole.self, forKey: .role)
+        status = try container.decode(PlayerStatus.self, forKey: .status)
+        isHost = try container.decode(Bool.self, forKey: .isHost)
+        bounds = try container.decode(BoundsDTO.self, forKey: .bounds)
+        floorId = try container.decodeIfPresent(String.self, forKey: .floorId)
+        floor = try container.decodeIfPresent(FloorDTO.self, forKey: .floor) ?? .inside
+        safeZone = try container.decodeIfPresent(SafeDTO.self, forKey: .safeZone)
+        points = try container.decode(Int.self, forKey: .points)
+        pointsEarned = try container.decodeIfPresent(Int.self, forKey: .pointsEarned)
+        hint = try container.decodeIfPresent(HintDTO.self, forKey: .hint)
+        effects = try container.decodeIfPresent([String].self, forKey: .effects)
+        effectRemaining = try container.decodeIfPresent([String: Int].self, forKey: .effectRemaining)
+        cooldowns = try container.decodeIfPresent([String: Int].self, forKey: .cooldowns)
+        tauntCooldownS = try container.decodeIfPresent(Int.self, forKey: .tauntCooldownS)
+        tauntEnabled = try container.decodeIfPresent(Bool.self, forKey: .tauntEnabled)
+        proximityWarning = try container.decodeIfPresent(Bool.self, forKey: .proximityWarning)
+        currentTargetId = try container.decodeIfPresent(UUID.self, forKey: .currentTargetId)
     }
 }
 
@@ -368,6 +435,27 @@ struct BoundsDTO: Codable {
     }
 }
 
+/// Server `you.floor` — same phase machine as out-of-bounds.
+struct FloorDTO: Codable, Equatable {
+    var phase: String
+    var remainingS: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case phase
+        case remainingS = "remaining_s"
+    }
+
+    static let inside = FloorDTO(phase: "inside", remainingS: nil)
+
+    /// Live HUD shows the wrong-floor banner for these phases only.
+    var showsWrongFloorBanner: Bool {
+        switch phase {
+        case "warning", "countdown", "penalized": return true
+        default: return false
+        }
+    }
+}
+
 struct SafeDTO: Codable {
     var zoneId: UUID
     var remainingS: Int?
@@ -391,6 +479,8 @@ struct PlayerDTO: Codable, Identifiable, Hashable {
     /// Older servers omit the key — default false so views still decode.
     var convertedFromHider: Bool = false
     var location: LocationDTO?
+    /// Visible on teammates when the server exposes pin metadata.
+    var floorId: String? = nil
 
     var id: UUID { playerId }
 
@@ -404,6 +494,7 @@ struct PlayerDTO: Codable, Identifiable, Hashable {
         case pointsEarned = "points_earned"
         case convertedFromHider = "converted_from_hider"
         case location
+        case floorId = "floor_id"
     }
 
     init(
@@ -416,7 +507,8 @@ struct PlayerDTO: Codable, Identifiable, Hashable {
         points: Int? = nil,
         pointsEarned: Int? = nil,
         convertedFromHider: Bool = false,
-        location: LocationDTO? = nil
+        location: LocationDTO? = nil,
+        floorId: String? = nil
     ) {
         self.playerId = playerId
         self.displayName = displayName
@@ -428,6 +520,7 @@ struct PlayerDTO: Codable, Identifiable, Hashable {
         self.pointsEarned = pointsEarned
         self.convertedFromHider = convertedFromHider
         self.location = location
+        self.floorId = floorId
     }
 
     init(from decoder: Decoder) throws {
@@ -444,6 +537,7 @@ struct PlayerDTO: Codable, Identifiable, Hashable {
         // properties even when they have defaults — tolerate pre-rescue servers.
         convertedFromHider = try container.decodeIfPresent(Bool.self, forKey: .convertedFromHider) ?? false
         location = try container.decodeIfPresent(LocationDTO.self, forKey: .location)
+        floorId = try container.decodeIfPresent(String.self, forKey: .floorId)
     }
 }
 

@@ -140,12 +140,18 @@ def _force_tag(session: GameSession, actor_id: UUID, hider_id: UUID | None) -> N
 
     center = _arena_center(session.state.arena)
     hider_pt = target.location.point if target.location is not None else center
+    floor_id = target.floor_id or session.state.arena.default_floor_id
+    floor_kw: dict[str, object] = {}
+    if floor_id:
+        floor_kw["floor_id"] = floor_id
+        floor_kw["apply_floor_id"] = True
     if target.location is None:
         session.set_synthetic_location(
             target.player_id,
             LocationReading(
                 lat=hider_pt.lat, lon=hider_pt.lon, accuracy_m=5.0, recorded_at=session.clock.now()
             ),
+            **floor_kw,
         )
     near_pt = offset_m(hider_pt, north_m=0.5, east_m=0.0)
     if not _in_play(near_pt, session.state.arena):
@@ -155,16 +161,22 @@ def _force_tag(session: GameSession, actor_id: UUID, hider_id: UUID | None) -> N
         LocationReading(
             lat=near_pt.lat, lon=near_pt.lon, accuracy_m=5.0, recorded_at=session.clock.now()
         ),
+        **floor_kw,
     )
 
-    token = make_qr_token(
-        game_id=session.state.game_id,
-        hider_id=target.player_id,
-        expires_at=session.clock.now() + token_ttl(),
-        key=session.qr_signing_key,
-    )
-    claim = TagClaim(seeker.player_id, target.player_id, qr_token=token)
-    session.claim_tag(claim)
+    method = str(session.module_settings("tag_policy").get("method", "qr"))
+    if method == "uwb_pulse":
+        peer = distance_m(near_pt, hider_pt)
+        session.claim_pulse(seeker.player_id, [(target.player_id, peer)])
+    else:
+        token = make_qr_token(
+            game_id=session.state.game_id,
+            hider_id=target.player_id,
+            expires_at=session.clock.now() + token_ttl(),
+            key=session.qr_signing_key,
+        )
+        claim = TagClaim(seeker.player_id, target.player_id, qr_token=token)
+        session.claim_tag(claim)
     if demo is not None:
         demo.last_bot_tag_s = session.state.game_elapsed_s
 
@@ -191,6 +203,9 @@ def _switch_team(session: GameSession, actor_id: UUID, role: str | None) -> None
     player.bounds_phase = "inside"
     player.bounds_remaining_s = None
     player.oob_revealed = False
+    player.floor_phase = "inside"
+    player.floor_remaining_s = None
+    player.wrong_floor_revealed = False
 
     if session.state.phase == "head_start" and next_role == "seeker":
         spawn = next(

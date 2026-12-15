@@ -45,6 +45,7 @@ final class GameSocket: @unchecked Sendable {
         var lon: Double
         var accuracyM: Double
         var battery: Float?
+        var floorId: String?
         var at: Date
     }
 
@@ -130,12 +131,32 @@ final class GameSocket: @unchecked Sendable {
         lon: Double,
         accuracyM: Double,
         flag: String = "normal",
-        battery: Float? = nil
+        battery: Float? = nil,
+        floorId: String? = nil
     ) {
         let now = Date()
         // Kept even while offline: the newest fix is what a reconnect re-sends.
-        locked { lastFix = Fix(lat: lat, lon: lon, accuracyM: accuracyM, battery: battery, at: now) }
-        sendJSON(locationFrame(lat: lat, lon: lon, accuracyM: accuracyM, flag: flag, battery: battery, at: now))
+        locked {
+            lastFix = Fix(
+                lat: lat,
+                lon: lon,
+                accuracyM: accuracyM,
+                battery: battery,
+                floorId: floorId,
+                at: now
+            )
+        }
+        sendJSON(
+            locationFrame(
+                lat: lat,
+                lon: lon,
+                accuracyM: accuracyM,
+                flag: flag,
+                battery: battery,
+                floorId: floorId,
+                at: now
+            )
+        )
     }
 
     func disconnect() {
@@ -431,7 +452,17 @@ final class GameSocket: @unchecked Sendable {
             return
         }
         // Always "normal": a replayed `reset` or `final` flag would repeat a one-off action.
-        sendJSON(locationFrame(lat: fix.lat, lon: fix.lon, accuracyM: fix.accuracyM, flag: "normal", battery: fix.battery, at: fix.at))
+        sendJSON(
+            locationFrame(
+                lat: fix.lat,
+                lon: fix.lon,
+                accuracyM: fix.accuracyM,
+                flag: "normal",
+                battery: fix.battery,
+                floorId: fix.floorId,
+                at: fix.at
+            )
+        )
     }
 
     private func locationFrame(
@@ -440,6 +471,7 @@ final class GameSocket: @unchecked Sendable {
         accuracyM: Double,
         flag: String,
         battery: Float?,
+        floorId: String?,
         at: Date
     ) -> [String: Any] {
         var data: [String: Any] = [
@@ -451,6 +483,9 @@ final class GameSocket: @unchecked Sendable {
         ]
         if let battery {
             data["battery"] = battery
+        }
+        if let floorId {
+            data["floor_id"] = floorId
         }
         return ["type": "location", "data": data]
     }

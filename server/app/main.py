@@ -7,6 +7,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI, Request
@@ -14,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.staticfiles import StaticFiles
 
 from app.arenas.routes import bind_arena_routes
 from app.auth.deps import bind_current_user
@@ -24,6 +26,7 @@ from app.db.session import create_schema, lifespan_resources
 from app.demo.routes import bind_demo_routes
 from app.engine.session import GameSession
 from app.errors import ApiError, ErrorCode, GameRuleError
+from app.games.join_code import is_reserved_sample
 from app.games.routes import bind_game_routes
 from app.games.service import GameService
 from app.jobs.purge import purge_trails
@@ -92,7 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ).scalars()
             restored = 0
             for row in rows:
-                if row.join_code == "PARK42":
+                if is_reserved_sample(row.join_code):
                     # TODO: persist demo snapshot if sample lobbies ever need crash
                     # recovery across restarts.
                     row.status = "abandoned"
@@ -276,6 +279,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 }
             }
         )
+
+    assets_root = Path(__file__).resolve().parent.parent / "assets"
+    if assets_root.is_dir():
+        app.mount("/static", StaticFiles(directory=assets_root), name="static")
 
     @app.get("/healthz")
     @app.get("/v1/healthz")

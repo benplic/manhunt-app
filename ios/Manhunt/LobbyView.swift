@@ -49,6 +49,12 @@ struct LobbyView: View {
                         .foregroundStyle(HuntColor.muted)
                 }
 
+                if let floors = store.match?.snapshot.arena?.floors, !floors.isEmpty {
+                    LobbyFloorPicker(floors: floors, selection: $store.reportedFloorId) { id in
+                        store.setReportedFloorId(id)
+                    }
+                }
+
                 if TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod) {
                     Text(LobbyCopy.incognitoArriveTip)
                         .font(.footnote)
@@ -342,4 +348,33 @@ struct LobbyView: View {
         TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
     }
 
+}
+
+private struct LobbyFloorPicker: View {
+    var floors: [ArenaFloor]
+    @Binding var selection: String?
+    var onPick: (String?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Your floor")
+                .font(.caption.weight(.bold))
+                .tracking(1.2)
+                .foregroundStyle(HuntColor.muted)
+            Picker("Your floor", selection: pickerBinding) {
+                ForEach(floors) { floor in
+                    Text(floor.name).tag(floor.id)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("lobby-floor-picker")
+        }
+    }
+
+    private var pickerBinding: Binding<String> {
+        Binding(
+            get: { selection ?? floors.first?.id ?? "" },
+            set: { onPick($0) }
+        )
+    }
 }

@@ -50,6 +50,12 @@ import {
   visibleZones,
   zoneStyle,
 } from '../map/zones'
+import {
+  imageOverlayBounds,
+  landmarksForFloor,
+  overlayImageUrl,
+  resolveArenaFloor,
+} from '../map/floorPlan'
 import { ConfirmDialog } from '../game/ConfirmDialog'
 import { Leaderboard } from '../components/Leaderboard'
 import { blockPlayer, displayNameFor, reportMailto } from '../social/blockList'
@@ -214,6 +220,10 @@ export function LiveMap({
   const pinRafRef = useRef<number | null>(null)
   const prevRevealsRef = useRef(view.reveals)
   const zoneLayersRef = useRef<Map<string, L.Circle | L.Polygon>>(new Map())
+  const floorImageRef = useRef<L.ImageOverlay | null>(null)
+  const floorImageKeyRef = useRef<string>('')
+  const landmarkLayersRef = useRef<Map<string, L.CircleMarker>>(new Map())
+  const [selectedFloorId, setSelectedFloorId] = useState<string | null>(null)
   /** Last arenaKey we framed — re-fit only when the play area identity changes. */
   const fittedArenaKeyRef = useRef<string>('')
   // An object, not a string, so the same message set twice is two distinct alerts.
@@ -251,6 +261,12 @@ export function LiveMap({
   const reveals = useMemo(() => revealsFromView(view), [view])
   const playBoundary = useMemo(() => resolvePlayBoundary(view.arena ?? null), [view.arena])
   const arenaKey = arenaIdentityKey(playBoundary)
+  const arenaFloors = view.arena?.floors
+  const activeFloor = useMemo(
+    () => resolveArenaFloor(arenaFloors, view.arena?.default_floor_id, selectedFloorId),
+    [arenaFloors, view.arena?.default_floor_id, selectedFloorId],
+  )
+  const floorLandmarks = useMemo(() => landmarksForFloor(activeFloor), [activeFloor])
   const emphasizeSpawn = emphasizeSpawnFromView(view)
   const lockdown = (view.you.effects ?? []).includes('lockdown')
   const zonesOnMap = useMemo(
@@ -339,11 +355,18 @@ export function LiveMap({
       markersRef.current.clear()
       revealRef.current.clear()
       zoneLayersRef.current.clear()
+      floorImageRef.current = null
+      floorImageKeyRef.current = ''
+      landmarkLayersRef.current.clear()
       arenaCircleRef.current = null
       arenaPolygonRef.current = null
       fittedArenaKeyRef.current = ''
     }
   }, [])
+
+  useEffect(() => {
+    setSelectedFloorId(null)
+  }, [arenaKey])
 
   // Keep Leaflet sized when chrome grows (head start → active banners/dock)
   // or when the mobile URL bar shows/hides. A zero-size frame paints black.
@@ -430,6 +453,65 @@ export function LiveMap({
       window.setTimeout(() => map.invalidateSize(), 0)
     }
   }, [arenaKey, playBoundary])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) {
+      return
+    }
+    const overlay = activeFloor?.overlay
+    const url = overlay ? overlayImageUrl(overlay.asset) : null
+    const key = overlay && url ? `${activeFloor?.id ?? ''}-${url}` : ''
+    if (!overlay || !url) {
+      floorImageRef.current?.remove()
+      floorImageRef.current = null
+      floorImageKeyRef.current = ''
+      return
+    }
+    const bounds = imageOverlayBounds(overlay)
+    if (floorImageKeyRef.current === key && floorImageRef.current) {
+      floorImageRef.current.setBounds(bounds)
+      return
+    }
+    floorImageRef.current?.remove()
+    floorImageRef.current = L.imageOverlay(url, bounds, {
+      opacity: 0.9,
+      interactive: false,
+    }).addTo(map)
+    floorImageKeyRef.current = key
+  }, [activeFloor])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) {
+      return
+    }
+    const seen = new Set<string>()
+    for (const landmark of floorLandmarks) {
+      seen.add(landmark.id)
+      let marker = landmarkLayersRef.current.get(landmark.id)
+      const latLng: L.LatLngExpression = [landmark.lat, landmark.lon]
+      if (!marker) {
+        marker = L.circleMarker(latLng, {
+          radius: 4,
+          color: '#8a8f94',
+          weight: 1,
+          fillColor: '#c4c8cc',
+          fillOpacity: 0.95,
+          interactive: false,
+        }).addTo(map)
+        landmarkLayersRef.current.set(landmark.id, marker)
+      } else {
+        marker.setLatLng(latLng)
+      }
+    }
+    for (const [id, layer] of landmarkLayersRef.current) {
+      if (!seen.has(id)) {
+        layer.remove()
+        landmarkLayersRef.current.delete(id)
+      }
+    }
+  }, [floorLandmarks])
 
   useEffect(() => {
     const map = mapRef.current
@@ -945,6 +1027,21 @@ export function LiveMap({
           </button>
         </div>
       </header>
+
+      {!overlayOpen && arenaFloors && arenaFloors.length > 1 ? (
+        <div className="floor-switcher chip-row" role="group" aria-label="Floor">
+          {arenaFloors.map((floor) => (
+            <button
+              key={floor.id}
+              type="button"
+              className={`chip${activeFloor?.id === floor.id ? ' chip--accent' : ''}`}
+              onClick={() => setSelectedFloorId(floor.id)}
+            >
+              {floor.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {!overlayOpen ? (
         <div className="hud" aria-live="polite">

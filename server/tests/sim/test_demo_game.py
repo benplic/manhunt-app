@@ -1,4 +1,4 @@
-"""Full-match simulation tests for the PARK42 demo lobby."""
+"""Full-match simulation tests for PARK42 (Classic) and MERC42 (Incognito) demo lobbies."""
 
 from uuid import UUID, uuid4
 
@@ -124,3 +124,54 @@ def test_demo_game_exercises_zone_shrink_and_safe_zone_with_human_hider(
     assert skipped.status_code == 200
     body = skipped.json()
     assert body["timers"]["zone"]["radius_m"] < before_r
+
+
+def test_merc42_incognito_demo_ticks_through_to_seeker_win(client: TestClient) -> None:
+    auth = client.post(
+        "/v1/auth/dev",
+        json={"display_name": "Casey", "installation_id": str(uuid4()), "age": 18},
+    ).json()
+    headers = {"Authorization": f"Bearer {auth['access_token']}"}
+
+    joined = client.post("/v1/games/join", headers=headers, json={"join_code": "MERC42"})
+    assert joined.status_code == 200
+    gid = joined.json()["id"]
+
+    host_id = UUID(auth["user"]["id"])
+    manager = client.app.state.manager
+    session = manager.get(UUID(gid))
+    assert session is not None
+    assert session.state.preset["id"] == "incognito"
+
+    # Incognito hides other players' roles in the HTTP view; use session state.
+    bots = [pid for pid in session.state.players if pid != host_id]
+    has_seeker = any(session.state.players[pid].role == "seeker" for pid in bots)
+    has_hider = any(session.state.players[pid].role == "hider" for pid in bots)
+    assignments: dict[str, str] = {}
+    if not has_seeker and bots:
+        assignments[str(bots[0])] = "seeker"
+    if not has_hider and len(bots) > 1:
+        hider_bot = bots[1] if str(bots[0]) in assignments else bots[0]
+        assignments[str(hider_bot)] = "hider"
+    if assignments:
+        assigned = client.post(
+            f"/v1/games/{gid}/roles",
+            headers=headers,
+            json={"mode": "manual", "assignments": assignments},
+        )
+        assert assigned.status_code == 200
+
+    client.post(f"/v1/games/{gid}/demo", headers=headers, json={"action": "end_phase"})
+    client.post(f"/v1/games/{gid}/demo", headers=headers, json={"action": "set_speed", "speed": 5})
+
+    assert session.state.phase == "head_start"
+
+    for _ in range(120):
+        manager.tick_all()
+        if session.state.phase == "ended":
+            break
+
+    assert session.state.phase == "ended"
+    assert session.state.result is not None
+    assert session.state.result.winner == "seekers"
+    assert any(e.type == "tag" for e in session.state.event_log)

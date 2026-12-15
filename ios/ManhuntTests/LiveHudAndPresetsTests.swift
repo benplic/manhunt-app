@@ -137,6 +137,89 @@ final class LiveHudAndPresetsTests: XCTestCase {
         XCTAssertEqual(shrink?.rows.map(\.id), ["every", "shrink_to", "min_radius_m"])
     }
 
+    func testOfflineSchemaIncludesFloorsEnforceToggle() {
+        let floors = ModuleForm.offlineModules().first { $0.id == "floors" }
+        XCTAssertNotNil(floors)
+        XCTAssertEqual(floors?.rows.first?.id, "enforced")
+        XCTAssertEqual(floors?.rows.first?.title, "Enforce floors")
+        if case .toggle = floors?.rows.first?.control { } else {
+            XCTFail("Expected enforced bool toggle")
+        }
+    }
+
+    func testPlayerViewDecodesYouFloorFields() throws {
+        let json = """
+        {
+          "game_id": "00000000-0000-0000-0000-000000000020",
+          "join_code": "MERC42",
+          "phase": "active",
+          "game_elapsed_s": 10,
+          "you": {
+            "player_id": "00000000-0000-0000-0000-000000000021",
+            "role": "hider",
+            "status": "active",
+            "is_host": false,
+            "bounds": {"phase": "inside", "remaining_s": null},
+            "floor_id": "L1",
+            "floor": {"phase": "countdown", "remaining_s": 8},
+            "safe_zone": null,
+            "points": 0
+          },
+          "players": [{
+            "player_id": "00000000-0000-0000-0000-000000000022",
+            "display_name": "Alex",
+            "role": "seeker",
+            "status": "active",
+            "is_host": true,
+            "floor_id": "L2",
+            "location": {
+              "lat": 40.66,
+              "lon": -73.97,
+              "accuracy_m": 5,
+              "at": "2026-12-14T12:00:00Z",
+              "kind": "live"
+            }
+          }],
+          "reveals": [],
+          "banners": [],
+          "result": null
+        }
+        """
+        let view = try JSONDecoder().decode(PlayerViewDTO.self, from: Data(json.utf8))
+        XCTAssertEqual(view.you.floorId, "L1")
+        XCTAssertEqual(view.you.floor.phase, "countdown")
+        XCTAssertEqual(view.you.floor.remainingS, 8)
+        XCTAssertTrue(view.you.floor.showsWrongFloorBanner)
+        XCTAssertEqual(view.players.first?.floorId, "L2")
+    }
+
+    func testTagAnnouncementMapsWrongFloor() {
+        let event = LiveEventDTO(
+            seq: 77,
+            type: "wrong_floor",
+            text: "ignored",
+            tone: "danger",
+            playerId: nil,
+            announcement: "player_tagged_wrong_floor",
+            subjectName: "Sam"
+        )
+        let announcement = TagAnnouncement(event: event, blockList: PlayerBlockList())
+        XCTAssertEqual(announcement?.text, "Sam was tagged on the wrong floor!")
+    }
+
+    @MainActor
+    func testApplyViewSetsWrongFloorSituation() {
+        let store = AppStore.makePreview()
+        var view = Fixtures.liveView(phase: .active, role: .hider)
+        view.you.floor = FloorDTO(phase: "warning", remainingS: 12)
+        store.match = MatchHandle(snapshot: view, qrToken: nil)
+        store.apply(view)
+        XCTAssertEqual(store.situation, .wrongFloor)
+        view.you.bounds = BoundsDTO(phase: "warning", remainingS: 10)
+        store.apply(view)
+        XCTAssertEqual(store.situation, .outOfBounds)
+    }
+
     func testRulePresetsMatchSchemaBoundsAndRoundTrip() {
         let schemaModules = ModuleForm.offlineModules()
         let winRow = schemaModules.first { $0.id == "win" }?.rows.first { $0.id == "time_limit" }

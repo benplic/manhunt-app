@@ -1,8 +1,10 @@
 import Foundation
 
-/// In-memory server for UI tests and screenshots. Join code PARK42 is the sample lobby.
+/// In-memory server for UI tests and screenshots. PARK42 is the Classic sample; MERC42 is Incognito.
 @MainActor
 final class FakeGameService: GameService {
+    /// Reserved sample join codes (mirrors server); rematch must not reuse these.
+    private static let reservedSampleCodes: Set<String> = ["PARK42", "MERC42"]
     private(set) var joinCalls = 0
     private(set) var leaveCalls = 0
     private(set) var lastLocationFlag: String?
@@ -33,6 +35,8 @@ final class FakeGameService: GameService {
     private var issuedRefresh = "fake-refresh"
     /// The known park lobby, created on init so join("park42") works before create.
     private let park = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCD")!
+    /// Incognito mall sample lobby; join("merc42") works before create.
+    private let merc = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCE")!
 
     init(arenas: [Arena] = FakeGameService.seedArenas()) {
         storedArenas = arenas
@@ -45,6 +49,18 @@ final class FakeGameService: GameService {
                 FakePlayer(id: UUID(), name: "Quinn Adler", role: .hider, isHost: false),
             ],
             demoEnabled: true
+        )
+        games[merc] = FakeGame(
+            id: merc,
+            joinCode: "MERC42",
+            youAreHost: false,
+            players: [
+                FakePlayer(id: UUID(), name: "Jordan Blake", role: .seeker, isHost: true),
+                FakePlayer(id: UUID(), name: "Quinn Adler", role: .hider, isHost: false),
+            ],
+            tagMethod: "uwb_pulse",
+            demoEnabled: true,
+            virtualLocation: DemoPointDTO(lat: 40.7348, lon: -73.8688)
         )
     }
 
@@ -295,8 +311,10 @@ final class FakeGameService: GameService {
             let id = UUID()
             let hostID = you?.id ?? old.players.first(where: \.isHost)?.id ?? UUID()
             let hostName = you?.displayName ?? old.players.first(where: \.isHost)?.name ?? "You"
-            // Same code as the ended game, like the server. PARK42 stays reserved.
-            let rematchCode = old.joinCode == "PARK42" ? JoinCode.generate(using: &rng) : old.joinCode
+            // Same code as the ended game, like the server. Sample codes stay reserved.
+            let rematchCode = Self.reservedSampleCodes.contains(old.joinCode)
+                ? JoinCode.generate(using: &rng)
+                : old.joinCode
             let game = FakeGame(
                 id: id,
                 joinCode: rematchCode,

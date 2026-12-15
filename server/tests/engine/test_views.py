@@ -182,6 +182,7 @@ def test_roster_rows_expose_roles_but_nothing_private_to_either_team() -> None:
         "points_earned",
         "converted_from_hider",
         "location",
+        "floor_id",
     }
     for viewer in (hider, seeker):
         view = build_view(session, viewer)

@@ -87,6 +87,18 @@ def bind_ws(manager: SessionManager, get_settings):
                 and (recorded_at - player.last_location_at).total_seconds() < 0.5
             ):
                 return
+            floor_kw: dict[str, object] = {}
+            if "floor_id" in payload and isinstance(payload["floor_id"], str):
+                floor_kw["floor_id"] = payload["floor_id"]
+                floor_kw["apply_floor_id"] = True
+            if "rel_alt_m" in payload:
+                try:
+                    rel_alt = float(payload["rel_alt_m"])
+                except (TypeError, ValueError):
+                    rel_alt = None
+                if rel_alt is not None and math.isfinite(rel_alt):
+                    floor_kw["rel_alt_m"] = rel_alt
+                    floor_kw["apply_rel_alt_m"] = True
             reading = LocationReading(
                 lat=lat,
                 lon=lon,
@@ -114,7 +126,7 @@ def bind_ws(manager: SessionManager, get_settings):
                 )
                 return
             try:
-                session.record_location(user_id, reading)
+                session.record_location(user_id, reading, **floor_kw)  # type: ignore[arg-type]
             except GameRuleError as exc:
                 await ws.send_json(
                     envelope("error", {"code": exc.code.value, "message": exc.message})

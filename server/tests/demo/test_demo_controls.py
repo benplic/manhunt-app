@@ -27,6 +27,57 @@ def _join_park(client: TestClient, auth: dict) -> str:
     return res.json()["id"]
 
 
+def _join_merc(client: TestClient, auth: dict) -> str:
+    res = client.post("/v1/games/join", headers=_hdr(auth), json={"join_code": "MERC42"})
+    assert res.status_code == 200
+    return res.json()["id"]
+
+
+def test_force_tag_works_on_merc42_pulse_demo(client: TestClient) -> None:
+    host = _auth(client, "PulseHost")
+    gid = _join_merc(client, host)
+
+    hs = client.post(
+        f"/v1/games/{gid}/demo",
+        headers=_hdr(host),
+        json={"action": "end_phase"},
+    )
+    assert hs.status_code == 200
+    assert hs.json()["phase"] == "head_start"
+
+    active = client.post(
+        f"/v1/games/{gid}/demo",
+        headers=_hdr(host),
+        json={"action": "end_phase"},
+    )
+    assert active.status_code == 200
+    assert active.json()["phase"] == "active"
+
+    session = client.app.state.manager.get(UUID(gid))
+    assert session is not None
+    hider_id = next(
+        pid
+        for pid, p in session.state.players.items()
+        if p.role == "hider" and p.status == "active"
+    )
+    tagged = client.post(
+        f"/v1/games/{gid}/demo",
+        headers=_hdr(host),
+        json={"action": "force_tag", "hider_id": str(hider_id)},
+    )
+    assert tagged.status_code == 200
+    assert session.state.players[hider_id].status == "eliminated"
+    assert any(e.type == "tag" for e in session.state.event_log)
+
+    ended = client.post(
+        f"/v1/games/{gid}/demo",
+        headers=_hdr(host),
+        json={"action": "end_phase"},
+    )
+    assert ended.status_code == 200
+    assert ended.json()["phase"] == "ended"
+
+
 def test_demo_view_and_all_host_actions(client: TestClient) -> None:
     host = _auth(client, "Casey")
     gid = _join_park(client, host)

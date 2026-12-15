@@ -120,6 +120,11 @@ def build_view(
                 "phase": viewer.bounds_phase,
                 "remaining_s": viewer.bounds_remaining_s,
             },
+            "floor_id": viewer.floor_id,
+            "floor": {
+                "phase": viewer.floor_phase,
+                "remaining_s": viewer.floor_remaining_s,
+            },
             "safe_zone": you_safe,
             "points": viewer.points,
             "points_earned": viewer.points_earned,
@@ -175,6 +180,15 @@ def _uwb_peers_for_view(session: GameSession, viewer_id: UUID) -> list[dict[str,
     return peers
 
 
+def _floor_id_row(state, viewer: PlayerState, player: PlayerState) -> dict[str, str | None]:
+    """Expose floor_id only when the viewer would see this player's map pin."""
+    if player.player_id == viewer.player_id:
+        return {"floor_id": player.floor_id}
+    if _visible_location(state, viewer, player) is not None:
+        return {"floor_id": player.floor_id}
+    return {}
+
+
 def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) -> dict:
     # Incognito secrecy contract: other players' role is JSON null (Python None).
     # The viewer still gets their own role on you.role and on their own row.
@@ -196,6 +210,7 @@ def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) 
         # Hiders need this to pick a Rescue target; seekers gain nothing sensitive.
         "converted_from_hider": bool(player.converted_from_hider),
         "location": _visible_location(session.state, viewer, player),
+        **_floor_id_row(session.state, viewer, player),
     }
 
 
@@ -452,8 +467,11 @@ def _visible_location(state, viewer: PlayerState, other: PlayerState) -> dict | 
         return pack("exact")
     if other.player_id in viewer.walkie_linked:
         return pack("exact")
-    # Seeker out of bounds is shown to everyone, including hiders.
+    # Seeker OOB is shown to everyone. Wrong-floor reveal applies to either role
+    # when floors.hider_penalty / seeker_penalty request forced_reveal.
     if other.role == "seeker" and other.oob_revealed:
+        return pack("exact")
+    if other.wrong_floor_revealed:
         return pack("exact")
     now = state.game_elapsed_s
     if (
