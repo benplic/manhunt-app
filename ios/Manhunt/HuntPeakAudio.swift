@@ -2,6 +2,9 @@ import AVFoundation
 import Foundation
 
 /// Short bundled peak cues. Missing files are a silent no-op — overlays must not block on audio.
+///
+/// TODO: Drop Scott-approved CAF cues into `Resources/Audio/`:
+/// `peak_start.caf`, `peak_role.caf`, `peak_end.caf`, `blind_lobby_on.caf`.
 enum HuntPeakAudio {
     private static var activePlayer: AVAudioPlayer?
 

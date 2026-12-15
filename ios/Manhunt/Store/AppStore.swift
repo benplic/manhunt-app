@@ -1488,7 +1488,11 @@ final class AppStore {
     /// Host toggles Incognito Blind Lobby. Enable only while alone in the lobby.
     @discardableResult
     func setBlindLobby(enabled: Bool) async -> Bool {
-        await updateLobbyRules(["blind_lobby": ["enabled": .bool(enabled)]])
+        let accepted = await updateLobbyRules(["blind_lobby": ["enabled": .bool(enabled)]])
+        if accepted, enabled {
+            HuntPeakAudio.play(resourceName: "blind_lobby_on")
+        }
+        return accepted
     }
 
     @discardableResult
