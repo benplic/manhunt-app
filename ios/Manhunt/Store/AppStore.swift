@@ -98,6 +98,8 @@ final class AppStore {
     /// Incremented once so HuntMap reframes after the permission sheet, not on every GPS tick.
     var editorFrameID = 0
     private var awaitingEditorFrame = false
+    /// Cancels stale `loadCreatePresetModules` when the host flips Classic ↔ Incognito quickly.
+    private var createModuleLoadGeneration = 0
     var editingPresetID: String?
     /// When false, PresetEditorView hides rename/new/saved-list chrome (All rules path).
     var presetManagementEnabled = true
@@ -1038,8 +1040,20 @@ final class AppStore {
     /// Short-term submode → arena + ruleset create screen.
     func beginCreate(submode: HomeSubmode) {
         createPresetID = submode.presetID
-        screen = .createGame
-        Task { await loadCreatePresetModules() }
+        note = nil
+        lastError = nil
+        createModuleLoadGeneration += 1
+        let generation = createModuleLoadGeneration
+        Task {
+            await loadCreatePresetModules(expectedGeneration: generation)
+            guard generation == createModuleLoadGeneration else { return }
+            screen = .createGame
+        }
+    }
+
+    /// Incognito create → All rules shows the stealth kit, not Classic chase modules.
+    var incognitoPackRulesEditorOnly: Bool {
+        !presetManagementEnabled && createPresetID == "incognito"
     }
 
     func backFromCreate() {
@@ -1090,13 +1104,24 @@ final class AppStore {
     }
 
     /// Fresh schema plus built-in preset defaults for the create screen.
-    func loadCreatePresetModules() async {
+    func loadCreatePresetModules(expectedGeneration: Int? = nil) async {
+        if let expectedGeneration, expectedGeneration != createModuleLoadGeneration {
+            return
+        }
         editingPresetID = nil
-        guard let schema = try? await service.fetchModules(), !schema.isEmpty else { return }
+        guard let schema = try? await service.fetchModules(), !schema.isEmpty else {
+            if createPresetID == "incognito" {
+                note = "Could not load rules from the server. Check the home server URL."
+            }
+            return
+        }
         let presetModules = await builtInPresetModules(for: createPresetID)
         modules = ModuleForm.apply(presetModules, to: schema)
         if let saved = try? await service.savedPresets() {
             savedPresets = saved
+        }
+        if let expectedGeneration, expectedGeneration != createModuleLoadGeneration {
+            return
         }
     }
 
@@ -1254,6 +1279,7 @@ final class AppStore {
         let id = selectedArenaID() ?? arenas.first?.id
         guard let id else {
             lastError = .missingArena
+            note = "Pick an arena from your account, or create one in the arena editor."
             return
         }
         createMatch(arenaID: id, presetID: createPresetID)
@@ -1264,6 +1290,7 @@ final class AppStore {
         lastError = nil
         guard let selected = arenas.first(where: { $0.id == arenaID }) else {
             lastError = .missingArena
+            note = "Pick an arena from your account, or create one in the arena editor."
             return
         }
         // Keep the live map boundary in sync with the arena used for create.
@@ -2969,6 +2996,14 @@ final class AppStore {
             live?.connect(gameID: view.gameId)
         } catch let error as ServiceError where error.code == .arenaNotFound {
             lastError = .missingArena
+            note = "Pick an arena from your account, or create one in the arena editor."
+        } catch let error as ServiceError where error.code == .presetNotFound {
+            lastError = .service(.presetNotFound)
+            note =
+                "This server does not support the Incognito preset. Rebuild the home server (scripts/home-server.sh up)."
+        } catch let error as ServiceError {
+            lastError = .service(error.code)
+            note = Self.copy(for: error)
         } catch {
             lastError = .unreachable
             note = "Is the home server running?"

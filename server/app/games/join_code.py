@@ -7,7 +7,7 @@ RESERVED_SAMPLE_CODES = frozenset({SAMPLE_CODE, INCOGNITO_SAMPLE_CODE})
 
 
 def normalize(raw: str) -> str:
-    return raw.strip().upper()
+    return "".join(raw.split()).upper()
 
 
 def is_valid(raw: str) -> bool:
