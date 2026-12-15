@@ -119,6 +119,12 @@ final class AppStore {
     /// background-location manual test and diagnostics.
     private(set) var lastLocationRestartAt: Date?
     var tagAnnouncement: TagAnnouncement?
+    /// Task 4 wires peak firing; RootView reads this for `HuntPeakOverlay`.
+    var peakAnnouncement: PeakAnnouncement?
+
+    func clearPeakAnnouncement() {
+        peakAnnouncement = nil
+    }
     private(set) var pendingTagAnnouncements: [TagAnnouncement] = []
     var pingPulse: PingPulse?
     var flashlightOn = false
