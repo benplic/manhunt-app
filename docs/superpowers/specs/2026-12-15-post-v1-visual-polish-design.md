@@ -1,6 +1,6 @@
 # Post-v1 visual polish & motion design
 
-Date: 2026-12-15. Status: approved for planning — master plan `docs/superpowers/plans/2026-12-15-post-v1-visual-polish.md`.
+Date: 2026-12-15. Status: **implemented, device audio/haptics pending** — master plan `docs/superpowers/plans/2026-12-15-post-v1-visual-polish.md`. Automated regression (Task 11): 352 ManhuntTests, 0 failures on iPhone 16 Pro / iOS 18.4 simulator.
 
 Informed by Apple Design (interruptible springs, spatial consistency, Reduce Motion, materials-as-hierarchy) and Emil Kowalski design-engineering (animate only when purpose + frequency allow; ease-out; UI under 300 ms; no `scale(0)`; origin-aware popovers). Live hunt motion from `2026-11-13-manhunt-animations-design.md` stays; this work does not rebuild pin glide, zone shrink, tag announce, or ping flash.
 
