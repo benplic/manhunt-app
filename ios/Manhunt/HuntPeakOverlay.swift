@@ -61,7 +61,7 @@ struct HuntPeakOverlay: View {
                         signalUnderline
                     }
 
-                    if let subtitle = shown.subtitle, !subtitle.isEmpty {
+                    if shown.kind != .start, let subtitle = shown.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.system(size: 17, weight: .medium))
                             .multilineTextAlignment(.center)
@@ -74,7 +74,6 @@ struct HuntPeakOverlay: View {
             }
         }
         .opacity(visible ? 1 : 0)
-        .animation(reduceMotion ? nil : HuntMotion.peakEnter, value: visible)
         .animation(reduceMotion ? nil : HuntMotion.peakExit, value: underlineProgress)
         .allowsHitTesting(blocksInteraction && visible)
         .sensoryFeedback(trigger: announcement?.id) { _, new in
@@ -123,11 +122,18 @@ struct HuntPeakOverlay: View {
         }
 
         shown = new
-        visible = true
         blocksInteraction = true
         underlineProgress = reduceMotion ? 1 : 0
+        if reduceMotion {
+            visible = true
+        } else {
+            withAnimation(HuntMotion.peakEnter) {
+                visible = true
+            }
+        }
 
-        let spoken = [new.title, new.subtitle].compactMap { $0 }.joined(separator: ". ")
+        let subtitleForSpeech = new.kind == .start ? nil : new.subtitle
+        let spoken = [new.title, subtitleForSpeech].compactMap { $0 }.joined(separator: ". ")
         UIAccessibility.post(notification: .announcement, argument: spoken)
         HuntPeakAudio.play(resourceName: new.kind.audioResourceName)
 
@@ -156,8 +162,15 @@ struct HuntPeakOverlay: View {
     @MainActor
     private func beginExit(callFinished: Bool) {
         blocksInteraction = false
-        visible = false
-        underlineProgress = 0
+        if reduceMotion {
+            visible = false
+            underlineProgress = 0
+        } else {
+            withAnimation(HuntMotion.peakExit) {
+                visible = false
+                underlineProgress = 0
+            }
+        }
 
         sequenceTask?.cancel()
         sequenceTask = Task { @MainActor in
