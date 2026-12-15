@@ -16,6 +16,7 @@ struct LobbyView: View {
         @Bindable var store = store
         let blindLobbyOn = store.match?.snapshot.blindLobby == true
         return ZStack {
+            BlindLobbyVignette(active: blindLobbyOn, intensify: vignetteIntensify)
             ScrollView {
             VStack(alignment: .leading, spacing: HuntSpacing.md) {
                 ScreenHeader(
@@ -45,7 +46,7 @@ struct LobbyView: View {
                 HStack {
                     Label("\(store.lobbyPlayerCount) players", systemImage: "person.2")
                     Spacer()
-                    Text(store.isHost ? "You are hosting" : "\(store.hostName) is hosting")
+                    Text(hostingSubtitle(blindLobbyOn: blindLobbyOn))
                 }
                 .font(.subheadline)
                 .foregroundStyle(HuntColor.muted)
@@ -148,13 +149,22 @@ struct LobbyView: View {
 
                 VStack(spacing: HuntSpacing.sm) {
                     ForEach(Array(store.players.enumerated()), id: \.element.id) { index, player in
+                        let redactAvatar = BlindLobbyChrome.shouldRedactName(
+                            blindLobby: blindLobbyOn,
+                            isSelf: player.isYou,
+                            revealName: false
+                        )
                         HStack(spacing: HuntSpacing.xs) {
                             Button {
                                 guard store.isHost else { return }
                                 store.cycleRole(player.id)
                             } label: {
                                 HStack(spacing: HuntSpacing.sm) {
-                                    PlayerAvatar(name: player.name, playerID: player.id, size: 28)
+                                    PlayerAvatar(
+                                        name: redactAvatar ? LobbyCopy.redactedPlayer : player.name,
+                                        playerID: player.id,
+                                        size: 28
+                                    )
                                     lobbyPlayerNameRow(player: player, blindLobbyOn: blindLobbyOn)
                                     Spacer()
                                     RolePill(role: player.role)
@@ -318,7 +328,6 @@ struct LobbyView: View {
             .padding(HuntSpacing.md)
             .padding(HuntSpacing.xxs)
             }
-            BlindLobbyVignette(active: blindLobbyOn, intensify: vignetteIntensify)
         }
         .background(HuntColor.ink)
         .animation(HuntMotion.sheet, value: editing?.id)
@@ -358,6 +367,16 @@ struct LobbyView: View {
 
     private static func showBlindLobbyControls(store: AppStore) -> Bool {
         TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+    }
+
+    private func hostingSubtitle(blindLobbyOn: Bool) -> String {
+        if store.isHost {
+            return "You are hosting"
+        }
+        if blindLobbyOn {
+            return LobbyCopy.blindLobbyHostHosting
+        }
+        return "\(store.hostName) is hosting"
     }
 
     private func pulseVignetteIntensify() {

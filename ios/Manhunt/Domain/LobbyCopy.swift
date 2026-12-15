@@ -15,5 +15,8 @@ enum LobbyCopy {
     static let blindLobbyOnGuest =
         "Blind Lobby is on. Names stay hidden until a tag involves you."
 
+    /// Hosting subtitle when Blind Lobby hides the host’s display name from guests.
+    static let blindLobbyHostHosting = "Host is hosting"
+
     static let redactedPlayer = "Hidden player"
 }

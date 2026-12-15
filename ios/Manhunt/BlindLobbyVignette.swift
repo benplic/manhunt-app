@@ -8,8 +8,9 @@ struct BlindLobbyVignette: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Deeper field-manual ground than standard lobby ink.
+    /// Slightly cooler ink wash behind roster content (low opacity so text stays readable).
     private static let deeperInk = Color(red: 0.038, green: 0.048, blue: 0.042)
+    private static let washOpacity = 0.14
 
     private var edgeStrength: Double {
         let base = 0.34
@@ -21,6 +22,7 @@ struct BlindLobbyVignette: View {
         if active {
             ZStack {
                 Self.deeperInk
+                    .opacity(Self.washOpacity)
                     .ignoresSafeArea()
 
                 edgeVignette
