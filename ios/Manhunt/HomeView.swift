@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scanningInvite = false
     @State private var renamingArenaID: UUID?
     @State private var renameArenaDraft = ""
@@ -12,9 +13,9 @@ struct HomeView: View {
     var body: some View {
         @Bindable var store = store
         return ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: HuntSpacing.lg) {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: HuntSpacing.xxs) {
                         Text(store.displayName)
                             .font(HuntFont.title(36))
                             .foregroundStyle(HuntColor.paper)
@@ -33,7 +34,7 @@ struct HomeView: View {
                 homePlaySection
 
                 Card {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                         Text("Or join with a code")
                             .font(.headline)
                             .foregroundStyle(HuntColor.paper)
@@ -42,7 +43,7 @@ struct HomeView: View {
                             .autocorrectionDisabled()
                             .font(.system(size: 28, weight: .semibold, design: .monospaced))
                             .foregroundStyle(HuntColor.paper)
-                            .padding(12)
+                            .padding(HuntSpacing.sm)
                             .background(HuntColor.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .onChange(of: store.joinDraft) { _, newValue in
                                 let cleaned = String(newValue.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(6))
@@ -84,7 +85,7 @@ struct HomeView: View {
                             Button {
                                 store.editArena(arena.id.uuidString)
                             } label: {
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: HuntSpacing.xxs) {
                                     Text(arena.name)
                                         .font(.headline)
                                         .foregroundStyle(HuntColor.paper)
@@ -114,7 +115,8 @@ struct HomeView: View {
                     .foregroundStyle(HuntColor.signal)
                     .accessibilityIdentifier("new-arena")
             }
-            .padding(20)
+            .padding(HuntSpacing.md)
+            .padding(HuntSpacing.xxs)
         }
         .background(HuntColor.ink)
         .sheet(isPresented: $scanningInvite) {
@@ -123,9 +125,13 @@ struct HomeView: View {
                 store.openInvite(payload)
             }
             .ignoresSafeArea()
+            .huntSolidSheet()
         }
+        .animation(HuntMotion.sheet, value: scanningInvite)
+        .animation(HuntMotion.sheet, value: showAccount)
         .sheet(isPresented: $showAccount) {
             AccountView()
+                .huntSolidSheet()
         }
         .alert("Rename arena", isPresented: Binding(
             get: { renamingArenaID != nil },
@@ -164,7 +170,7 @@ struct HomeView: View {
     private var homePlaySection: some View {
         switch store.homeRoute {
         case .families:
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                 Text(HomeCopy.chooseGameTitle)
                     .font(HuntFont.title(28))
                     .foregroundStyle(HuntColor.paper)
@@ -176,17 +182,19 @@ struct HomeView: View {
                     title: HomeCopy.shortTermTitle,
                     blurb: HomeCopy.shortTermBlurb,
                     identifier: "home-short-term",
+                    staggerIndex: 0,
                     action: store.openShortTermFamily
                 )
                 playableModeCard(
                     title: HomeCopy.longTermTitle,
                     blurb: HomeCopy.longTermBlurb,
                     identifier: "home-long-term",
+                    staggerIndex: 1,
                     action: store.openLongTermFamily
                 )
             }
         case .shortTermSubmodes:
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                 homeSubmodeHeader(
                     title: HomeCopy.shortTermTitle,
                     back: store.openHomeFamilies
@@ -195,22 +203,25 @@ struct HomeView: View {
                     title: HomeCopy.classicTitle,
                     blurb: HomeCopy.classicBlurb,
                     identifier: "submode-classic",
+                    staggerIndex: 0,
                     action: { store.beginCreate(submode: .classic) }
                 )
                 playableModeCard(
                     title: HomeCopy.incognitoTitle,
                     blurb: HomeCopy.incognitoBlurb,
                     identifier: "submode-incognito",
+                    staggerIndex: 1,
                     action: { store.beginCreate(submode: .incognito) }
                 )
                 comingSoonModeCard(
                     title: HomeCopy.ctfTitle,
                     blurb: HomeCopy.ctfBlurb,
-                    identifier: "submode-ctf-coming-soon"
+                    identifier: "submode-ctf-coming-soon",
+                    staggerIndex: 2
                 )
             }
         case .longTermSubmodes:
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                 homeSubmodeHeader(
                     title: HomeCopy.longTermTitle,
                     back: store.openHomeFamilies
@@ -218,19 +229,21 @@ struct HomeView: View {
                 comingSoonModeCard(
                     title: HomeCopy.seniorAssassinTitle,
                     blurb: HomeCopy.seniorAssassinBlurb,
-                    identifier: "submode-senior-assassin-coming-soon"
+                    identifier: "submode-senior-assassin-coming-soon",
+                    staggerIndex: 0
                 )
                 comingSoonModeCard(
                     title: HomeCopy.collegeGameTitle,
                     blurb: HomeCopy.collegeGameBlurb,
-                    identifier: "submode-college-game-coming-soon"
+                    identifier: "submode-college-game-coming-soon",
+                    staggerIndex: 1
                 )
             }
         }
     }
 
     private func homeSubmodeHeader(title: String, back: @escaping () -> Void) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: HuntSpacing.sm) {
             Button(action: back) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
@@ -251,23 +264,31 @@ struct HomeView: View {
         title: String,
         blurb: String,
         identifier: String,
+        staggerIndex: Int,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             modeCardLabel(title: title, blurb: blurb, comingSoon: false)
         }
         .buttonStyle(.huntPress(.medium))
+        .huntStagger(index: staggerIndex, reduceMotion: reduceMotion)
         .accessibilityIdentifier(identifier)
     }
 
-    private func comingSoonModeCard(title: String, blurb: String, identifier: String) -> some View {
+    private func comingSoonModeCard(
+        title: String,
+        blurb: String,
+        identifier: String,
+        staggerIndex: Int
+    ) -> some View {
         modeCardLabel(title: title, blurb: blurb, comingSoon: true)
+            .huntStagger(index: staggerIndex, reduceMotion: reduceMotion)
             .accessibilityIdentifier(identifier)
     }
 
     private func modeCardLabel(title: String, blurb: String, comingSoon: Bool) -> some View {
         Card {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: HuntSpacing.xs) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title)
                         .font(.headline)

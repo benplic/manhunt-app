@@ -3,6 +3,7 @@ import SwiftUI
 struct LobbyView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmLeave = false
     @State private var pendingBlock: PendingBlock?
     @State private var editing: LobbyEditKind?
@@ -10,7 +11,7 @@ struct LobbyView: View {
     var body: some View {
         @Bindable var store = store
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: HuntSpacing.md) {
                 ScreenHeader(
                     title: store.isHost ? "Your lobby" : "Joined",
                     subtitle: store.isHost ? "Share the code, then set roles." : "Waiting for the host to start.",
@@ -21,7 +22,7 @@ struct LobbyView: View {
                     .frame(maxWidth: .infinity)
 
                 if let inviteURL = store.inviteURL {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: HuntSpacing.xs) {
                         Text("Invite")
                             .font(.caption.weight(.bold))
                             .tracking(1.2)
@@ -70,7 +71,7 @@ struct LobbyView: View {
                 }
 
                 if Self.showBlindLobbyControls(store: store) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: HuntSpacing.xs) {
                         if store.isHost, store.lobbyPlayerCount == 1,
                            store.match?.snapshot.blindLobby != true {
                             Text(LobbyCopy.blindLobbyPrompt)
@@ -109,7 +110,7 @@ struct LobbyView: View {
                 }
 
                 if store.isHost {
-                    HStack(spacing: 8) {
+                    HStack(spacing: HuntSpacing.xs) {
                         HuntButton(
                             title: "Edit rules",
                             systemImage: "slider.horizontal.3",
@@ -130,14 +131,14 @@ struct LobbyView: View {
                     }
                 }
 
-                VStack(spacing: 10) {
-                    ForEach(store.players) { player in
-                        HStack(spacing: 8) {
+                VStack(spacing: HuntSpacing.sm) {
+                    ForEach(Array(store.players.enumerated()), id: \.element.id) { index, player in
+                        HStack(spacing: HuntSpacing.xs) {
                             Button {
                                 guard store.isHost else { return }
                                 store.cycleRole(player.id)
                             } label: {
-                                HStack(spacing: 12) {
+                                HStack(spacing: HuntSpacing.sm) {
                                     PlayerAvatar(name: player.name, playerID: player.id, size: 28)
                                     HStack(spacing: 6) {
                                         Text(player.isYou ? "\(player.name) (you)" : player.name)
@@ -182,12 +183,13 @@ struct LobbyView: View {
                                 .accessibilityLabel("Remove \(player.name)")
                             }
                         }
+                        .huntStagger(index: index, reduceMotion: reduceMotion)
                     }
                 }
 
                 if let demo = store.match?.snapshot.demo, demo.controlsEnabled {
                     Card {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                             HStack {
                                 Text("DEMO LOBBY")
                                     .font(.caption.weight(.bold))
@@ -308,9 +310,11 @@ struct LobbyView: View {
                         .foregroundStyle(HuntColor.muted)
                 }
             }
-            .padding(20)
+            .padding(HuntSpacing.md)
+            .padding(HuntSpacing.xxs)
         }
         .background(HuntColor.ink)
+        .animation(HuntMotion.sheet, value: editing?.id)
         .sheet(item: $editing) { kind in
             LobbyEditSheet(
                 kind: kind,
@@ -320,6 +324,7 @@ struct LobbyView: View {
                 hostOverrides: store.hostLobbyOverrides
             ) { editing = nil }
                 .presentationDetents([.medium])
+                .huntSolidSheet()
         }
         .alert("Leave this hunt?", isPresented: $confirmLeave) {
             Button("Leave", role: .destructive, action: store.goHome)

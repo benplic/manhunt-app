@@ -12,7 +12,7 @@ struct CreateGameView: View {
         let isCircleArena = store.selectedArena?.boundaryCircle != nil
         let selectedSavedID = store.editingPresetID
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: HuntSpacing.md) {
                 ScreenHeader(
                     title: store.createPresetID == "incognito" ? HomeCopy.incognitoTitle : "New game",
                     subtitle: store.createPresetID == "incognito"
@@ -72,7 +72,7 @@ struct CreateGameView: View {
                 }
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: HuntSpacing.xs) {
                         ForEach(RulePreset.allCases) { preset in
                             let selected = activePreset == preset && selectedSavedID == nil
                             Button {
@@ -147,7 +147,7 @@ struct CreateGameView: View {
                 }
 
                 Card {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                         quickStepperRow(
                             title: "Round length",
                             moduleID: "win",
@@ -182,7 +182,8 @@ struct CreateGameView: View {
                 HuntButton(title: "Open lobby", systemImage: "person.3", action: store.openLobbyAsHost)
                     .accessibilityIdentifier("open-lobby")
             }
-            .padding(20)
+            .padding(HuntSpacing.md)
+            .padding(HuntSpacing.xxs)
         }
         .background(HuntColor.ink)
         .alert("Rename preset", isPresented: Binding(
@@ -311,7 +312,7 @@ struct CreateGameView: View {
 
     private var incognitoPackCard: some View {
         Card {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                 Text("Hunt structure")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(HuntColor.paper)

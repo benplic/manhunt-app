@@ -31,7 +31,7 @@ struct ScreenHeader: View {
     var onBack: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: HuntSpacing.sm) {
             if let onBack {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
@@ -67,7 +67,7 @@ struct HuntButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: HuntSpacing.xs) {
                 if let systemImage {
                     Image(systemName: systemImage)
                 }
@@ -90,8 +90,8 @@ struct RolePill: View {
         Text(role.rawValue.uppercased())
             .font(.caption2.weight(.bold))
             .tracking(0.6)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .padding(.horizontal, HuntSpacing.xs)
+            .padding(.vertical, HuntSpacing.xxs)
             .foregroundStyle(HuntColor.ink)
             .background(role.tint, in: Capsule())
     }
@@ -123,7 +123,7 @@ struct Card<Content: View>: View {
 
     var body: some View {
         content
-            .padding(16)
+            .padding(HuntSpacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(HuntColor.inkRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
