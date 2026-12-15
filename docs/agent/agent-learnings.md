@@ -158,3 +158,6 @@ Vitest has no layout engine, so `LiveMapCss.test.ts` can only pin the CSS text (
 
 ### 2026-12-13 — Incognito SDD: composer + robust briefs
 Incognito P1–P3 ran on worktree `.worktrees/incognito-mode-p1` / branch `cursor/incognito-mode-p1-2a9d`. Implementers on `composer-2.5` need a `composer-contract.md` plus expanded task briefs (acceptance tests, exact interfaces from prior tasks, do-not list). Thin plan excerpts alone under-specify HTTP wiring (e.g. cone `heading_deg` on `PulseIn`). HTTP pulse must call `claim_pulse`, not client-chosen `claim_tag`.
+
+### 2026-12-15 — Classic + Incognito both own `shield`; do not uniqueKeysWithValues the concat
+`AppStore.dockPowerChips` crashed with `Fatal error: Duplicate values for key: 'shield'` whenever `snapshot.powerUps` was non-nil. `SamplePark.powerUps` and `SamplePark.incognitoKit` both define `id: "shield"`. Build two dictionaries and pick chrome by whether the server list includes an Incognito-only id. Regression: `testDockPowerChipsMergesSharedShieldWithoutCrashing` and `testClassicDockKeepsTimedShieldDetailWhenServerListsPowerUps`.
