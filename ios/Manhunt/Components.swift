@@ -104,17 +104,41 @@ struct CodeReadout: View {
         HStack(spacing: 6) {
             ForEach(Array(code.prefix(6).enumerated()), id: \.offset) { _, character in
                 Text(String(character))
-                    .font(.system(size: 22, weight: .semibold, design: .monospaced))
-                    .frame(width: 36, height: 48)
-                    .background(HuntColor.inkRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .huntJoinCodeTypography()
+                    .frame(width: HuntJoinCodeChrome.chipWidth, height: HuntJoinCodeChrome.chipHeight)
+                    .background(
+                        HuntJoinCodeChrome.fill,
+                        in: RoundedRectangle(cornerRadius: HuntJoinCodeChrome.cornerRadius, style: .continuous)
+                    )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(HuntColor.line, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: HuntJoinCodeChrome.cornerRadius, style: .continuous)
+                            .stroke(HuntJoinCodeChrome.stroke, lineWidth: 1)
                     )
             }
         }
-        .foregroundStyle(HuntColor.paper)
         .accessibilityLabel("Join code \(code)")
+        .accessibilityIdentifier(HuntMatchedNav.joinCode)
+    }
+}
+
+struct JoinCodeEntryField: View {
+    @Binding var text: String
+
+    var body: some View {
+        TextField("PARK42", text: $text)
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
+            .huntJoinCodeTypography()
+            .padding(HuntSpacing.sm)
+            .background(
+                HuntJoinCodeChrome.fill,
+                in: RoundedRectangle(cornerRadius: HuntJoinCodeChrome.cornerRadius, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: HuntJoinCodeChrome.cornerRadius, style: .continuous)
+                    .stroke(HuntJoinCodeChrome.stroke, lineWidth: 1)
+            )
+            .accessibilityIdentifier("join-code")
     }
 }
 

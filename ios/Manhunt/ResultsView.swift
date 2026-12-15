@@ -14,10 +14,9 @@ struct ResultsView: View {
                     .accessibilityIdentifier("back-home")
                 HuntButton(title: "Rematch", haptic: .medium, action: store.rematch)
                     .accessibilityIdentifier("rematch")
-                Text(winnerTitle(winner))
-                    .font(.caption.weight(.bold))
-                    .tracking(1.6)
-                    .foregroundStyle(HuntColor.signal)
+                Text(PeakCopy.endTitle(winner: winner == "none" ? nil : winner))
+                    .huntResultsPeakTitleStyle()
+                    .accessibilityIdentifier(HuntMatchedNav.resultsTitle)
                 Text(store.mapArena.name)
                     .font(HuntFont.title(40))
                     .foregroundStyle(HuntColor.paper)
@@ -99,11 +98,4 @@ struct ResultsView: View {
         store.players.sorted { $0.earned > $1.earned }
     }
 
-    private func winnerTitle(_ winner: String) -> String {
-        switch winner {
-        case "hiders": return "HIDERS WIN"
-        case "seekers": return "SEEKERS WIN"
-        default: return "HUNT OVER"
-        }
-    }
 }

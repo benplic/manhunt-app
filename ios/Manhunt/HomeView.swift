@@ -38,18 +38,11 @@ struct HomeView: View {
                         Text("Or join with a code")
                             .font(.headline)
                             .foregroundStyle(HuntColor.paper)
-                        TextField("PARK42", text: $store.joinDraft)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                            .font(.system(size: 28, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(HuntColor.paper)
-                            .padding(HuntSpacing.sm)
-                            .background(HuntColor.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        JoinCodeEntryField(text: $store.joinDraft)
                             .onChange(of: store.joinDraft) { _, newValue in
                                 let cleaned = String(newValue.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(6))
                                 if cleaned != newValue { store.joinDraft = cleaned }
                             }
-                            .accessibilityIdentifier("join-code")
                         if let joinMessage = store.joinMessage {
                             Text(joinMessage)
                                 .font(.footnote)
