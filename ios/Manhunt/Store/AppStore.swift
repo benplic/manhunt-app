@@ -119,11 +119,66 @@ final class AppStore {
     /// background-location manual test and diagnostics.
     private(set) var lastLocationRestartAt: Date?
     var tagAnnouncement: TagAnnouncement?
-    /// Task 4 wires peak firing; RootView reads this for `HuntPeakOverlay`.
+    /// Full-screen hunt peak (start / role / end). Replaced on each new peak — no queue.
     var peakAnnouncement: PeakAnnouncement?
 
     func clearPeakAnnouncement() {
         peakAnnouncement = nil
+    }
+
+    private func peakTriggerInput(
+        screen: AppScreen? = nil,
+        phase: MatchPhase? = nil,
+        role: PlayerRole? = nil
+    ) -> PeakTriggerInput {
+        PeakTriggerInput(
+            screen: screen ?? self.screen,
+            phase: phase ?? match?.snapshot.phase ?? .lobby,
+            role: role ?? match?.snapshot.you.role ?? .unassigned
+        )
+    }
+
+    private func considerPeaks(from: PeakTriggerInput, to: PeakTriggerInput) {
+        guard let kind = PeakTrigger.peak(from: from, to: to) else { return }
+        presentPeak(kind: kind, role: to.role)
+    }
+
+    private func presentPeak(kind: PeakKind, role: PlayerRole) {
+        let winner = match?.snapshot.result?.winner
+        switch kind {
+        case .start:
+            peakAnnouncement = PeakAnnouncement(
+                id: UUID(),
+                kind: .start,
+                title: PeakCopy.startTitle(presetId: createPresetID),
+                subtitle: nil,
+                accent: .signal
+            )
+        case .roleReveal:
+            peakAnnouncement = PeakAnnouncement(
+                id: UUID(),
+                kind: .roleReveal,
+                title: PeakCopy.roleTitle(role: role),
+                subtitle: PeakCopy.roleDutyHint(role: role),
+                accent: role == .hider ? .hider : .seeker
+            )
+        case .end:
+            peakAnnouncement = PeakAnnouncement(
+                id: UUID(),
+                kind: .end,
+                title: PeakCopy.endTitle(winner: winner),
+                subtitle: "Results",
+                accent: peakEndAccent(winner: winner)
+            )
+        }
+    }
+
+    private func peakEndAccent(winner: String?) -> PeakAccent {
+        switch winner?.lowercased() {
+        case "hiders", "hider": return .hider
+        case "seekers", "seeker": return .seeker
+        default: return .neutral
+        }
     }
     private(set) var pendingTagAnnouncements: [TagAnnouncement] = []
     var pingPulse: PingPulse?
@@ -1370,6 +1425,7 @@ final class AppStore {
     static let needBothRolesCopy = "Assign at least one hider and one seeker before starting."
 
     func endMatch() {
+        let peakFrom = peakTriggerInput()
         if let fake, let id = match?.snapshot.gameId, let view = try? fake.endSync(gameID: id) {
             apply(view)
         } else if let id = match?.snapshot.gameId {
@@ -1380,7 +1436,10 @@ final class AppStore {
         sendFinalPing()
         location.stop()
         live?.disconnect()
-        screen = .results
+        if screen != .results {
+            screen = .results
+            considerPeaks(from: peakFrom, to: peakTriggerInput())
+        }
         Task { await loadTimeline() }
     }
 
@@ -2379,6 +2438,7 @@ final class AppStore {
                 now: now
             )
         }
+        let previousSnapshot = match?.snapshot
         let anchor = ClockLead.anchor(
             previous: match?.snapshot,
             previousAnchor: match?.clockAnchorAt,
@@ -2386,6 +2446,18 @@ final class AppStore {
             now: now
         )
         match = MatchHandle(snapshot: view, qrToken: match?.qrToken, clockAnchorAt: anchor)
+        if screen == .lobby,
+           let previousSnapshot,
+           previousSnapshot.you.role != view.you.role {
+            considerPeaks(
+                from: PeakTriggerInput(
+                    screen: .lobby,
+                    phase: previousSnapshot.phase,
+                    role: previousSnapshot.you.role
+                ),
+                to: PeakTriggerInput(screen: .lobby, phase: view.phase, role: view.you.role)
+            )
+        }
         switch view.phase {
         case .ended:
             pingPulse = nil
@@ -2402,7 +2474,9 @@ final class AppStore {
             note = nil
             alerts.reset()
             noteExpiryTask?.cancel()
+            let peakFrom = peakTriggerInput()
             screen = .results
+            considerPeaks(from: peakFrom, to: peakTriggerInput())
             Task { await loadTimeline() }
         case .headStart:
             situation = .headStart
@@ -2456,7 +2530,9 @@ final class AppStore {
     }
 
     private func performEnterLive() {
+        let peakFrom = peakTriggerInput()
         screen = .live
+        considerPeaks(from: peakFrom, to: peakTriggerInput())
         // FakeGameService UI tests must not touch CoreLocation; demo games use virtual movement.
         if live != nil, match?.snapshot.demo == nil {
             location.start()
