@@ -31,10 +31,11 @@ describe('floorPlan helpers', () => {
     expect(overlayImageUrl('hide42_l1', 'http://localhost:8000')).toBe(
       'http://localhost:8000/static/demo/hide42_l1.png',
     )
-    expect(imageOverlayBounds(floor!.overlay!)).toEqual([
-      [40.734, -73.87],
-      [40.7356, -73.8676],
-    ])
+    const bounds = imageOverlayBounds(floor!.overlay!)
+    expect(bounds.getSouthWest().lat).toBe(40.734)
+    expect(bounds.getSouthWest().lng).toBe(-73.87)
+    expect(bounds.getNorthEast().lat).toBe(40.7356)
+    expect(bounds.getNorthEast().lng).toBe(-73.8676)
     expect(landmarksForFloor(floor)).toHaveLength(2)
   })
 })

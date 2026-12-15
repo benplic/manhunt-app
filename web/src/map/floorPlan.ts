@@ -1,3 +1,5 @@
+import L from 'leaflet'
+
 import { apiBaseUrl } from '../api/config'
 import type { ArenaFloor, ArenaLandmark, FloorOverlay } from '../api/types'
 
@@ -10,12 +12,12 @@ export function overlayImageUrl(asset: string, apiBase: string = apiBaseUrl()): 
   }
 }
 
-/** Leaflet `imageOverlay` bounds: south-west and north-east corners. */
-export function imageOverlayBounds(overlay: FloorOverlay): [[number, number], [number, number]] {
-  return [
+/** Leaflet `imageOverlay` / `setBounds` need a real LatLngBounds, not a corner tuple. */
+export function imageOverlayBounds(overlay: FloorOverlay): L.LatLngBounds {
+  return L.latLngBounds(
     [overlay.south_east.lat, overlay.north_west.lon],
     [overlay.north_west.lat, overlay.south_east.lon],
-  ]
+  )
 }
 
 export function resolveArenaFloor(
