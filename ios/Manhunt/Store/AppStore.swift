@@ -2475,8 +2475,13 @@ final class AppStore {
             alerts.reset()
             noteExpiryTask?.cancel()
             let peakFrom = peakTriggerInput()
+            let resultsShownBeforeEndedView = screen == .results
             screen = .results
             considerPeaks(from: peakFrom, to: peakTriggerInput())
+            // Host `endMatch` on the live service sets results before `apply` includes `result.winner`.
+            if resultsShownBeforeEndedView {
+                presentPeak(kind: .end, role: view.you.role)
+            }
             Task { await loadTimeline() }
         case .headStart:
             situation = .headStart

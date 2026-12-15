@@ -55,4 +55,34 @@ final class PeakStoreTests: XCTestCase {
         XCTAssertEqual(store.peakAnnouncement?.title, PeakCopy.endTitle(winner: "seekers"))
     }
 
+    @MainActor
+    func testEndedApplyRefreshesEndPeakWhenResultsShownEarly() {
+        let (store, defaults, suite) = storeWithSafetyAcked()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        store.createMatch(arenaID: Arena.sampleSquare().id, presetID: "classic")
+        store.randomizeRoles(seekerCount: 1)
+        _ = store.startMatch()
+        store.clearPeakAnnouncement()
+
+        // Async `endMatch` can move to results and fire `.end` before `apply` has `result.winner`.
+        store.screen = .results
+        store.peakAnnouncement = PeakAnnouncement(
+            id: UUID(),
+            kind: .end,
+            title: PeakCopy.endTitle(winner: nil),
+            subtitle: "Results",
+            accent: .neutral
+        )
+
+        var ended = store.match!.snapshot
+        ended.phase = .ended
+        ended.result = ResultDTO(winner: "hiders", reason: "Time expired.", endedAt: nil)
+        store.apply(ended)
+
+        XCTAssertEqual(store.peakAnnouncement?.kind, .end)
+        XCTAssertEqual(store.peakAnnouncement?.title, PeakCopy.endTitle(winner: "hiders"))
+        XCTAssertEqual(store.peakAnnouncement?.accent, .hider)
+    }
+
 }
