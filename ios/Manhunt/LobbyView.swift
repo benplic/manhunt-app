@@ -7,10 +7,16 @@ struct LobbyView: View {
     @State private var confirmLeave = false
     @State private var pendingBlock: PendingBlock?
     @State private var editing: LobbyEditKind?
+    /// Fires selection haptic when the host turns Blind Lobby on.
+    @State private var blindLobbyEnablePulse = 0
+    /// One-shot stronger vignette edges on enable (skipped when Reduce Motion is on).
+    @State private var vignetteIntensify = false
 
     var body: some View {
         @Bindable var store = store
-        return ScrollView {
+        let blindLobbyOn = store.match?.snapshot.blindLobby == true
+        return ZStack {
+            ScrollView {
             VStack(alignment: .leading, spacing: HuntSpacing.md) {
                 ScreenHeader(
                     title: store.isHost ? "Your lobby" : "Joined",
@@ -85,6 +91,12 @@ struct LobbyView: View {
                                 isOn: Binding(
                                     get: { store.match?.snapshot.blindLobby == true },
                                     set: { enabled in
+                                        if enabled {
+                                            blindLobbyEnablePulse += 1
+                                            pulseVignetteIntensify()
+                                        } else {
+                                            vignetteIntensify = false
+                                        }
                                         Task { await store.setBlindLobby(enabled: enabled) }
                                     }
                                 )
@@ -92,8 +104,11 @@ struct LobbyView: View {
                             .disabled(store.lobbyPlayerCount > 1)
                             .tint(HuntColor.signal)
                             .accessibilityIdentifier("lobby-blind-lobby-toggle")
+                            .sensoryFeedback(.selection, trigger: blindLobbyEnablePulse) { old, new in
+                                new > old
+                            }
                         } else if store.match?.snapshot.blindLobby == true {
-                            Text("Blind Lobby is on. Names stay hidden until a tag you're in.")
+                            Text(LobbyCopy.blindLobbyOnGuest)
                                 .font(.footnote)
                                 .foregroundStyle(HuntColor.muted)
                                 .accessibilityIdentifier("lobby-blind-lobby-guest-note")
@@ -140,17 +155,7 @@ struct LobbyView: View {
                             } label: {
                                 HStack(spacing: HuntSpacing.sm) {
                                     PlayerAvatar(name: player.name, playerID: player.id, size: 28)
-                                    HStack(spacing: 6) {
-                                        Text(player.isYou ? "\(player.name) (you)" : player.name)
-                                            .font(.body.weight(.semibold))
-                                            .foregroundStyle(HuntColor.paper)
-                                        if player.isHost {
-                                            Image(systemName: "crown.fill")
-                                                .font(.caption.weight(.bold))
-                                                .foregroundStyle(HuntColor.signal)
-                                                .accessibilityLabel("Host")
-                                        }
-                                    }
+                                    lobbyPlayerNameRow(player: player, blindLobbyOn: blindLobbyOn)
                                     Spacer()
                                     RolePill(role: player.role)
                                 }
@@ -158,7 +163,7 @@ struct LobbyView: View {
                                 .background(HuntColor.inkRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             }
                             .buttonStyle(.huntPress(.light))
-                            .accessibilityLabel("\(player.name), \(player.role.rawValue)")
+                            .accessibilityLabel(lobbyPlayerAccessibilityLabel(player: player, blindLobbyOn: blindLobbyOn))
                             .contextMenu {
                                 if !player.isYou {
                                     if let url = store.reportMailURL(playerID: player.id, displayName: player.name) {
@@ -312,6 +317,8 @@ struct LobbyView: View {
             }
             .padding(HuntSpacing.md)
             .padding(HuntSpacing.xxs)
+            }
+            BlindLobbyVignette(active: blindLobbyOn, intensify: vignetteIntensify)
         }
         .background(HuntColor.ink)
         .animation(HuntMotion.sheet, value: editing?.id)
@@ -351,6 +358,69 @@ struct LobbyView: View {
 
     private static func showBlindLobbyControls(store: AppStore) -> Bool {
         TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+    }
+
+    private func pulseVignetteIntensify() {
+        guard HuntMotion.allowsTravel(reduceMotion: reduceMotion) else { return }
+        vignetteIntensify = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.55))
+            vignetteIntensify = false
+        }
+    }
+
+    @ViewBuilder
+    private func lobbyPlayerNameRow(player: VisualPlayer, blindLobbyOn: Bool) -> some View {
+        let redact = BlindLobbyChrome.shouldRedactName(
+            blindLobby: blindLobbyOn,
+            isSelf: player.isYou,
+            revealName: false
+        )
+        HStack(spacing: 6) {
+            if redact {
+                RedactedNameMark()
+            } else if player.isYou {
+                Text("You")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(HuntColor.paper)
+            } else {
+                Text(displayNameForRoster(player.name, redacted: false))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(HuntColor.paper)
+            }
+            if player.isHost {
+                Image(systemName: "crown.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(HuntColor.signal)
+                    .accessibilityLabel("Host")
+            }
+        }
+    }
+
+    /// Shows tape on blank server placeholders while Blind Lobby is on.
+    private func displayNameForRoster(_ name: String, redacted: Bool) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if redacted || trimmed.isEmpty {
+            return LobbyCopy.redactedPlayer
+        }
+        return name
+    }
+
+    private func lobbyPlayerAccessibilityLabel(player: VisualPlayer, blindLobbyOn: Bool) -> String {
+        let redact = BlindLobbyChrome.shouldRedactName(
+            blindLobby: blindLobbyOn,
+            isSelf: player.isYou,
+            revealName: false
+        )
+        let name: String
+        if redact {
+            name = LobbyCopy.redactedPlayer
+        } else if player.isYou {
+            name = "You"
+        } else {
+            name = displayNameForRoster(player.name, redacted: false)
+        }
+        return "\(name), \(player.role.rawValue)"
     }
 
 }

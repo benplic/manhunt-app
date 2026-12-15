@@ -11,4 +11,9 @@ enum LobbyCopy {
     /// Empty-lobby-only Blind Lobby prompt (spec copy).
     static let blindLobbyPrompt =
         "Want a more anonymous experience? Turn on Blind Lobby now before anyone joins."
+
+    static let blindLobbyOnGuest =
+        "Blind Lobby is on. Names stay hidden until a tag involves you."
+
+    static let redactedPlayer = "Hidden player"
 }
