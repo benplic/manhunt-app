@@ -56,6 +56,22 @@ final class PeakStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testLeaveResultsClearsEndPeak() {
+        let (store, defaults, suite) = storeWithSafetyAcked()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        store.createMatch(arenaID: Arena.sampleSquare().id, presetID: "classic")
+        store.randomizeRoles(seekerCount: 1)
+        _ = store.startMatch()
+        store.clearPeakAnnouncement()
+        store.endMatch()
+        XCTAssertEqual(store.peakAnnouncement?.kind, .end)
+        store.leaveResults()
+        XCTAssertNil(store.peakAnnouncement)
+        XCTAssertEqual(store.screen, .home)
+    }
+
+    @MainActor
     func testEndedApplyRefreshesEndPeakWhenResultsShownEarly() {
         let (store, defaults, suite) = storeWithSafetyAcked()
         defer { defaults.removePersistentDomain(forName: suite) }

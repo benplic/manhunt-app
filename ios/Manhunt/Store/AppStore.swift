@@ -1609,6 +1609,7 @@ final class AppStore {
 
     func leaveResults() {
         clearTagAnnouncements()
+        clearPeakAnnouncement()
         match = nil
         note = nil
         screen = .home
@@ -1616,6 +1617,7 @@ final class AppStore {
 
     func rematch() {
         clearTagAnnouncements()
+        clearPeakAnnouncement()
         guard let id = match?.snapshot.gameId else { return }
         lastError = nil
         if let fake {
