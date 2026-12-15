@@ -15,25 +15,30 @@ enum HuntStagger {
 private struct HuntStaggerModifier: ViewModifier {
     let index: Int
     let reduceMotion: Bool
-    @State private var visible = false
+    @State private var visible: Bool
+
+    init(index: Int, reduceMotion: Bool) {
+        self.index = index
+        self.reduceMotion = reduceMotion
+        let delay = HuntStagger.delay(for: index)
+        _visible = State(initialValue: reduceMotion || delay == 0)
+    }
 
     func body(content: Content) -> some View {
         content
             .opacity(visible ? 1 : 0)
             .offset(y: visible || reduceMotion ? 0 : 8)
-            .allowsHitTesting(true)
+            .allowsHitTesting(visible)
             .task(id: index) {
-                visible = false
                 let delay = HuntStagger.delay(for: index)
-                if delay > 0, !reduceMotion {
-                    try? await Task.sleep(for: .seconds(delay))
-                }
-                if reduceMotion {
+                if reduceMotion || delay == 0 {
                     visible = true
-                } else {
-                    withAnimation(HuntMotion.ui) {
-                        visible = true
-                    }
+                    return
+                }
+                visible = false
+                try? await Task.sleep(for: .seconds(delay))
+                withAnimation(HuntMotion.ui) {
+                    visible = true
                 }
             }
     }
