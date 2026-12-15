@@ -1898,13 +1898,19 @@ final class AppStore {
         guard let serverList = snapshot.powerUps else {
             return SamplePark.powerUps.filter { $0.role == viewingRole }
         }
-        let catalog = Dictionary(
-            uniqueKeysWithValues: (SamplePark.powerUps + SamplePark.incognitoKit).map { ($0.id, $0) }
-        )
+        // Classic and Incognito both define `shield` with different detail copy.
+        // Prefer Incognito chrome when the server dock includes an Incognito-only id.
+        let classicByID = Dictionary(uniqueKeysWithValues: SamplePark.powerUps.map { ($0.id, $0) })
+        let incognitoByID = Dictionary(uniqueKeysWithValues: SamplePark.incognitoKit.map { ($0.id, $0) })
+        let serverIDs = Set(serverList.map(\.id))
+        let incognitoOnly = Set(incognitoByID.keys).subtracting(classicByID.keys)
+        let preferIncognito = !serverIDs.isDisjoint(with: incognitoOnly)
         return serverList.compactMap { dto in
             let visual = Self.visualRole(dto.role)
             guard visual == viewingRole else { return nil }
-            let known = catalog[dto.id]
+            let known = preferIncognito
+                ? (incognitoByID[dto.id] ?? classicByID[dto.id])
+                : (classicByID[dto.id] ?? incognitoByID[dto.id])
             return PowerChip(
                 id: dto.id,
                 title: dto.title,
