@@ -263,6 +263,10 @@ Scott: limiting a mall hunt to one floor feels too restrictive and too honor-sys
 
 Scott: in a live multi-floor game, leaving the hunt’s floors is a wrong-floor warning like out-of-bounds (warning → countdown → hider auto-tag / seeker reveal). Host-toggleable: when enforcement is off, floor-ambiguous play is fine (floor is map-only; no wrong-floor penalty). Plan: `docs/superpowers/plans/2026-12-14-hide42-incognito-demo-lobby.md` (Parts A MERC42, B overlay/pins, C floors module).
 
+### 2026-12-15 — Post-v1 polish: no Liquid Glass
+
+Scott: post-v1 visual polish uses Approach 1 (shared iOS motion/craft kit first, then spectacle). Do **not** adopt Liquid Glass / translucent system materials — keep solid field-manual ink chrome. Web inherits motion rules in the design doc only; iOS ships first.
+
 ## Not settled
 
 Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** shipped approach is manual pick from the arena floor list (lobby + live). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred; they are not required for MERC42.

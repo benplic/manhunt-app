@@ -38,17 +38,21 @@ struct PresetEditorView: View {
                             Button("New preset", action: store.beginNewPreset)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(HuntColor.signal)
+                                .buttonStyle(.huntPress(.light))
                             ForEach(store.savedPresets) { preset in
                                 HStack {
                                     Button(preset.name) { store.loadPreset(preset) }
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(HuntColor.signal)
+                                        .buttonStyle(.huntPress(.light))
                                     Button("Rename") { store.loadPreset(preset) }
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(HuntColor.muted)
+                                        .buttonStyle(.huntPress(.light))
                                     Button("Delete") { store.deletePreset(id: preset.id) }
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(HuntColor.warning)
+                                        .buttonStyle(.huntPress(.warning))
                                 }
                             }
                         }

@@ -8,7 +8,7 @@ struct AccountView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: HuntSpacing.md) {
                     if let url = AppStore.privacyPolicyURL() {
                         Link(destination: url) {
                             accountRow(title: "Privacy policy", systemImage: "hand.raised")
@@ -37,9 +37,11 @@ struct AccountView: View {
                     }
                     .accessibilityIdentifier("account-delete")
                 }
-                .padding(20)
+                .padding(HuntSpacing.md)
+                .padding(HuntSpacing.xxs)
             }
             .background(HuntColor.ink)
+            .huntSolidSheet()
             .navigationTitle("Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -65,7 +67,7 @@ struct AccountView: View {
 
     @ViewBuilder
     private var blockedPlayersSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: HuntSpacing.sm) {
             Text("Blocked players")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(HuntColor.muted)
@@ -80,7 +82,7 @@ struct AccountView: View {
             } else {
                 ForEach(blocked) { entry in
                     Card {
-                        HStack(spacing: 12) {
+                        HStack(spacing: HuntSpacing.sm) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(store.anonymizedBlockedName(for: entry.playerId) ?? "Blocked Player")
                                     .font(.body.weight(.semibold))
@@ -105,7 +107,7 @@ struct AccountView: View {
 
     private func accountRow(title: String, systemImage: String, tint: Color = HuntColor.paper) -> some View {
         Card {
-            HStack(spacing: 12) {
+            HStack(spacing: HuntSpacing.sm) {
                 Image(systemName: systemImage)
                     .foregroundStyle(HuntColor.signal)
                 Text(title)

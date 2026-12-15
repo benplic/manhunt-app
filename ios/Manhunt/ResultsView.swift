@@ -9,15 +9,14 @@ struct ResultsView: View {
         let result = store.match?.snapshot.result
         let winner = result?.winner ?? "none"
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: HuntSpacing.md) {
                 HuntButton(title: "Home", haptic: .light, action: store.leaveResults)
                     .accessibilityIdentifier("back-home")
                 HuntButton(title: "Rematch", haptic: .medium, action: store.rematch)
                     .accessibilityIdentifier("rematch")
-                Text(winnerTitle(winner))
-                    .font(.caption.weight(.bold))
-                    .tracking(1.6)
-                    .foregroundStyle(HuntColor.signal)
+                Text(PeakCopy.endTitle(winner: winner == "none" ? nil : winner))
+                    .huntResultsPeakTitleStyle()
+                    .accessibilityIdentifier(HuntMatchedNav.resultsTitle)
                 Text(store.mapArena.name)
                     .font(HuntFont.title(40))
                     .foregroundStyle(HuntColor.paper)
@@ -28,7 +27,7 @@ struct ResultsView: View {
                     .font(.caption.weight(.bold))
                     .tracking(1.2)
                     .foregroundStyle(HuntColor.muted)
-                VStack(spacing: 8) {
+                VStack(spacing: HuntSpacing.xs) {
                     ForEach(Array(ranked.enumerated()), id: \.element.id) { index, player in
                         HStack {
                             Text("\(index + 1)")
@@ -56,16 +55,16 @@ struct ResultsView: View {
                                 .font(.headline.monospacedDigit())
                         }
                         .foregroundStyle(HuntColor.paper)
-                        .padding(12)
+                        .padding(HuntSpacing.sm)
                         .background(HuntColor.inkRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                 }
 
                 if !store.timeline.isEmpty {
                     DisclosureGroup(isExpanded: $eventLogOpen) {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: HuntSpacing.xs) {
                             ForEach(TimelineOrder.sorted(store.timeline)) { event in
-                                HStack(alignment: .top, spacing: 8) {
+                                HStack(alignment: .top, spacing: HuntSpacing.xs) {
                                     Circle().fill(HuntColor.signal).frame(width: 6, height: 6).padding(.top, 6)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(event.type.replacingOccurrences(of: "_", with: " "))
@@ -78,7 +77,7 @@ struct ResultsView: View {
                                 .foregroundStyle(HuntColor.paper)
                             }
                         }
-                        .padding(.top, 8)
+                        .padding(.top, HuntSpacing.xs)
                     } label: {
                         Text("EVENT LOG (\(store.timeline.count))")
                             .font(.caption.weight(.bold))
@@ -89,7 +88,8 @@ struct ResultsView: View {
                     .accessibilityIdentifier("results-event-log")
                 }
             }
-            .padding(20)
+            .padding(HuntSpacing.md)
+            .padding(HuntSpacing.xxs)
         }
         .background(HuntColor.ink)
     }
@@ -98,11 +98,4 @@ struct ResultsView: View {
         store.players.sorted { $0.earned > $1.earned }
     }
 
-    private func winnerTitle(_ winner: String) -> String {
-        switch winner {
-        case "hiders": return "HIDERS WIN"
-        case "seekers": return "SEEKERS WIN"
-        default: return "HUNT OVER"
-        }
-    }
 }
