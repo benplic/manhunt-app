@@ -5,6 +5,12 @@ enum LobbyCopy {
     static let incognitoArriveTip =
         "Join from home when you can. Spread out, and don’t coordinate outfits before you start."
 
+    static let incognitoHostSubtitle =
+        "Share the code. Tell everyone to arrive apart before you start."
+
+    static let incognitoGuestSubtitle =
+        "Spread out nearby. Names and roles stay private until a tag involves you."
+
     static let proximityWarning =
         "You may be too close to someone in this lobby. Spread out before the hunt starts."
 

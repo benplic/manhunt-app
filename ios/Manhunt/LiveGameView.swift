@@ -381,7 +381,8 @@ struct LiveGameView: View {
                     role: store.viewingRole,
                     remainingS: store.match?.snapshot.phaseRemainingS,
                     spawnHolding: store.match?.snapshot.spawnLock?.holding == true,
-                    seekerOutsideSpawn: store.match?.snapshot.spawnLock?.outside == true
+                    seekerOutsideSpawn: store.match?.snapshot.spawnLock?.outside == true,
+                    incognitoPulse: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
                 ) {
                 case let .headStartWaiting(title, subtitle):
                     waitingCard(title: title, subtitle: subtitle)
@@ -398,7 +399,8 @@ struct LiveGameView: View {
                     }
                 case .activeHider:
                     if store.match?.snapshot.phase == .active,
-                       store.match?.snapshot.you.tauntEnabled != false
+                       store.match?.snapshot.you.tauntEnabled != false,
+                       !TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
                     {
                         let wait = store.match?.snapshot.you.tauntCooldownS ?? 0
                         Button(action: store.taunt) {

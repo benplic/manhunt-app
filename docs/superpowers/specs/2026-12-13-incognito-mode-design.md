@@ -44,9 +44,15 @@ Until CTF / long-term horizons open: show CTF and the long-term card as
 ## What Incognito is
 
 - Short-term **mode id** `incognito` (working title).
-- Same park-session lifecycle as Classic: `lobby` → `head_start` → `active` →
-  `ended` (and `paused`).
-- Mostly Classic modules with Incognito defaults + a few new settings/modules.
+- **Same session substrate as Classic** — join codes, host, phases
+  (`lobby` → `head_start` → `active` → `ended`, plus `paused`), one server tick,
+  `build_view`, crash recovery. Classic and Incognito are **not** two engines.
+- **Different game contract** — not a reskinned park chase. Incognito has its
+  own preset table (`server/app/presets/incognito.py`), not
+  `deepcopy(CLASSIC_MODULES)`. Crowd cover, pulse tagging, dark map, earned
+  intel, private tag announces, and stealth kit are first-class; Classic chase
+  tools (taunt, periodic reveals, team GPS radar, zone shrink as sport) stay
+  Classic-only unless explicitly earned in Incognito (walkie, blown cover, kit).
 - Playable **iOS only** in v1 (UWB). Web lists the mode with **iPhone required**;
   no web play client and no GPS-fallback pulse in v1.
 
@@ -156,13 +162,10 @@ enable/join animation, redacted marks / tape over names.
 
 ## Map / reveal
 
-Pack setting:
-
-| Option | Meaning |
-|--------|---------|
-| **Dark** (default) | Self + arena; no periodic fuzzy/precise hunt pins. Intel from kit / blown cover / Walkie. |
-| **Quiet classic** | Classic reveal modules with longer interval / shorter display. |
-| **Full classic** | Normal Classic-style reveal. |
+Incognito hunts are **dark-map only**: floor plan + self for orientation; no
+periodic fuzzy/precise hunt pins. Intel from kit, blown cover, Walkie, and other
+earned reveals. Hosts who want the Classic periodic reveal board create a **Classic**
+game, not an Incognito map-mode toggle.
 
 ## Stealth power-up kit
 
@@ -209,7 +212,7 @@ must not be silently reversed for Classic.
 |-------|--------|
 | **P1** | Home Short-term / Long-term cards + blurbs; Incognito mode + Teams; UWB **bubble** pulse + cooldown/reset-on-hit; Dark map default; soft social lobby + 5 m nudge; hidden role labels + show-roles-globally; anonymous tag announce for uninvolved; iOS-only play gate; eliminate\|convert for Teams. |
 | **P2** | Cone + Scope windup; blown cover presets; Blind Lobby **behavior** (plain UI); teammate-knows-teams; friendly fire + enemy priority + `no target`. |
-| **P3** | Free for all + Assigned Targets; full stealth kit (Tripwire, Footprints, Shield, Listen, Walkie-Talkie); Quiet / Full map options. |
+| **P3** | Free for all + Assigned Targets; full stealth kit (Tripwire, Footprints, Shield, Listen, Walkie-Talkie). |
 | **Post-v1** | Role-reveal animation; Blind Lobby spectacle; Camera / Smoke / Quiet step; web / mixed-device policy revisit. |
 
 ## Out of scope (first implementation plan = P1)

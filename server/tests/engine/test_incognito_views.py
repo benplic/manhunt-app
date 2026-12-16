@@ -133,3 +133,60 @@ def test_incognito_dark_map_has_no_reveal_pins_after_interval() -> None:
     assert seeker_view["timers"]["seeker_reveal_interval_s"] is None
     assert seeker_view["timers"]["next_seeker_reveal_in_s"] is None
     assert seeker_view["you"]["hint"] is None
+
+
+def test_incognito_dark_hides_teammate_gps_pins() -> None:
+    session, clock = _session(
+        incognito_preset(
+            {
+                "head_start": {"enabled": True, "duration": 1},
+                "signal_loss": {"enabled": False},
+            }
+        )
+    )
+    hider_a = uuid4()
+    hider_b = uuid4()
+    seeker = uuid4()
+    session.add_player(hider_a, "Riley", True)
+    session.add_player(hider_b, "Casey", False)
+    session.add_player(seeker, "Jordan", False)
+    session.set_role(hider_a, "hider")
+    session.set_role(hider_b, "hider")
+    session.set_role(seeker, "seeker")
+    session.start()
+    run_for(session, clock, 1)
+    session.record_location(hider_a, reading(meters(40, 40), clock))
+    session.record_location(hider_b, reading(meters(80, 80), clock))
+
+    view_a = build_view(session, hider_a)
+    teammate = next(row for row in view_a["players"] if row["player_id"] == str(hider_b))
+    assert teammate["role"] == "hider"
+    assert teammate.get("location") is None
+
+    own = next(row for row in view_a["players"] if row["player_id"] == str(hider_a))
+    assert own["location"] is not None
+    assert own["location"]["kind"] == "exact"
+
+
+def test_classic_same_role_still_shares_teammate_pins() -> None:
+    from app.presets.classic import classic_preset
+
+    session, clock = _session(classic_preset({"head_start": {"enabled": True, "duration": 1}}))
+    hider_a = uuid4()
+    hider_b = uuid4()
+    seeker = uuid4()
+    session.add_player(hider_a, "Riley", True)
+    session.add_player(hider_b, "Casey", False)
+    session.add_player(seeker, "Jordan", False)
+    session.set_role(hider_a, "hider")
+    session.set_role(hider_b, "hider")
+    session.set_role(seeker, "seeker")
+    session.start()
+    run_for(session, clock, 1)
+    session.record_location(hider_a, reading(meters(40, 40), clock))
+    session.record_location(hider_b, reading(meters(80, 80), clock))
+
+    view_a = build_view(session, hider_a)
+    teammate = next(row for row in view_a["players"] if row["player_id"] == str(hider_b))
+    assert teammate["location"] is not None
+    assert teammate["location"]["kind"] == "exact"

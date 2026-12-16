@@ -145,45 +145,78 @@ def test_bots_hold_spawn_during_head_start_and_stay_inside_shrinking_circle() ->
 
 
 def test_bot_seeker_chases_and_tags_hider_even_with_human_seeker() -> None:
-    for method, tag_radius_m in (("qr", 2.0), ("uwb_pulse", 3.0)):
-        session, clock, _, bot_seeker, bot_hider = _setup_demo(
-            seed=77, method=method, tag_radius_m=tag_radius_m
-        )
-        session.start()
-        # Advance past head start (spawn lock may hold a tick or two for streak).
-        for _ in range(20):
-            clock.advance(1)
-            session.tick()
-            BotDriver.step(session)
-            if session.state.phase == "active":
-                break
-        assert session.state.phase == "active"
+    session, clock, _, bot_seeker, bot_hider = _setup_demo(seed=77, method="qr", tag_radius_m=2.0)
+    session.start()
+    for _ in range(20):
+        clock.advance(1)
+        session.tick()
+        BotDriver.step(session)
+        if session.state.phase == "active":
+            break
+    assert session.state.phase == "active"
 
-        # Place hider 25m away from seeker so chase + tag finishes quickly.
-        center = session.state.arena.boundary_circle.center  # type: ignore[union-attr]
-        session.set_synthetic_location(
-            bot_seeker,
-            LocationReading(
-                lat=center.lat, lon=center.lon, accuracy_m=5.0, recorded_at=clock.now()
-            ),
-        )
-        near = offset_m(center, 0, -25)
-        session.set_synthetic_location(
-            bot_hider,
-            LocationReading(lat=near.lat, lon=near.lon, accuracy_m=5.0, recorded_at=clock.now()),
-        )
+    center = session.state.arena.boundary_circle.center  # type: ignore[union-attr]
+    session.set_synthetic_location(
+        bot_seeker,
+        LocationReading(lat=center.lat, lon=center.lon, accuracy_m=5.0, recorded_at=clock.now()),
+    )
+    near = offset_m(center, 0, -25)
+    session.set_synthetic_location(
+        bot_hider,
+        LocationReading(lat=near.lat, lon=near.lon, accuracy_m=5.0, recorded_at=clock.now()),
+    )
 
-        tagged = False
-        for _ in range(40):
-            clock.advance(1)
-            session.tick()
-            BotDriver.step(session)
-            if session.state.players[bot_hider].status == "eliminated":
-                tagged = True
-                break
+    tagged = False
+    for _ in range(40):
+        clock.advance(1)
+        session.tick()
+        BotDriver.step(session)
+        if session.state.players[bot_hider].status == "eliminated":
+            tagged = True
+            break
 
-        assert tagged is True
-        assert any(e.type == "tag" for e in session.state.event_log)
+    assert tagged is True
+    assert any(e.type == "tag" for e in session.state.event_log)
+
+
+def test_incognito_bot_tags_hider_in_pulse_bubble_without_chase() -> None:
+    session, clock, _, bot_seeker, bot_hider = _setup_demo(
+        seed=77, method="uwb_pulse", tag_radius_m=3.0
+    )
+    session.start()
+    for _ in range(25):
+        clock.advance(1)
+        session.tick()
+        BotDriver.step(session)
+        if session.state.phase == "active":
+            break
+    assert session.state.phase == "active"
+
+    center = session.state.arena.boundary_circle.center  # type: ignore[union-attr]
+    session.set_synthetic_location(
+        bot_seeker,
+        LocationReading(lat=center.lat, lon=center.lon, accuracy_m=5.0, recorded_at=clock.now()),
+    )
+    session.set_synthetic_location(
+        bot_hider,
+        LocationReading(
+            lat=center.lat,
+            lon=center.lon + 0.00001,
+            accuracy_m=5.0,
+            recorded_at=clock.now(),
+        ),
+    )
+
+    tagged = False
+    for _ in range(15):
+        clock.advance(1)
+        session.tick()
+        BotDriver.step(session)
+        if session.state.players[bot_hider].status == "eliminated":
+            tagged = True
+            break
+
+    assert tagged is True
 
 
 def test_bot_seeker_safe_zone_refusal_does_not_crash() -> None:

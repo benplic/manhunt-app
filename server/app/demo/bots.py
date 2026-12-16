@@ -32,6 +32,11 @@ _CHASE_VISION_M = 65.0
 _FLEE_VISION_M = 70.0
 _HEAD_START_TAG_GRACE_S = 4
 _BOT_TAG_COOLDOWN_S = 6
+_INCOGNITO_BLEND_SPEED = 2.2
+
+
+def _incognito_demo(session: GameSession) -> bool:
+    return str(session.module_settings("tag_policy").get("method", "qr")) == "uwb_pulse"
 
 
 def _bot_location(session: GameSession, player_id, reading: LocationReading) -> None:
@@ -259,10 +264,50 @@ class BotDriver:
             if mode == "oob":
                 BotDriver._step_oob(session, bot, current, center)
                 continue
-            if session.state.phase == "head_start":
+            if _incognito_demo(session):
+                if session.state.phase == "head_start":
+                    BotDriver._step_incognito_head_start(session, demo, bot, current)
+                else:
+                    BotDriver._step_incognito_wander(
+                        session, demo, bot, current, speed=_INCOGNITO_BLEND_SPEED
+                    )
+                    if bot.role == "seeker":
+                        BotDriver._maybe_tag(session, demo, bot, current)
+            elif session.state.phase == "head_start":
                 BotDriver._step_head_start(session, demo, bot, current)
             else:
                 BotDriver._step_active(session, demo, bot, current)
+
+    @staticmethod
+    def _step_incognito_head_start(
+        session: GameSession,
+        demo: DemoState,
+        bot: PlayerState,
+        current: GeoPoint,
+    ) -> None:
+        """Disperse like shoppers; seekers still honor spawn_zone lock when configured."""
+        seeker_lock = str(session.module_settings("head_start").get("seeker_lock", "locked_map"))
+        if bot.role == "seeker" and seeker_lock == "spawn_zone":
+            BotDriver._step_head_start(session, demo, bot, current)
+            return
+        BotDriver._step_incognito_wander(session, demo, bot, current, speed=2.4)
+
+    @staticmethod
+    def _step_incognito_wander(
+        session: GameSession,
+        demo: DemoState,
+        bot: PlayerState,
+        current: GeoPoint,
+        *,
+        speed: float,
+    ) -> None:
+        """Mall demo bots blend: wander inside the floor, no GPS chase."""
+        arena = session.state.arena
+        heading = demo.bot_headings.get(bot.player_id, 0.0)
+        desired = (heading + demo.rng.uniform(-0.5, 0.5)) % _TWO_PI
+        next_pt, new_h = _move_inside(current, desired, speed, arena, demo)
+        demo.bot_headings[bot.player_id] = new_h
+        _bot_location(session, bot.player_id, _reading(next_pt, session))
 
     @staticmethod
     def _step_oob(

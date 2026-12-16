@@ -76,7 +76,7 @@ def test_merc42_join_recycles_a_started_sample(client: TestClient) -> None:
     assert view["you"]["is_host"] is True
 
 
-def test_merc42_uses_circle_zones_and_shrink(client: TestClient) -> None:
+def test_merc42_stealth_preset_and_mall_boundary(client: TestClient) -> None:
     from app.engine.arena import ZoneKind, validate_arena
 
     headers = _headers(_auth(client, "Casey"))
@@ -89,17 +89,15 @@ def test_merc42_uses_circle_zones_and_shrink(client: TestClient) -> None:
     assert game.state.arena.boundary_circle.radius_m >= 150
     assert validate_arena(game.state.arena) == []
     kinds = {zone.kind for zone in game.state.arena.zones}
-    assert ZoneKind.SAFE in kinds
     assert ZoneKind.OUT_OF_BOUNDS in kinds
-    assert ZoneKind.SEEKER_SPAWN in kinds
+    assert ZoneKind.SAFE not in kinds
+    assert ZoneKind.SEEKER_SPAWN not in kinds
 
     shrink = game.state.preset["modules"]["zone_shrink"]
-    assert shrink["enabled"] is True
-    assert shrink["every"] == 1
-    assert game.state.preset["modules"]["head_start"]["seeker_lock"] == "spawn_zone"
+    assert shrink["enabled"] is False
+    assert game.state.preset["modules"]["head_start"]["seeker_lock"] == "locked_map"
     assert game.state.preset["modules"]["floors"]["enforced"] is True
 
     view = client.get(f"/v1/games/{game_id}", headers=headers).json()
     assert view["arena"]["boundary_circle"] is not None
-    assert view["timers"]["zone"] is not None
-    assert view["timers"]["zone"]["shrinks_in_s"] == 60
+    assert view["timers"]["zone"] is None

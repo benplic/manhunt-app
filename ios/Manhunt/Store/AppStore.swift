@@ -1143,14 +1143,15 @@ final class AppStore {
         var overrides = PresetOverrides.from(modules: modules, arena: arena)
         let presetFields = BuiltInPreset.moduleOverrides(presetID: presetID)
         for (moduleID, fields) in presetFields {
+            // Dark map is fixed on the Incognito preset; the server applies it from preset id.
+            if presetID == "incognito" && moduleID == "map_mode" {
+                continue
+            }
             var merged = overrides[moduleID] ?? [:]
             for (key, value) in fields {
-                // Incognito create chrome edits hunt structure and map mode; keep hidden
-                // Dark-map fields authoritative over schema defaults.
+                // Incognito create chrome edits hunt structure only among pack fields.
                 let hostEditableIncognito =
-                    presetID == "incognito"
-                    && ((moduleID == "roles" && key == "hunt_structure")
-                        || (moduleID == "map_mode" && key == "mode"))
+                    presetID == "incognito" && moduleID == "roles" && key == "hunt_structure"
                 if hostEditableIncognito {
                     if merged[key] == nil {
                         merged[key] = value
@@ -1160,6 +1161,9 @@ final class AppStore {
                 }
             }
             overrides[moduleID] = merged
+        }
+        if presetID == "incognito" {
+            overrides.removeValue(forKey: "map_mode")
         }
         return overrides
     }

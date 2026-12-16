@@ -61,7 +61,12 @@ from app.games.join_limit import JoinRateLimiter
 from app.limits import MAX_GAME_PLAYERS
 from app.playtest_log import get_playtest_log
 from app.presets.classic import classic_preset, validate_rule_edits
-from app.presets.incognito import INCOGNITO_ID, apply_map_mode, incognito_preset
+from app.presets.incognito import (
+    INCOGNITO_ID,
+    apply_dark_map,
+    incognito_preset,
+    validate_incognito_rule_edits,
+)
 from app.presets.registry import resolve_preset
 from app.realtime.manager import SessionManager, envelope
 
@@ -168,12 +173,6 @@ def _sample_mall_arena() -> dict:
     # Circle near Queens Center Mall so MERC42 exercises incognito rules on a mall layout.
     center = GeoPoint(lat=40.7348, lon=-73.8688)
     radius_m = 210.0
-    spawn = [
-        offset_m(center, -7, -18),
-        offset_m(center, -7, 18),
-        offset_m(center, -43, 18),
-        offset_m(center, -43, -18),
-    ]
     loading_dock = [
         offset_m(center, 22, 113),
         offset_m(center, 22, 147),
@@ -185,18 +184,6 @@ def _sample_mall_arena() -> dict:
         boundary=circle_sample_ring(center, radius_m, steps=PLAY_CIRCLE_STEPS),
         boundary_circle=CircleShape(center=center, radius_m=radius_m),
         zones=[
-            ArenaZone(
-                id=UUID("00000000-0000-0000-0000-00000000e001"),
-                name="Service Corridor",
-                kind=ZoneKind.SEEKER_SPAWN,
-                shape=PolygonShape(vertices=spawn),
-            ),
-            ArenaZone(
-                id=UUID("00000000-0000-0000-0000-00000000e002"),
-                name="Food Court",
-                kind=ZoneKind.SAFE,
-                shape=CircleShape(center=offset_m(center, 65, -25), radius_m=24.0),
-            ),
             ArenaZone(
                 id=UUID("00000000-0000-0000-0000-00000000e003"),
                 name="Loading Dock",
@@ -599,8 +586,11 @@ class GameService:
                 "Rules can only change in the lobby.",
                 status_code=409,
             )
-        validate_rule_edits(overrides)
         game = self._live(row)
+        if game.state.preset.get("id") == INCOGNITO_ID:
+            validate_incognito_rule_edits(overrides)
+        else:
+            validate_rule_edits(overrides)
         _reject_blind_lobby_after_join(game, overrides)
         if game.state.phase != "lobby":
             raise ApiError(
@@ -618,11 +608,8 @@ class GameService:
         # swapping the preset.
         for module_id, fields in overrides.items():
             game.state.preset["modules"].setdefault(module_id, {}).update(fields)
-        if (
-            game.state.preset.get("id") == INCOGNITO_ID
-            and "map_mode" in overrides
-        ):
-            apply_map_mode(game.state.preset["modules"])
+        if game.state.preset.get("id") == INCOGNITO_ID:
+            apply_dark_map(game.state.preset["modules"])
         # `_live` may have handed the session the row's own dict, in which case the in-place
         # update above already changed the row's value and SQLAlchemy would see no change.
         # Assign a copy and flag it so the UPDATE is always emitted.
@@ -1437,18 +1424,7 @@ class GameService:
                     status_code=409,
                 )
         seed = random.SystemRandom().randint(1, 2**31 - 1)
-        preset = incognito_preset(
-            {
-                "head_start": {"enabled": True, "duration": 60, "seeker_lock": "spawn_zone"},
-                "zone_shrink": {
-                    "enabled": True,
-                    "every": 1,
-                    "shrink_to": 75,
-                    "min_radius_m": 60,
-                },
-                "floors": {"enforced": True},
-            }
-        )
+        preset = incognito_preset({"floors": {"enforced": True}})
         row = GameRow(
             id=uuid4(),
             join_code=INCOGNITO_SAMPLE_CODE,

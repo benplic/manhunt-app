@@ -1,72 +1,18 @@
-"""Incognito mode defaults — UWB pulse tagging and dark-map stealth play."""
+"""Incognito mode defaults — stealth session, not a patched Classic dict."""
 
 from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
 
-from app.engine.modules.power_ups import CATALOG
 from app.errors import ApiError, ErrorCode
-from app.presets.classic import CLASSIC_MODULES, validate_overrides
+from app.presets.classic import _value_allowed, validate_overrides
 
 INCOGNITO_ID = "incognito"
 INCOGNITO_BLURB = "Blend in and pulse-tag up close — best for crowded areas."
 
-QUIET_REVEAL_INTERVAL = 120
-QUIET_REVEAL_DISPLAY = 5
-
-
-def apply_map_mode(modules: dict[str, dict[str, Any]]) -> None:
-    """Apply Incognito pack map_mode onto reveal modules (mutates ``modules`` in place)."""
-    mode = str(modules.get("map_mode", {}).get("mode", "dark"))
-    reveal = modules.setdefault("reveal_fuzzy", {})
-    seeker = modules.setdefault("reveal_seekers", {})
-    hot = modules.setdefault("hot_cold", {})
-    if mode == "dark":
-        reveal["location_mode"] = "off"
-        seeker["location_mode"] = "off"
-        hot["enabled"] = False
-        return
-    if mode == "quiet":
-        reveal.update(
-            {
-                "location_mode": "fuzzy",
-                "persistence": "timed",
-                "interval": QUIET_REVEAL_INTERVAL,
-                "display": QUIET_REVEAL_DISPLAY,
-                "fuzz": 30,
-                "hints_enabled": True,
-                "hints_persistence": "persistent",
-                "hints_interval": 5,
-            }
-        )
-        seeker.update(deepcopy(CLASSIC_MODULES["reveal_seekers"]))
-        hot.update(deepcopy(CLASSIC_MODULES["hot_cold"]))
-        return
-    if mode == "full":
-        reveal.update(deepcopy(CLASSIC_MODULES["reveal_fuzzy"]))
-        seeker.update(deepcopy(CLASSIC_MODULES["reveal_seekers"]))
-        hot.update(deepcopy(CLASSIC_MODULES["hot_cold"]))
-        return
-    raise ApiError(
-        ErrorCode.VALIDATION_FAILED,
-        f"Unknown map_mode {mode!r}.",
-        status_code=422,
-    )
-
-
-INCOGNITO_MODULES: dict[str, dict[str, Any]] = deepcopy(CLASSIC_MODULES)
-INCOGNITO_MODULES["tag_policy"].update(
-    {
-        "method": "uwb_pulse",
-        "radius_m": 3,
-        "pulse_cooldown_s": 20,
-        "volume": "bubble",
-        "friendly_fire": False,
-    }
-)
-_INCOGNITO_KIT = frozenset({"scope", "shield", "listen", "tripwire", "footprints", "walkie"})
-_incognito_power_ups: dict[str, Any] = {
+# Stealth kit only. Classic chase ids are omitted; pulse games default those off in power_ups.
+_INCOGNITO_POWER_UPS: dict[str, Any] = {
     "enabled": True,
     "scope_enabled": True,
     "scope_cost": 50,
@@ -90,26 +36,112 @@ _incognito_power_ups: dict[str, Any] = {
     "walkie_cost": 15,
     "walkie_arm_s": 45,
 }
-for power_id in CATALOG:
-    if power_id not in _INCOGNITO_KIT:
-        _incognito_power_ups[f"{power_id}_enabled"] = False
-INCOGNITO_MODULES["power_ups"].update(_incognito_power_ups)
-INCOGNITO_MODULES["blind_lobby"] = {"enabled": False}
-INCOGNITO_MODULES["blown_cover"] = {
-    "enabled": True,
-    "preset": "run",
-    "sustain_s": 5,
-    "pin_s": 15,
+
+_REVEAL_OFF: dict[str, Any] = {
+    "location_mode": "off",
+    "persistence": "timed",
+    "interval": 60,
+    "display": 10,
+    "fuzz": 30,
+    "hints_enabled": False,
+    "hints_persistence": "persistent",
+    "hints_interval": 5,
 }
-INCOGNITO_MODULES["roles"].update(
-    {
+
+
+def apply_dark_map(modules: dict[str, dict[str, Any]]) -> None:
+    """Incognito hunts are dark-map only — no periodic Classic pins."""
+    mode = str(modules.get("map_mode", {}).get("mode", "dark"))
+    if mode != "dark":
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            "Incognito map mode must be dark.",
+            status_code=422,
+        )
+    reveal = modules.setdefault("reveal_fuzzy", {})
+    seeker = modules.setdefault("reveal_seekers", {})
+    hot = modules.setdefault("hot_cold", {})
+    reveal.update(_REVEAL_OFF)
+    seeker.update({**_REVEAL_OFF, "location_mode": "off"})
+    hot["enabled"] = False
+
+
+INCOGNITO_MODULES: dict[str, dict[str, Any]] = {
+    "roles": {
+        "mode": "random",
+        "seeker_count": 1,
         "show_roles_globally": False,
         "teammates_know_teams": True,
         "hunt_structure": "teams",
-    }
-)
-INCOGNITO_MODULES["map_mode"] = {"mode": "dark"}
-apply_map_mode(INCOGNITO_MODULES)
+    },
+    "head_start": {
+        "enabled": True,
+        "duration": 45,
+        "seeker_lock": "locked_map",
+    },
+    "reveal_fuzzy": dict(_REVEAL_OFF),
+    "reveal_seekers": dict(_REVEAL_OFF),
+    "tag_policy": {
+        "method": "uwb_pulse",
+        "radius_m": 3,
+        "pulse_cooldown_s": 20,
+        "volume": "bubble",
+        "friendly_fire": False,
+        "result": "eliminate",
+        "pairing_m": 30,
+    },
+    "zone_policy": {
+        "margin_m": 5,
+        "oob_countdown": 15,
+        "hider_oob_penalty": "auto_tag",
+        "seeker_oob_penalty": "forced_reveal",
+        "safe_visit": 60,
+        "safe_cooldown": 60,
+        "safe_remove_after": 0,
+    },
+    "zone_shrink": {
+        "enabled": False,
+        "every": 5,
+        "shrink_to": 75,
+        "min_radius_m": 50,
+    },
+    "floors": {
+        "enforced": False,
+        "wrong_floor_countdown": 15,
+        "hider_penalty": "auto_tag",
+        "seeker_penalty": "forced_reveal",
+        "unknown_grace_s": 30,
+    },
+    "signal_loss": {"silence": 45, "penalty_after": 180, "penalty": "none"},
+    "win": {"condition": "either", "time_limit": 30},
+    "hot_cold": {"enabled": False, "interval": 5},
+    "points": {
+        "survival_s": 300,
+        "survival_points": 10,
+        "close_m": 15,
+        "escape_m": 30,
+        "close_hold_s": 5,
+        "close_call_points": 20,
+        "others_tagged_points": 15,
+        "taunt_enabled": False,
+        "taunt_s": 8,
+        "taunt_cooldown": 45,
+    },
+    "power_ups": dict(_INCOGNITO_POWER_UPS),
+    "effects": {},
+    "blind_lobby": {"enabled": False},
+    "map_mode": {"mode": "dark"},
+    "blown_cover": {
+        "enabled": True,
+        "preset": "run",
+        "sustain_s": 5,
+        "pin_s": 15,
+    },
+}
+apply_dark_map(INCOGNITO_MODULES)
+
+# Backward-compatible name for lobby edits that still mention map_mode.
+apply_map_mode = apply_dark_map
 
 
 def incognito_preset(
@@ -123,7 +155,7 @@ def incognito_preset(
             validate_overrides(overrides)
         if "map_mode" in overrides:
             modules.setdefault("map_mode", {}).update(overrides["map_mode"])
-            apply_map_mode(modules)
+            apply_dark_map(modules)
         for module_id, fields in overrides.items():
             if module_id not in modules:
                 raise ApiError(
@@ -132,4 +164,45 @@ def incognito_preset(
                     status_code=422,
                 )
             modules[module_id].update(fields)
+        apply_dark_map(modules)
     return {"id": INCOGNITO_ID, "name": "Incognito", "modules": modules}
+
+
+def validate_incognito_rule_edits(overrides: dict[str, dict[str, Any]]) -> None:
+    """Lobby rule edits for Incognito games — keys must exist in INCOGNITO_MODULES."""
+    from app.schemas.modules import SCHEMAS
+
+    if not overrides:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, "No rule changes given.", status_code=422)
+    for module_id, fields in overrides.items():
+        defaults = INCOGNITO_MODULES.get(module_id)
+        if defaults is None or not isinstance(fields, dict):
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                f"Unknown module {module_id}.",
+                status_code=422,
+            )
+        schema_fields = SCHEMAS.get(module_id, {}).get("fields", {})
+        for key, value in fields.items():
+            if key not in defaults:
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    f"Unknown rule {module_id}.{key}.",
+                    status_code=422,
+                    details={"field": f"{module_id}.{key}"},
+                )
+            if module_id == "map_mode" and key == "mode" and value != "dark":
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    "Incognito map mode must be dark.",
+                    status_code=422,
+                    details={"field": "map_mode.mode"},
+                )
+            if not _value_allowed(defaults[key], schema_fields.get(key), value):
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    f"{module_id}.{key} has an invalid value.",
+                    status_code=422,
+                    details={"field": f"{module_id}.{key}"},
+                )
+    validate_overrides(overrides)
