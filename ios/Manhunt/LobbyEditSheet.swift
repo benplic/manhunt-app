@@ -121,18 +121,9 @@ struct LobbyEditSheet: View {
                     }
                 }
                 .accessibilityIdentifier("lobby-hunt-structure")
-                Picker(
-                    "Map mode",
-                    selection: Binding(
-                        get: { draft.mapMode ?? "dark" },
-                        set: { draft.mapMode = $0 }
-                    )
-                ) {
-                    ForEach(IncognitoPackChrome.mapModeOptions, id: \.value) { option in
-                        Text(option.label).tag(option.value)
-                    }
-                }
-                .accessibilityIdentifier("lobby-map-mode")
+                Text("Dark map: orient on the floor plan; no periodic hunt pins.")
+                    .font(.footnote)
+                    .foregroundStyle(HuntColor.muted)
                 Toggle(
                     "Show roles to everyone",
                     isOn: Binding(

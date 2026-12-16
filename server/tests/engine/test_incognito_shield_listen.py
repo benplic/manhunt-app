@@ -14,8 +14,8 @@ def test_incognito_preset_enables_scope_shield_listen_only() -> None:
     assert pu["scope_enabled"] is True
     assert pu["shield_enabled"] is True
     assert pu["listen_enabled"] is True
-    assert pu["ghost_enabled"] is False
-    assert pu["scan_enabled"] is False
+    assert "ghost_enabled" not in pu
+    assert "scan_enabled" not in pu
 
 
 def test_shield_blocks_nearest_uwb_pulse_and_consumes_shield() -> None:

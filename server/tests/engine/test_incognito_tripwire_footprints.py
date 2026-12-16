@@ -19,7 +19,7 @@ def test_incognito_preset_enables_tripwire_footprints_in_kit() -> None:
     assert pu["tripwire_enabled"] is True
     assert pu["footprints_enabled"] is True
     assert pu["scope_enabled"] is True
-    assert pu["ghost_enabled"] is False
+    assert "ghost_enabled" not in pu
 
 
 def test_tripwire_private_anonymous_alert_on_seeker_cross() -> None:

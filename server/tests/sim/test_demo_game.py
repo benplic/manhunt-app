@@ -126,7 +126,7 @@ def test_demo_game_exercises_zone_shrink_and_safe_zone_with_human_hider(
     assert body["timers"]["zone"]["radius_m"] < before_r
 
 
-def test_merc42_incognito_demo_ticks_through_to_seeker_win(client: TestClient) -> None:
+def test_merc42_incognito_demo_runs_active_blend_without_auto_win(client: TestClient) -> None:
     auth = client.post(
         "/v1/auth/dev",
         json={"display_name": "Casey", "installation_id": str(uuid4()), "age": 18},
@@ -166,12 +166,10 @@ def test_merc42_incognito_demo_ticks_through_to_seeker_win(client: TestClient) -
 
     assert session.state.phase == "head_start"
 
-    for _ in range(120):
+    for _ in range(80):
         manager.tick_all()
-        if session.state.phase == "ended":
+        if session.state.phase == "active":
             break
 
-    assert session.state.phase == "ended"
-    assert session.state.result is not None
-    assert session.state.result.winner == "seekers"
-    assert any(e.type == "tag" for e in session.state.event_log)
+    assert session.state.phase == "active"
+    assert session.state.preset["modules"]["zone_shrink"]["enabled"] is False

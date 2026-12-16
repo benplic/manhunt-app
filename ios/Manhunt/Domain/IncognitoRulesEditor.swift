@@ -5,14 +5,12 @@ enum IncognitoRulesEditor {
     /// Modules shown when editing Incognito rules without preset management chrome.
     static let moduleIDs: Set<String> = [
         "roles",
-        "map_mode",
         "tag_policy",
         "power_ups",
         "blown_cover",
         "blind_lobby",
         "win",
         "head_start",
-        "zone_shrink",
     ]
 
     static let incognitoPowerUpRowPrefixes = [

@@ -344,22 +344,9 @@ struct CreateGameView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("create-hunt-structure")
 
-                Text("Map mode")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HuntColor.paper)
-                Picker(
-                    "Map mode",
-                    selection: Binding(
-                        get: { IncognitoPackChrome.mapMode(in: store.modules) },
-                        set: { IncognitoPackChrome.setMapMode($0, modules: &store.modules) }
-                    )
-                ) {
-                    ForEach(IncognitoPackChrome.mapModeOptions, id: \.value) { option in
-                        Text(option.label).tag(option.value)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("create-map-mode")
+                Text("Dark map — use the floor plan to orient; hunt intel comes from pulse, kit, and blown cover.")
+                    .font(.footnote)
+                    .foregroundStyle(HuntColor.muted)
             }
         }
     }

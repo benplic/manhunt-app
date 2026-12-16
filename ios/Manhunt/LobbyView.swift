@@ -21,7 +21,7 @@ struct LobbyView: View {
             VStack(alignment: .leading, spacing: HuntSpacing.md) {
                 ScreenHeader(
                     title: store.isHost ? "Your lobby" : "Joined",
-                    subtitle: store.isHost ? "Share the code, then set roles." : "Waiting for the host to start.",
+                    subtitle: lobbySubtitle,
                     onBack: { confirmLeave = true }
                 )
 
@@ -167,7 +167,12 @@ struct LobbyView: View {
                                     )
                                     lobbyPlayerNameRow(player: player, blindLobbyOn: blindLobbyOn)
                                     Spacer()
-                                    RolePill(role: player.role)
+                                    if Self.showsLobbyRolePill(
+                                        player: player,
+                                        incognito: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+                                    ) {
+                                        RolePill(role: player.role)
+                                    }
                                 }
                                 .padding(14)
                                 .background(HuntColor.inkRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -363,6 +368,22 @@ struct LobbyView: View {
         } message: {
             Text("Their pin stays on the map as “Blocked Player #…”. You can unblock them in Account.")
         }
+    }
+
+    private var lobbySubtitle: String {
+        let incognito = TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+        if incognito {
+            return store.isHost ? LobbyCopy.incognitoHostSubtitle : LobbyCopy.incognitoGuestSubtitle
+        }
+        return store.isHost
+            ? "Share the code, then set roles."
+            : "Waiting for the host to start."
+    }
+
+    private static func showsLobbyRolePill(player: VisualPlayer, incognito: Bool) -> Bool {
+        if !incognito { return true }
+        if player.isYou { return true }
+        return player.role != .unassigned
     }
 
     private static func showBlindLobbyControls(store: AppStore) -> Bool {

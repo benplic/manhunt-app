@@ -24,6 +24,16 @@ from app.errors import ErrorCode, GameRuleError
 if TYPE_CHECKING:
     from app.engine.session import GameSession
 
+
+def _power_enabled_in_pack(s: GameSession, settings: dict[str, Any], power_id: str) -> bool:
+    key = f"{power_id}_enabled"
+    if key in settings:
+        return bool(settings[key])
+    # Incognito lists only stealth-kit rows; Classic defaults missing keys to on.
+    if str(s.module_settings("tag_policy").get("method", "qr")) == "uwb_pulse":
+        return False
+    return True
+
 CATALOG: dict[str, dict[str, Any]] = {
     "ghost": {"role": "hider", "cost": 20, "duration": None, "cooldown": 20, "needs_target": False},
     "decoy": {
@@ -157,7 +167,7 @@ def resolve_power(s: GameSession, power_id: str) -> dict[str, Any]:
     settings = s.module_settings("power_ups")
     if not bool(settings.get("enabled", True)):
         raise GameRuleError(ErrorCode.WRONG_PHASE, "Power-ups are off.")
-    if not bool(settings.get(f"{power_id}_enabled", True)):
+    if not _power_enabled_in_pack(s, settings, power_id):
         raise GameRuleError(ErrorCode.WRONG_PHASE, "That power-up is off.")
     if power_id == "tracker" and not tracker_allowed(session=s):
         raise GameRuleError(

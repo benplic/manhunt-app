@@ -7,6 +7,9 @@ final class IncognitoCreateLobbyTests: XCTestCase {
         XCTAssertFalse(
             IncognitoRulesEditor.showsPowerUpRow("radar_enabled", incognitoPackRulesOnly: true)
         )
+        XCTAssertFalse(
+            IncognitoRulesEditor.showsModule("zone_shrink", incognitoPackRulesOnly: true)
+        )
         XCTAssertTrue(
             IncognitoRulesEditor.showsPowerUpRow("scope_enabled", incognitoPackRulesOnly: true)
         )
@@ -37,9 +40,8 @@ final class IncognitoCreateLobbyTests: XCTestCase {
         }
         XCTAssertEqual(store.screen, .createGame)
         IncognitoPackChrome.setHuntStructure("ffa", modules: &store.modules)
-        IncognitoPackChrome.setMapMode("quiet", modules: &store.modules)
         XCTAssertEqual(IncognitoPackChrome.huntStructure(in: store.modules), "ffa")
-        XCTAssertEqual(IncognitoPackChrome.mapMode(in: store.modules), "quiet")
+        XCTAssertEqual(IncognitoPackChrome.mapMode(in: store.modules), "dark")
     }
 
     @MainActor
@@ -53,9 +55,8 @@ final class IncognitoCreateLobbyTests: XCTestCase {
             await Task.yield()
         }
         IncognitoPackChrome.setHuntStructure("assigned_targets", modules: &store.modules)
-        IncognitoPackChrome.setMapMode("full", modules: &store.modules)
         store.openLobbyAsHost()
         XCTAssertEqual(fake.lastCreateOverrides?["roles"]?["hunt_structure"], .string("assigned_targets"))
-        XCTAssertEqual(fake.lastCreateOverrides?["map_mode"]?["mode"], .string("full"))
+        XCTAssertNil(fake.lastCreateOverrides?["map_mode"])
     }
 }
