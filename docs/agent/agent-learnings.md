@@ -159,6 +159,9 @@ Vitest has no layout engine, so `LiveMapCss.test.ts` can only pin the CSS text (
 ### 2026-12-13 — Incognito SDD: composer + robust briefs
 Incognito P1–P3 ran on worktree `.worktrees/incognito-mode-p1` / branch `cursor/incognito-mode-p1-2a9d`. Implementers on `composer-2.5` need a `composer-contract.md` plus expanded task briefs (acceptance tests, exact interfaces from prior tasks, do-not list). Thin plan excerpts alone under-specify HTTP wiring (e.g. cone `heading_deg` on `PulseIn`). HTTP pulse must call `claim_pulse`, not client-chosen `claim_tag`.
 
+### 2026-12-15 — Incognito `players[].role: null` must decode on iOS
+When `show_roles_globally` is false, `build_view` sends JSON `null` for other players' roles. `PlayerDTO.role` was non-optional, so join/create/MERC42 failed with APIClient "The server sent a body this build cannot read." Make `role` optional. Regression: `testIncognitoDecodesHiddenPlayerRoleAsNil`.
+
 ### 2026-12-15 — Stale Docker image breaks Incognito create and MERC42
 `curl http://127.0.0.1:8000/v1/presets` listed only `classic` while the tree ships Incognito. `docker compose up -d` without `--build` kept a pre-Incognito image (`POST /v1/games` → `PRESET_NOT_FOUND` 404; MERC42 join fails). Rebuild with `scripts/home-server.sh up` or `docker compose up -d --build server`.
 

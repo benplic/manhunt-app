@@ -36,11 +36,11 @@ enum RosterGrouping {
         player.pointsEarned ?? player.points ?? 0
     }
 
-    private static func section(for role: PlayerRole) -> SectionID {
+    private static func section(for role: PlayerRole?) -> SectionID {
         switch role {
         case .seeker: .seekers
         case .hider: .hiders
-        case .unassigned: .unassigned
+        case .unassigned, nil: .unassigned
         }
     }
 

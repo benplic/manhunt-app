@@ -1400,7 +1400,8 @@ final class AppStore {
         let next: PlayerRole
         switch snapshot.players[index].role {
         case .hider: next = .seeker
-        case .seeker, .unassigned: next = .hider
+        case .seeker: next = .hider
+        case .unassigned, nil: next = .hider
         }
         // Optimistic pill update; the service call is what the server starts from.
         snapshot.players[index].role = next
@@ -1910,11 +1911,11 @@ final class AppStore {
         }
     }
 
-    private static func visualRole(_ role: PlayerRole) -> VisualRole {
+    private static func visualRole(_ role: PlayerRole?) -> VisualRole {
         switch role {
         case .hider: .hider
         case .seeker: .seeker
-        case .unassigned: .unassigned
+        case .unassigned, nil: .unassigned
         }
     }
 
@@ -3112,11 +3113,11 @@ final class AppStore {
         }
     }
 
-    private func visualRole(_ role: PlayerRole) -> VisualRole {
+    private func visualRole(_ role: PlayerRole?) -> VisualRole {
         switch role {
         case .hider: return .hider
         case .seeker: return .seeker
-        case .unassigned: return .unassigned
+        case .unassigned, nil: return .unassigned
         }
     }
 }

@@ -470,7 +470,8 @@ struct PlayerDTO: Codable, Identifiable, Hashable {
     var playerId: UUID
     var displayName: String
     var avatarUrl: String? = nil
-    var role: PlayerRole
+    /// Nil when the server hides another player's role (Incognito secrecy / blind lobby).
+    var role: PlayerRole?
     var status: PlayerStatus
     var isHost: Bool
     var points: Int? = nil
@@ -501,7 +502,7 @@ struct PlayerDTO: Codable, Identifiable, Hashable {
         playerId: UUID,
         displayName: String,
         avatarUrl: String? = nil,
-        role: PlayerRole,
+        role: PlayerRole?,
         status: PlayerStatus,
         isHost: Bool,
         points: Int? = nil,
@@ -528,7 +529,7 @@ struct PlayerDTO: Codable, Identifiable, Hashable {
         playerId = try container.decode(UUID.self, forKey: .playerId)
         displayName = try container.decode(String.self, forKey: .displayName)
         avatarUrl = try container.decodeIfPresent(String.self, forKey: .avatarUrl)
-        role = try container.decode(PlayerRole.self, forKey: .role)
+        role = try container.decodeIfPresent(PlayerRole.self, forKey: .role)
         status = try container.decode(PlayerStatus.self, forKey: .status)
         isHost = try container.decode(Bool.self, forKey: .isHost)
         points = try container.decodeIfPresent(Int.self, forKey: .points)
