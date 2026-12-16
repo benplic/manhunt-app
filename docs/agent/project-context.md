@@ -267,6 +267,10 @@ Scott: in a live multi-floor game, leaving the hunt’s floors is a wrong-floor 
 
 Scott: post-v1 visual polish uses Approach 1 (shared iOS motion/craft kit first, then spectacle). Do **not** adopt Liquid Glass / translucent system materials — keep solid field-manual ink chrome. Web inherits motion rules in the design doc only; iOS ships first.
 
+### 2026-12-16 — Incognito lobby: host sees assigned roles; Home shows a build number
+
+Scott reported that in MERC42 tapping to assign hider/seeker left some rows blank. Incognito (and so MERC42) defaults to `show_roles_globally: false` with `teammates_know_teams: true`: a player sees their own role and same-team roles, and every opposing-team row is `null`. That is intended once the hunt is on. In the **lobby** the host assigns roles by tapping rows, so `build_view` now shows the host every role until `start` (`views.py::_hide_other_role`). Other players stay hidden. A blank row also made the next tap always set "hider", so a host could not flip a hidden hider to seeker. Home (not sign-in) shows a small `vX (build)` label from `CFBundleShortVersionString` / `CFBundleVersion`; bump `CURRENT_PROJECT_VERSION` in `project.pbxproj` for each sideload.
+
 ## Not settled
 
 Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** shipped approach is manual pick from the arena floor list (lobby + live). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred; they are not required for MERC42.

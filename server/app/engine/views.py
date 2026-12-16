@@ -234,6 +234,11 @@ def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerSt
         return False
     if not _is_incognito(session):
         return False
+    # The host assigns roles in the lobby by tapping rows. Hiding the result from them made
+    # opposing-team rows blank and un-editable (a blank row cycles to "hider" every tap).
+    # Secrecy resumes at start; tags and pins never depended on this lobby-only view.
+    if session.state.phase == "lobby" and viewer.is_host:
+        return False
     if roles.get("teammates_know_teams", True) is not False:
         # Teammates share a role label; unassigned is not a team.
         if (

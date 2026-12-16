@@ -52,7 +52,7 @@ def test_incognito_hides_other_roles_when_secrecy_on() -> None:
     session, _clock = _session(incognito_preset())
     hider = uuid4()
     seeker = uuid4()
-    session.add_player(hider, "Riley", True)
+    session.add_player(hider, "Riley", False)
     session.add_player(seeker, "Jordan", False)
     session.set_role(hider, "hider")
     session.set_role(seeker, "seeker")

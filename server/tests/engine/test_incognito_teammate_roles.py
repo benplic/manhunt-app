@@ -1,7 +1,7 @@
 """Incognito teammates_know_teams role visibility."""
 
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.engine.clock import FakeClock
 from app.engine.session import GameSession
@@ -46,7 +46,7 @@ def test_teammates_see_same_role_when_know_teams_on() -> None:
     hider_a = uuid4()
     hider_b = uuid4()
     seeker = uuid4()
-    session.add_player(hider_a, "Riley", True)
+    session.add_player(hider_a, "Riley", False)
     session.add_player(hider_b, "Sam", False)
     session.add_player(seeker, "Jordan", False)
     session.set_role(hider_a, "hider")
@@ -67,7 +67,7 @@ def test_all_other_roles_hidden_when_know_teams_off() -> None:
     hider_a = uuid4()
     hider_b = uuid4()
     seeker = uuid4()
-    session.add_player(hider_a, "Riley", True)
+    session.add_player(hider_a, "Riley", False)
     session.add_player(hider_b, "Sam", False)
     session.add_player(seeker, "Jordan", False)
     session.set_role(hider_a, "hider")
@@ -113,10 +113,55 @@ def test_show_roles_globally_shows_everyone() -> None:
 
 def test_unassigned_not_treated_as_teammates() -> None:
     session = _session(incognito_preset())
+    host = uuid4()
     unassigned_a = uuid4()
     unassigned_b = uuid4()
-    session.add_player(unassigned_a, "Riley", True)
-    session.add_player(unassigned_b, "Sam", False)
+    session.add_player(host, "Riley", True)
+    session.add_player(unassigned_a, "Sam", False)
+    session.add_player(unassigned_b, "Jordan", False)
 
     view = build_view(session, unassigned_a)
     assert _role_by_id(view, unassigned_b) is None
+
+
+def _lobby_with_both_teams() -> tuple[GameSession, dict[str, UUID]]:
+    session = _session(incognito_preset())
+    ids = {name: uuid4() for name in ("host", "hider", "seeker", "other_seeker")}
+    session.add_player(ids["host"], "Riley", True)
+    session.add_player(ids["hider"], "Sam", False)
+    session.add_player(ids["seeker"], "Jordan", False)
+    session.add_player(ids["other_seeker"], "Casey", False)
+    session.set_role(ids["host"], "seeker")
+    session.set_role(ids["hider"], "hider")
+    session.set_role(ids["seeker"], "seeker")
+    return session, ids
+
+
+def test_host_sees_every_assigned_role_in_the_lobby() -> None:
+    """The host taps rows to assign roles, so a blank row would hide their own edit."""
+    session, ids = _lobby_with_both_teams()
+
+    view = build_view(session, ids["host"])
+    assert _role_by_id(view, ids["hider"]) == "hider"
+    assert _role_by_id(view, ids["seeker"]) == "seeker"
+    # Still-unassigned players show as unassigned, not as a hidden (null) role.
+    assert _role_by_id(view, ids["other_seeker"]) == "unassigned"
+
+
+def test_non_host_still_sees_hidden_roles_in_the_lobby() -> None:
+    session, ids = _lobby_with_both_teams()
+
+    view = build_view(session, ids["seeker"])
+    assert _role_by_id(view, ids["hider"]) is None
+    assert _role_by_id(view, ids["host"]) == "seeker"
+
+
+def test_host_loses_lobby_role_view_once_the_hunt_starts() -> None:
+    session, ids = _lobby_with_both_teams()
+    session.start()
+
+    view = build_view(session, ids["host"])
+    assert _role_by_id(view, ids["hider"]) is None
+    # start() turns the unassigned player into a hider, who is the opposing team to the host.
+    assert _role_by_id(view, ids["other_seeker"]) is None
+    assert _role_by_id(view, ids["seeker"]) == "seeker"
