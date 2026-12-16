@@ -52,6 +52,7 @@ def test_teammates_see_same_role_when_know_teams_on() -> None:
     session.set_role(hider_a, "hider")
     session.set_role(hider_b, "hider")
     session.set_role(seeker, "seeker")
+    session.start()
 
     view = build_view(session, hider_a)
     assert view["you"]["role"] == "hider"
@@ -90,6 +91,7 @@ def test_seeker_teammates_see_each_other() -> None:
     session.set_role(hider, "hider")
     session.set_role(seeker_a, "seeker")
     session.set_role(seeker_b, "seeker")
+    session.start()
 
     view = build_view(session, seeker_a)
     assert _role_by_id(view, seeker_b) == "seeker"
@@ -124,44 +126,68 @@ def test_unassigned_not_treated_as_teammates() -> None:
     assert _role_by_id(view, unassigned_b) is None
 
 
-def _lobby_with_both_teams() -> tuple[GameSession, dict[str, UUID]]:
-    session = _session(incognito_preset())
-    ids = {name: uuid4() for name in ("host", "hider", "seeker", "other_seeker")}
+def _lobby(preset: dict) -> tuple[GameSession, dict[str, UUID]]:
+    session = _session(preset)
+    ids = {name: uuid4() for name in ("host", "hider", "seeker", "seeker2")}
     session.add_player(ids["host"], "Riley", True)
     session.add_player(ids["hider"], "Sam", False)
     session.add_player(ids["seeker"], "Jordan", False)
-    session.add_player(ids["other_seeker"], "Casey", False)
+    session.add_player(ids["seeker2"], "Casey", False)
     session.set_role(ids["host"], "seeker")
     session.set_role(ids["hider"], "hider")
     session.set_role(ids["seeker"], "seeker")
+    session.set_role(ids["seeker2"], "seeker")
     return session, ids
 
 
-def test_host_sees_every_assigned_role_in_the_lobby() -> None:
-    """The host taps rows to assign roles, so a blank row would hide their own edit."""
-    session, ids = _lobby_with_both_teams()
+def test_nobody_sees_other_roles_in_the_lobby_host_included() -> None:
+    session, ids = _lobby(incognito_preset())
 
-    view = build_view(session, ids["host"])
-    assert _role_by_id(view, ids["hider"]) == "hider"
-    assert _role_by_id(view, ids["seeker"]) == "seeker"
-    # Still-unassigned players show as unassigned, not as a hidden (null) role.
-    assert _role_by_id(view, ids["other_seeker"]) == "unassigned"
-
-
-def test_non_host_still_sees_hidden_roles_in_the_lobby() -> None:
-    session, ids = _lobby_with_both_teams()
-
-    view = build_view(session, ids["seeker"])
-    assert _role_by_id(view, ids["hider"]) is None
-    assert _role_by_id(view, ids["host"]) == "seeker"
+    for viewer in ("host", "hider", "seeker"):
+        view = build_view(session, ids[viewer])
+        for other in ids:
+            if other == viewer:
+                continue
+            assert _role_by_id(view, ids[other]) is None, (viewer, other)
+        assert _role_by_id(view, ids[viewer]) == view["you"]["role"]
 
 
-def test_host_loses_lobby_role_view_once_the_hunt_starts() -> None:
-    session, ids = _lobby_with_both_teams()
+def test_teammates_only_see_each_other_once_in_game() -> None:
+    session, ids = _lobby(incognito_preset())
     session.start()
 
     view = build_view(session, ids["host"])
-    assert _role_by_id(view, ids["hider"]) is None
-    # start() turns the unassigned player into a hider, who is the opposing team to the host.
-    assert _role_by_id(view, ids["other_seeker"]) is None
     assert _role_by_id(view, ids["seeker"]) == "seeker"
+    assert _role_by_id(view, ids["hider"]) is None
+
+
+def test_ffa_and_ring_never_show_roles_even_with_show_roles_globally() -> None:
+    for structure in ("ffa", "assigned_targets"):
+        preset = incognito_preset(
+            {"roles": {"hunt_structure": structure, "show_roles_globally": True}}
+        )
+        session, ids = _lobby(preset)
+        lobby_view = build_view(session, ids["host"])
+        assert lobby_view["hunt_structure"] == structure
+        assert _role_by_id(lobby_view, ids["seeker"]) is None
+        session.start()
+        for viewer in ("host", "hider", "seeker"):
+            view = build_view(session, ids[viewer])
+            for other in ids:
+                if other != viewer:
+                    assert _role_by_id(view, ids[other]) is None, (structure, viewer, other)
+
+
+def test_show_roles_globally_true_shows_everyone_in_lobby_for_teams() -> None:
+    session, ids = _lobby(incognito_preset({"roles": {"show_roles_globally": True}}))
+    view = build_view(session, ids["hider"])
+    assert _role_by_id(view, ids["host"]) == "seeker"
+
+
+def test_view_counts_role_shuffles_for_every_viewer() -> None:
+    session, ids = _lobby(incognito_preset())
+    assert build_view(session, ids["host"])["roles_shuffle_seq"] == 0
+    session.assign_roles_random(1)
+    session.assign_roles_random(1)
+    for viewer in ("host", "hider"):
+        assert build_view(session, ids[viewer])["roles_shuffle_seq"] == 2

@@ -169,7 +169,8 @@ struct LobbyView: View {
                                     Spacer()
                                     if Self.showsLobbyRolePill(
                                         player: player,
-                                        incognito: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+                                        incognito: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod),
+                                        showsRoleLabels: RoleChrome.showsRoleLabels(huntStructure: store.match?.snapshot.huntStructure)
                                     ) {
                                         RolePill(role: player.role)
                                     }
@@ -325,7 +326,11 @@ struct LobbyView: View {
                     )
                     HuntButton(title: "Start hunt", systemImage: "flag.checkered", action: store.startLive)
                         .accessibilityIdentifier("start-hunt")
-                    Text("Tap a player to cycle Hider and Seeker. Randomize uses the seeker count above. Everyone else hides.")
+                    Text(
+                        TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+                            ? LobbyCopy.incognitoRandomizeHint
+                            : "Tap a player to cycle Hider and Seeker. Randomize uses the seeker count above. Everyone else hides."
+                    )
                         .font(.footnote)
                         .foregroundStyle(HuntColor.muted)
                 }
@@ -335,6 +340,17 @@ struct LobbyView: View {
             }
         }
         .background(HuntColor.ink)
+        .overlay(alignment: .top) {
+            if let notice = store.rolesShuffleNotice {
+                RolesShuffleBanner(notice: notice)
+                    .padding(.horizontal, HuntSpacing.md)
+                    .padding(.top, HuntSpacing.xs)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .onTapGesture { store.clearRolesShuffleNotice() }
+            }
+        }
+        .animation(reduceMotion ? nil : HuntMotion.sheet, value: store.rolesShuffleNotice?.seq)
+        .sensoryFeedback(.success, trigger: store.rolesShuffleNotice?.seq) { _, new in new != nil }
         .animation(HuntMotion.sheet, value: editing?.id)
         .sheet(item: $editing) { kind in
             LobbyEditSheet(
@@ -380,7 +396,12 @@ struct LobbyView: View {
             : "Waiting for the host to start."
     }
 
-    private static func showsLobbyRolePill(player: VisualPlayer, incognito: Bool) -> Bool {
+    private static func showsLobbyRolePill(
+        player: VisualPlayer,
+        incognito: Bool,
+        showsRoleLabels: Bool
+    ) -> Bool {
+        if !showsRoleLabels { return false }
         if !incognito { return true }
         if player.isYou { return true }
         return player.role != .unassigned
@@ -491,5 +512,34 @@ private struct LobbyFloorPicker: View {
             get: { selection ?? floors.first?.id ?? "" },
             set: { onPick($0) }
         )
+    }
+}
+
+/// Solid, full-width lobby banner so a reshuffle is hard to miss. Same look for host and players.
+private struct RolesShuffleBanner: View {
+    let notice: RolesShuffleNotice
+
+    var body: some View {
+        HStack(spacing: HuntSpacing.sm) {
+            Image(systemName: "shuffle")
+                .font(.title3.weight(.bold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(notice.title.uppercased())
+                    .font(.subheadline.weight(.heavy))
+                    .tracking(1.2)
+                if let detail = notice.detail {
+                    Text(detail)
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(HuntColor.ink)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HuntColor.signal, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityIdentifier("lobby-roles-shuffled")
     }
 }

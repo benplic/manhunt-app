@@ -46,9 +46,12 @@ struct ResultsView: View {
                                             .accessibilityLabel("Host")
                                     }
                                 }
-                                Text(player.role.rawValue)
-                                    .font(.caption)
-                                    .foregroundStyle(HuntColor.muted)
+                                if RoleChrome.showsRoleLabels(huntStructure: store.match?.snapshot.huntStructure),
+                                   player.role != .unassigned {
+                                    Text(player.role.rawValue)
+                                        .font(.caption)
+                                        .foregroundStyle(HuntColor.muted)
+                                }
                             }
                             Spacer()
                             Text("\(player.earned)")

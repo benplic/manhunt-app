@@ -145,6 +145,10 @@ def build_view(
         "players": players,
         "player_count": len(state.players),
         "blind_lobby": blind_lobby_enabled(state.preset),
+        # Rule config, not a secret. Clients hide role labels for ffa / assigned_targets.
+        "hunt_structure": str(session.module_settings("roles").get("hunt_structure", "teams")),
+        # Bumps on every role shuffle so every client can announce it, host and players alike.
+        "roles_shuffle_seq": state.roles_shuffle_seq,
         "reveals": reveals,
         "banners": [
             {
@@ -230,15 +234,18 @@ def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerSt
     if blind_lobby_enabled(preset) and not identity_visible(preset, viewer, player):
         return True
     roles = session.module_settings("roles")
-    if roles.get("show_roles_globally", True) is not False:
-        return False
     if not _is_incognito(session):
         return False
-    # The host assigns roles in the lobby by tapping rows. Hiding the result from them made
-    # opposing-team rows blank and un-editable (a blank row cycles to "hider" every tap).
-    # Secrecy resumes at start; tags and pins never depended on this lobby-only view.
-    if session.state.phase == "lobby" and viewer.is_host:
+    # Free-for-all and Assigned Targets (ring) have no teams, so role labels carry no meaning.
+    # Never expose them, even with show_roles_globally on.
+    if str(roles.get("hunt_structure", "teams")) != "teams":
+        return True
+    if roles.get("show_roles_globally", True) is not False:
         return False
+    # Everyone is blind in the lobby, the host included when they play. Teammate labels
+    # appear only once the hunt is under way.
+    if session.state.phase == "lobby":
+        return True
     if roles.get("teammates_know_teams", True) is not False:
         # Teammates share a role label; unassigned is not a team.
         if (

@@ -11,6 +11,9 @@ enum LobbyCopy {
     static let incognitoGuestSubtitle =
         "Spread out nearby. Names and roles stay private until a tag involves you."
 
+    static let incognitoRandomizeHint =
+        "Roles stay private, even from you. Randomize roles shuffles everyone and tells the whole lobby."
+
     static let proximityWarning =
         "You may be too close to someone in this lobby. Spread out before the hunt starts."
 

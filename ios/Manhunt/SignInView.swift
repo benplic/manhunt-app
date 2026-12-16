@@ -128,6 +128,7 @@ struct SignInView: View {
                         .font(.footnote)
                         .foregroundStyle(HuntColor.muted)
                         .fixedSize(horizontal: false, vertical: true)
+                    BuildNumberLabel(identifier: "sign-in-build-number")
                 }
                 .padding(24)
             }

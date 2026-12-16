@@ -121,8 +121,28 @@ final class AppStore {
     /// background-location manual test and diagnostics.
     private(set) var lastLocationRestartAt: Date?
     var tagAnnouncement: TagAnnouncement?
+    /// Lobby banner after the server reshuffles roles. Visible to host and players alike.
+    var rolesShuffleNotice: RolesShuffleNotice?
+    private var rolesShuffleExpiryTask: Task<Void, Never>?
     /// Full-screen hunt peak (start / role / end). Replaced on each new peak — no queue.
     var peakAnnouncement: PeakAnnouncement?
+
+    func presentRolesShuffle(_ notice: RolesShuffleNotice, ttlSeconds: Double = 5) {
+        rolesShuffleNotice = notice
+        rolesShuffleExpiryTask?.cancel()
+        rolesShuffleExpiryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(ttlSeconds))
+            guard !Task.isCancelled, let self else { return }
+            if self.rolesShuffleNotice?.seq == notice.seq {
+                self.rolesShuffleNotice = nil
+            }
+        }
+    }
+
+    func clearRolesShuffleNotice() {
+        rolesShuffleExpiryTask?.cancel()
+        rolesShuffleNotice = nil
+    }
 
     func clearPeakAnnouncement() {
         peakAnnouncement = nil
@@ -1400,12 +1420,18 @@ final class AppStore {
               let index = snapshot.players.firstIndex(where: { $0.playerId == uuid }),
               let gameID = match?.snapshot.gameId
         else { return }
+        // The server sends a null role when it hides that player's team (Incognito). Guessing
+        // "hider" for a blank row would silently overwrite a role the host cannot see.
+        guard let currentRole = snapshot.players[index].role else {
+            presentNote("Roles are hidden in this mode. Use Randomize roles.")
+            return
+        }
         // Open / unassigned is no longer assignable from the lobby.
         let next: PlayerRole
-        switch snapshot.players[index].role {
+        switch currentRole {
         case .hider: next = .seeker
         case .seeker: next = .hider
-        case .unassigned, nil: next = .hider
+        case .unassigned: next = .hider
         }
         // Optimistic pill update; the service call is what the server starts from.
         snapshot.players[index].role = next
@@ -2483,6 +2509,11 @@ final class AppStore {
             )
         }
         let previousSnapshot = match?.snapshot
+        if let notice = RolesShuffleNotice.make(previous: previousSnapshot, next: view) {
+            presentRolesShuffle(notice)
+        } else if view.phase != .lobby {
+            clearRolesShuffleNotice()
+        }
         let anchor = ClockLead.anchor(
             previous: match?.snapshot,
             previousAnchor: match?.clockAnchorAt,

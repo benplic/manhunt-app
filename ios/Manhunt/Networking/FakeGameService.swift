@@ -236,6 +236,7 @@ final class FakeGameService: GameService {
         for index in game.players.indices {
             game.players[index].role = assigned[game.players[index].id] ?? .unassigned
         }
+        game.rolesShuffleSeq += 1
         games[gameID] = game
         return game.view()
     }
@@ -804,6 +805,7 @@ private struct FakeGame {
     var botModes: [UUID: String] = [:]
     var reveals: [RevealDTO] = []
     var rematchGameID: UUID?
+    var rolesShuffleSeq = 0
 
     func view() -> PlayerViewDTO {
         let you = players.first(where: { $0.isHost == youAreHost }) ?? players[0]
@@ -876,7 +878,8 @@ private struct FakeGame {
             tagMethod: tagMethod,
             seekerLock: demoEnabled ? demoSeekerLock : nil,
             lobbyStartsInS: lobbyStartsInS,
-            demo: demo
+            demo: demo,
+            rolesShuffleSeq: rolesShuffleSeq
         )
     }
 }
