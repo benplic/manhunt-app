@@ -411,9 +411,13 @@ final class LobbyEditStoreTests: XCTestCase {
 
     func testRulesEditKeepsRolesAndPlayers() async {
         let (store, _) = hostedLobby()
-        let before = store.match?.snapshot.players.map { [$0.playerId.uuidString, $0.role.rawValue] }
+        let before = store.match?.snapshot.players.map {
+            [$0.playerId.uuidString, $0.role?.rawValue ?? ""]
+        }
         _ = await store.updateLobbyRules(["win": ["time_limit": .int(20)]])
-        let after = store.match?.snapshot.players.map { [$0.playerId.uuidString, $0.role.rawValue] }
+        let after = store.match?.snapshot.players.map {
+            [$0.playerId.uuidString, $0.role?.rawValue ?? ""]
+        }
         XCTAssertEqual(before, after)
     }
 

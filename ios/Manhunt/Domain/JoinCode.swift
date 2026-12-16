@@ -6,7 +6,8 @@ enum JoinCode {
     static let alphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
 
     static func normalize(_ raw: String) -> String {
-        raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let stripped = raw.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }
+        return String(String.UnicodeScalarView(stripped)).uppercased()
     }
 
     static func isValid(_ raw: String) -> Bool {

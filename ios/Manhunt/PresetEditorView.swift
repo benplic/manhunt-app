@@ -5,13 +5,16 @@ struct PresetEditorView: View {
 
     var body: some View {
         @Bindable var store = store
+        let packOnly = store.incognitoPackRulesEditorOnly
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ScreenHeader(
                     title: store.presetManagementEnabled
                         ? (store.editingPresetID == nil ? "New preset" : "Edit preset")
                         : "Rules",
-                    subtitle: "Built from the server's module schema.",
+                    subtitle: packOnly
+                        ? "Incognito pack modules and stealth kit."
+                        : "Built from the server's module schema.",
                     onBack: store.closePreset
                 )
 
@@ -60,6 +63,7 @@ struct PresetEditorView: View {
                 }
 
                 ForEach($store.modules) { $module in
+                    if IncognitoRulesEditor.showsModule(module.id, incognitoPackRulesOnly: packOnly) {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             if module.locked {
@@ -72,7 +76,13 @@ struct PresetEditorView: View {
                                         .foregroundStyle(HuntColor.muted)
                                 }
                                 ForEach($module.rows) { $row in
-                                    revealRow(module: module, row: $row)
+                                    if IncognitoRulesEditor.showsRow(
+                                        moduleID: module.id,
+                                        rowID: row.id,
+                                        incognitoPackRulesOnly: packOnly
+                                    ) {
+                                        revealRow(module: module, row: $row)
+                                    }
                                 }
                             } else {
                                 Toggle(isOn: $module.enabled) {
@@ -88,11 +98,18 @@ struct PresetEditorView: View {
                                 .tint(HuntColor.signal)
                                 if module.enabled {
                                     ForEach($module.rows) { $row in
-                                        rowControl(row: $row)
+                                        if IncognitoRulesEditor.showsRow(
+                                            moduleID: module.id,
+                                            rowID: row.id,
+                                            incognitoPackRulesOnly: packOnly
+                                        ) {
+                                            rowControl(row: $row)
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

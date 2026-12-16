@@ -24,10 +24,14 @@ final class HomeNavigationTests: XCTestCase {
         XCTAssertEqual(store.homeRoute, .shortTermSubmodes)
 
         store.beginCreate(submode: .incognito)
-        XCTAssertEqual(store.screen, .createGame)
         XCTAssertEqual(store.createPresetID, "incognito")
 
         let deadline = Date().addingTimeInterval(2)
+        while store.screen != .createGame, Date() < deadline {
+            await Task.yield()
+        }
+        XCTAssertEqual(store.screen, .createGame)
+
         while Date() < deadline {
             let rolesHidden = store.modules.first { $0.id == "roles" }?
                 .rows.first { $0.id == "show_roles_globally" }?.flag == false
@@ -48,6 +52,9 @@ final class HomeNavigationTests: XCTestCase {
         store.signInPreview()
         store.beginCreate(submode: .incognito)
         let deadline = Date().addingTimeInterval(2)
+        while store.screen != .createGame, Date() < deadline {
+            await Task.yield()
+        }
         while store.modules.first(where: { $0.id == "roles" }) == nil, Date() < deadline {
             await Task.yield()
         }
@@ -61,11 +68,15 @@ final class HomeNavigationTests: XCTestCase {
     }
 
     @MainActor
-    func testBackFromCreateKeepsShortTermSubmodeRoute() {
+    func testBackFromCreateKeepsShortTermSubmodeRoute() async {
         let store = AppStore.makePreview()
         store.signInPreview()
         store.openShortTermFamily()
         store.beginCreate(submode: .classic)
+        let deadline = Date().addingTimeInterval(2)
+        while store.screen != .createGame, Date() < deadline {
+            await Task.yield()
+        }
         store.backFromCreate()
         XCTAssertEqual(store.screen, .home)
         XCTAssertEqual(store.homeRoute, .shortTermSubmodes)

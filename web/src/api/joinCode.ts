@@ -1,6 +1,11 @@
 /** Matches server/app/games/join_code.py ALPHABET (no I/L/O/0/1). */
 export const JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
+/** Matches server `normalize()` and iOS `JoinCode.normalize` (strip all whitespace). */
+export function normalizeJoinCode(raw: string): string {
+  return raw.replace(/\s+/g, '').toUpperCase()
+}
+
 export function sanitizeJoinCode(raw: string): string {
   return raw
     .toUpperCase()
@@ -48,6 +53,10 @@ export function parseJoinPayload(raw: string): string {
     return ''
   } catch {
     // Not a URL — bare code or QR payload.
+  }
+  const normalized = normalizeJoinCode(trimmed)
+  if (normalized.length === 6 && [...normalized].every((ch) => JOIN_CODE_ALPHABET.includes(ch))) {
+    return normalized
   }
   const bare = sanitizeJoinCode(trimmed)
   return bare.length === 6 ? bare : ''

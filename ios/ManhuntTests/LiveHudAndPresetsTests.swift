@@ -128,6 +128,50 @@ final class LiveHudAndPresetsTests: XCTestCase {
         XCTAssertEqual(view.players.first?.displayName, "Ben")
     }
 
+    func testIncognitoDecodesHiddenPlayerRoleAsNil() throws {
+        let you = UUID()
+        let other = UUID()
+        let json = """
+        {
+          "game_id": "00000000-0000-0000-0000-000000000012",
+          "join_code": "MERC42",
+          "phase": "lobby",
+          "game_elapsed_s": 0,
+          "you": {
+            "player_id": "\(you.uuidString)",
+            "role": "hider",
+            "status": "active",
+            "is_host": true,
+            "bounds": {"phase": "inside", "remaining_s": null},
+            "points": 0
+          },
+          "players": [
+            {
+              "player_id": "\(you.uuidString)",
+              "display_name": "Casey",
+              "role": "hider",
+              "status": "active",
+              "is_host": true
+            },
+            {
+              "player_id": "\(other.uuidString)",
+              "display_name": "Riley Chen",
+              "role": null,
+              "status": "active",
+              "is_host": false
+            }
+          ],
+          "reveals": [],
+          "banners": [],
+          "result": null
+        }
+        """
+        let view = try JSONDecoder().decode(PlayerViewDTO.self, from: Data(json.utf8))
+        XCTAssertEqual(view.you.role, .hider)
+        let hidden = view.players.first { $0.playerId == other }
+        XCTAssertNil(hidden?.role)
+    }
+
     func testOfflineSchemaIncludesZoneShrink() {
         let modules = ModuleForm.offlineModules()
         let shrink = modules.first { $0.id == "zone_shrink" }
