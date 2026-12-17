@@ -267,6 +267,16 @@ Scott: in a live multi-floor game, leaving the hunt’s floors is a wrong-floor 
 
 Scott: post-v1 visual polish uses Approach 1 (shared iOS motion/craft kit first, then spectacle). Do **not** adopt Liquid Glass / translucent system materials — keep solid field-manual ink chrome. Web inherits motion rules in the design doc only; iOS ships first.
 
+### 2026-12-16 — Incognito role secrecy, shuffle announcement, build number
+
+Scott reported that in MERC42 tapping to assign hider/seeker left some rows blank. Incognito (and so MERC42) defaults to `show_roles_globally: false` and `teammates_know_teams: true`. His decisions, America/New_York, evening:
+
+- A host who is also a player is blind like everyone else. Nobody sees another player's role in the **lobby**, including teammates. Teammate labels (`teammates_know_teams`) appear only once the hunt has started. `show_roles_globally: true` shows everyone. (He wrote "= false" for the unless-clause; the code reads it as true.)
+- Free-for-all and Assigned Targets (ring) never show other players' roles, even with `show_roles_globally` on. The view carries `hunt_structure` and clients hide role pills and the results role line for it.
+- Because the host cannot see roles, tap-to-cycle on a hidden row is refused on iOS (blank role is `null`). Randomize roles is the way to assign.
+- Every random shuffle bumps `roles_shuffle_seq` in the view. Host and players both get a solid "Roles shuffled" banner (with their own role unless FFA/ring) and a haptic while in the lobby.
+- The `vX (build)` label shows on Home and on sign-in. Bump `CURRENT_PROJECT_VERSION` in `project.pbxproj` for each sideload.
+
 ## Not settled
 
 Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** shipped approach is manual pick from the arena floor list (lobby + live). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred; they are not required for MERC42.

@@ -113,6 +113,7 @@ class GameSession:
         seekers = max(0, min(seeker_count, len(shuffled)))
         for index, player_id in enumerate(shuffled):
             self.state.players[player_id].role = "seeker" if index < seekers else "hider"
+        self.state.roles_shuffle_seq += 1
         self._note_input("roles_random", {"seeker_count": seekers})
 
     def assign_hiders_random(self, hider_count: int) -> None:
@@ -125,6 +126,7 @@ class GameSession:
         hiders = max(0, min(hider_count, len(shuffled)))
         for index, player_id in enumerate(shuffled):
             self.state.players[player_id].role = "hider" if index < hiders else "seeker"
+        self.state.roles_shuffle_seq += 1
         self._note_input("roles_random", {"hider_count": hiders})
 
     def set_role(self, player_id: UUID, role: str) -> None:

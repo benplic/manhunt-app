@@ -107,6 +107,8 @@ struct HomeView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(HuntColor.signal)
                     .accessibilityIdentifier("new-arena")
+
+                BuildNumberLabel(identifier: "home-build-number")
             }
             .padding(HuntSpacing.md)
             .padding(HuntSpacing.xxs)

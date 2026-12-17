@@ -286,7 +286,9 @@ struct LiveGameView: View {
                     showLog = true
                     Task { await store.loadTimeline() }
                 }
-                RolePill(role: store.viewingRole)
+                if RoleChrome.showsRoleLabels(huntStructure: store.match?.snapshot.huntStructure) {
+                    RolePill(role: store.viewingRole)
+                }
                 Spacer(minLength: 0)
                 SignalBarsView(health: { store.socketHealth() }, onTap: { store.explainConnection() })
                 if store.demoControlsEnabled {

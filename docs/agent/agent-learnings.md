@@ -167,3 +167,6 @@ When `show_roles_globally` is false, `build_view` sends JSON `null` for other pl
 
 ### 2026-12-15 — Classic + Incognito both own `shield`; do not uniqueKeysWithValues the concat
 `AppStore.dockPowerChips` crashed with `Fatal error: Duplicate values for key: 'shield'` whenever `snapshot.powerUps` was non-nil. `SamplePark.powerUps` and `SamplePark.incognitoKit` both define `id: "shield"`. Build two dictionaries and pick chrome by whether the server list includes an Incognito-only id. Regression: `testDockPowerChipsMergesSharedShieldWithoutCrashing` and `testClassicDockKeepsTimedShieldDetailWhenServerListsPowerUps`.
+
+### 2026-12-16 — Stale xcodebuild cache hides a new file; `.venv/bin/activate` can resolve the wrong python
+A new `ios/Manhunt/Domain/BuildInfo.swift` compiled in the app target, yet `ManhuntTests` failed twice with `cannot find 'BuildInfo' in scope`. `xcodebuild clean` then a rerun passed, so clean before trusting that error for a brand-new synchronized-folder file. Also, `. .venv/bin/activate && pytest` hit `No module named 'sqlalchemy'` on a machine whose PATH python is 3.14 outside the venv; `server/.venv/bin/pytest` and `server/.venv/bin/ruff` work directly. A local `xcodebuild` may rewrite unrelated parts of `project.pbxproj`; check `git diff` on it and revert noise.

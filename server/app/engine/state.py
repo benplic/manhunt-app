@@ -193,6 +193,8 @@ class GameState:
     banners: list[Banner] = field(default_factory=list)
     result: WinResult | None = None
     next_seq: int = 1
+    # Counts random role shuffles. Replay re-applies the same inputs, so it rebuilds the count.
+    roles_shuffle_seq: int = 0
     last_reveal_at_s: int | None = None
     # Game second of the last seeker pulse. Independent of last_reveal_at_s.
     last_seeker_reveal_at_s: int | None = None

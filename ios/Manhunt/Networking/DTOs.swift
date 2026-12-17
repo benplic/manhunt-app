@@ -208,6 +208,10 @@ struct PlayerViewDTO: Codable {
     var playerCount: Int? = nil
     /// Incognito Blind Lobby is hiding other players' names until a tag involves you.
     var blindLobby: Bool? = nil
+    /// `teams`, `ffa`, or `assigned_targets`. Role labels are hidden unless `teams`.
+    var huntStructure: String? = nil
+    /// Bumps on every random role shuffle; clients announce a change while in the lobby.
+    var rolesShuffleSeq: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case gameId = "game_id"
@@ -229,6 +233,8 @@ struct PlayerViewDTO: Codable {
         case uwbPeers = "uwb_peers"
         case playerCount = "player_count"
         case blindLobby = "blind_lobby"
+        case huntStructure = "hunt_structure"
+        case rolesShuffleSeq = "roles_shuffle_seq"
     }
 }
 
