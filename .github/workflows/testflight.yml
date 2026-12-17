@@ -15,6 +15,10 @@ jobs:
     environment: prod
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The Xcode build phase sets the build number to the git commit count. A shallow
+          # clone would upload a wrong, repeated number that App Store Connect rejects.
+          fetch-depth: 0
 
       - name: Require signing secrets
         env:

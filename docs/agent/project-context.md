@@ -275,7 +275,7 @@ Scott reported that in MERC42 tapping to assign hider/seeker left some rows blan
 - Free-for-all and Assigned Targets (ring) never show other players' roles, even with `show_roles_globally` on. The view carries `hunt_structure` and clients hide role pills and the results role line for it.
 - Because the host cannot see roles, tap-to-cycle on a hidden row is refused on iOS (blank role is `null`). Randomize roles is the way to assign.
 - Every random shuffle bumps `roles_shuffle_seq` in the view. Host and players both get a solid "Roles shuffled" banner (with their own role unless FFA/ring) and a haptic while in the lobby.
-- The `vX (build)` label shows on Home and on sign-in. Bump `CURRENT_PROJECT_VERSION` in `project.pbxproj` for each sideload.
+- The `vX (build)` label shows on Home and on sign-in. The build number is the git commit count, stamped into the built Info.plist by the Run Script phase `ios/scripts/set-build-number.sh` (so it rises with each commit; uncommitted edits show the last commit's number). `CURRENT_PROJECT_VERSION` in `project.pbxproj` is only the fallback when git is missing or the clone is shallow. The TestFlight workflow checks out full history for this reason.
 
 ## Not settled
 
