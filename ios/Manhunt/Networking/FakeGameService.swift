@@ -67,9 +67,10 @@ final class FakeGameService: GameService {
         return signInSync(displayName)
     }
 
-    func signInWithApple(identityToken: String, displayName: String?) async throws -> AuthOut {
+    func signInWithApple(identityToken: String, displayName: String?, nonce: String) async throws -> AuthOut {
         appleSignIns += 1
         _ = identityToken
+        _ = nonce
         return signInSync(displayName ?? "")
     }
 
@@ -95,6 +96,10 @@ final class FakeGameService: GameService {
             user: user,
             refreshToken: issuedRefresh
         )
+    }
+
+    func logout(refreshToken: String?) async throws {
+        _ = refreshToken
     }
 
     func me() async throws -> UserDTO {

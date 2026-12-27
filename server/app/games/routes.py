@@ -88,7 +88,9 @@ def bind_game_routes(get_session, current_user, service: GameService):
         session: AsyncSession = Depends(get_session),
         user=Depends(current_user),
     ) -> dict:
-        client_ip = request.client.host if request.client else None
+        from app.games.join_limit import request_client_ip
+
+        client_ip = request_client_ip(request)
         row = await service.join(session, user, body.join_code, client_ip=client_ip)
         return {"id": str(row.id), "join_code": row.join_code, "status": row.status}
 

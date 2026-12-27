@@ -98,6 +98,8 @@ Start requires both a hider and a seeker (`NEED_BOTH_ROLES`). Player cap is 40 (
 
 Join codes are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no I, L, O, 0, 1), shared by `server/app/games/join_code.py`, `ios/Manhunt/Domain/JoinCode.swift`, and `web/src/api/joinCode.ts`. `PARK42` is reserved for the sample lobby. A live join code is unique; it may be reused after the game is `ended` or `abandoned`. The eleventh join from one user inside a minute is `RATE_LIMITED`.
 
+Dev Play identity is the install id plus a server-issued `device_secret` returned on the first successful `/v1/auth/dev`. A later tap without that secret is `FORBIDDEN`. `MANHUNT_NAME_SIGN_IN` is ignored: a display name is public on the roster.
+
 Display name: trimmed, collapsed whitespace, 1 to 40 characters. The blocklist tokens in `server/app/auth/names.py` and `ios/Manhunt/Domain/DisplayNameRules.swift` must match. The server returns `NAME_BLOCKED`. The sign-in field starts empty. `Casey` is a test fixture name, not a product default. Do not prefill it.
 
 Age under 13 is `TOO_YOUNG` on the server and both clients. Required for external beta, not only for an App Store rating.
@@ -126,7 +128,7 @@ Create posts a fresh 400 m circle arena and a **classic** game only (`preset_id:
 
 Location is watched only while the tab is visible. Safari can suspend GPS when the screen locks. Desk testing heartbeats a steady fix and ignores a reading worse than ±30 m or a teleport jump.
 
-Access token, refresh token, and home key live in `localStorage`. The origin is trusted. XSS can read the party secret. That is an accepted MVP limit, not a pattern to copy into iOS.
+Access and refresh tokens still live in `localStorage` so a reload can stay signed in. The party home key lives in `sessionStorage` and is gone when the tab closes. XSS can still read tokens. Do not copy the web storage choice into iOS.
 
 `MANHUNT_CORS_ORIGINS` on the API must include the Pages origin or the browser client cannot call the host.
 

@@ -49,6 +49,9 @@ def _assigned_hunt(
     session.start()
     run_for(session, clock, 1)
     assert session.state.phase == "active"
+    from tests.engine.test_pulse_tag import _arm_uwb
+
+    _arm_uwb(session)
     return session, clock, hunters
 
 

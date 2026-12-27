@@ -8,6 +8,7 @@ struct KeychainStore {
     var refreshAccount: String = "refresh"
     var installationAccount: String = "installation"
     var homeSecretAccount: String = "home-secret"
+    var deviceSecretAccount: String = "device-secret"
 
     func saveToken(_ token: String) throws {
         try save(token, account: accessAccount)
@@ -39,6 +40,14 @@ struct KeychainStore {
 
     func readHomeSecret() -> String? {
         read(account: homeSecretAccount)
+    }
+
+    func saveDeviceSecret(_ secret: String) throws {
+        try save(secret, account: deviceSecretAccount)
+    }
+
+    func readDeviceSecret() -> String? {
+        read(account: deviceSecretAccount)
     }
 
     func deleteToken() {

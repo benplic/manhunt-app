@@ -4,6 +4,7 @@ import { deleteAccount, signInDev, TooYoungError } from './auth'
 describe('signInDev', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
     vi.unstubAllGlobals()
   })
 
@@ -80,7 +81,8 @@ describe('signInDev', () => {
 
     expect(localStorage.getItem('manhunt.accessToken')).toBe('tok')
     expect(localStorage.getItem('manhunt.refreshToken')).toBe('ref')
-    expect(localStorage.getItem('manhunt.homeKey')).toBe('party-secret')
+    expect(sessionStorage.getItem('manhunt.homeKey')).toBe('party-secret')
+    expect(localStorage.getItem('manhunt.homeKey')).toBeNull()
     expect(localStorage.getItem('manhunt.displayName')).toBe('Casey')
     expect(localStorage.getItem('manhunt.userId')).toBe('u1')
   })

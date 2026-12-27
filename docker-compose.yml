@@ -37,10 +37,12 @@ services:
       MANHUNT_TICK_LOOP: "true"
       # JSONL playtest timeline on the host (joins, WS, scores, errors).
       MANHUNT_PLAYTEST_LOG_DIR: /app/playtest-logs
-      # Tonight only: same display name on any device = same account. Set to false after the party.
-      MANHUNT_NAME_SIGN_IN: "true"
+      # Display name is public on the roster, so it must not pick the account.
+      MANHUNT_NAME_SIGN_IN: "false"
     ports:
-      - "8000:8000"
+      # Loopback only. The Cloudflare tunnel reaches the container on the
+      # compose network; the host LAN should not see the API.
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./playtest-logs:/app/playtest-logs
     restart: unless-stopped
@@ -78,7 +80,7 @@ services:
   # including restarts after a crash, so phones must be given the new URL.
   # Use scripts/home-server.sh to start it and print the verified URL.
   tunnel:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.2
     profiles: ["tunnel"]
     command: tunnel --no-autoupdate --url http://server:8000
     restart: unless-stopped
@@ -91,7 +93,7 @@ services:
   # http://server:8000, then put its token in TUNNEL_TOKEN in the untracked .env.
   # Never commit TUNNEL_TOKEN. Do not run this and the quick tunnel together.
   tunnel-named:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.2
     profiles: ["named-tunnel"]
     command: tunnel --no-autoupdate run
     environment:

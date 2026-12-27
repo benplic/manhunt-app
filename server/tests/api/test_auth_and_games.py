@@ -46,7 +46,9 @@ def _headers(token: str) -> dict[str, str]:
 
 
 def test_apple_rejects_garbage(client: TestClient) -> None:
-    response = client.post("/v1/auth/apple", json={"identity_token": "nope"})
+    response = client.post(
+        "/v1/auth/apple", json={"identity_token": "nope", "nonce": "nonce-value-1"}
+    )
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "TOKEN_INVALID"
 
@@ -261,7 +263,12 @@ def test_dev_auth_same_install_renames_display_name(client: TestClient) -> None:
     )
     renamed = client.post(
         "/v1/auth/dev",
-        json={"display_name": "Casey Lee", "installation_id": "phone-rename", "age": 18},
+        json={
+            "display_name": "Casey Lee",
+            "installation_id": "phone-rename",
+            "age": 18,
+            "device_secret": first.json()["device_secret"],
+        },
     )
     assert first.status_code == 200
     assert renamed.status_code == 200

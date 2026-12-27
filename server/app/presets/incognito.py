@@ -7,7 +7,7 @@ from typing import Any
 
 from app.engine.modules.power_ups import CATALOG
 from app.errors import ApiError, ErrorCode
-from app.presets.classic import CLASSIC_MODULES, validate_overrides
+from app.presets.classic import CLASSIC_MODULES, validate_override_keys, validate_overrides
 
 INCOGNITO_ID = "incognito"
 INCOGNITO_BLURB = "Blend in and pulse-tag up close — best for crowded areas."
@@ -62,6 +62,7 @@ INCOGNITO_MODULES["tag_policy"].update(
         "radius_m": 3,
         "pulse_cooldown_s": 20,
         "volume": "bubble",
+        "cone_half_angle_deg": 30,
         "friendly_fire": False,
     }
 )
@@ -120,6 +121,7 @@ def incognito_preset(
     modules = deepcopy(INCOGNITO_MODULES)
     if overrides:
         if validate:
+            validate_override_keys(modules, overrides)
             validate_overrides(overrides)
         if "map_mode" in overrides:
             modules.setdefault("map_mode", {}).update(overrides["map_mode"])

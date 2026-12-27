@@ -624,7 +624,11 @@ final class AppStore {
         defaults.set(serverURL, forKey: Self.serverURLKey)
         if let fake {
             Task {
-                _ = try? await fake.signInWithApple(identityToken: identityToken, displayName: displayName)
+                _ = try? await fake.signInWithApple(
+                    identityToken: identityToken,
+                    displayName: displayName,
+                    nonce: UUID().uuidString
+                )
                 await registerPendingDeviceTokenIfNeeded()
             }
             session = Session(displayName: displayName, token: "fake")
@@ -882,9 +886,12 @@ final class AppStore {
         mapPickPowerID = nil
         demoPicking = false
         live?.disconnect()
+        let refresh = live?.refreshToken ?? keychain.readRefreshToken()
         live?.refreshToken = nil
         location.stop()
         stopUWB()
+        // Best-effort revoke. A down server still clears the local session.
+        Task { try? await service.logout(refreshToken: refresh) }
         keychain.deleteToken()
         session = nil
         match = nil
@@ -2784,7 +2791,8 @@ final class AppStore {
         do {
             let auth = try await service.signInWithApple(
                 identityToken: identityToken,
-                displayName: displayName
+                displayName: displayName,
+                nonce: UUID().uuidString
             )
             await finishRemoteAuth(auth)
         } catch {

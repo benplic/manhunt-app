@@ -11,6 +11,7 @@ import {
 describe('auth storage', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
   })
 
   it('persists access, refresh, and display name', () => {

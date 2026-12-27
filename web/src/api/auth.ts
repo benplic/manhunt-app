@@ -1,5 +1,7 @@
 import {
   getOrCreateInstallationId,
+  loadDeviceSecret,
+  saveDeviceSecret,
   saveHomeKey,
   saveSession,
 } from '../auth/storage'
@@ -32,6 +34,7 @@ export async function signInDev(input: SignInInput): Promise<AuthOut> {
 
   const installationId = input.installationId ?? getOrCreateInstallationId()
   persistInstallationId(installationId)
+  const deviceSecret = loadDeviceSecret()
   const auth = await apiRequest<AuthOut>('/v1/auth/dev', {
     method: 'POST',
     homeKey: input.homeKey,
@@ -39,8 +42,12 @@ export async function signInDev(input: SignInInput): Promise<AuthOut> {
       display_name: input.displayName.trim(),
       installation_id: installationId,
       age: input.age,
+      ...(deviceSecret ? { device_secret: deviceSecret } : {}),
     },
   })
+  if (auth.device_secret) {
+    saveDeviceSecret(auth.device_secret)
+  }
 
   saveHomeKey(input.homeKey)
   saveSession({
@@ -50,6 +57,19 @@ export async function signInDev(input: SignInInput): Promise<AuthOut> {
     userId: auth.user.id,
   })
   return auth
+}
+
+/** Revoke the refresh token on the server. Best-effort: a down API still signs out locally. */
+export async function logoutRemote(token: string, refreshToken: string | null): Promise<void> {
+  try {
+    await apiRequest<{ ok: boolean }>('/v1/auth/logout', {
+      method: 'POST',
+      token,
+      body: refreshToken ? { refresh_token: refreshToken } : {},
+    })
+  } catch {
+    // TODO: retry logout when the home server is reachable again.
+  }
 }
 
 /** Permanently deletes the signed-in user on this server. */

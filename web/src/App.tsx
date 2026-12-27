@@ -4,6 +4,7 @@ import { fetchGameView, leaveGame } from './api/games'
 import { SessionExpiredError, withAuthRetry } from './api/session'
 import type { PlayerView } from './api/types'
 import { GameSocket, wsUrlForGame } from './api/ws'
+import { logoutRemote } from './api/auth'
 import { clearSession, loadSession } from './auth/storage'
 import { HuntErrorBoundary } from './game/HuntErrorBoundary'
 import { TagAnnouncementOverlay } from './game/TagAnnouncementOverlay'
@@ -87,6 +88,10 @@ function App() {
     rejoinEpochRef.current += 1
     tearDownSocket()
     clearActiveGame()
+    const current = loadSession()
+    if (current) {
+      void logoutRemote(current.accessToken, current.refreshToken)
+    }
     clearSession()
     setSocketNote(null)
     setHomeNote(null)

@@ -1,0 +1,4 @@
+/*
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; connect-src 'self' https://manhunt.pivotlattice.app wss://manhunt.pivotlattice.app; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; media-src 'self' blob:
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff

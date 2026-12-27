@@ -81,7 +81,8 @@ Ask Scott only what those sources do not answer. One question, not a list of que
 - Dev auth cannot be on when `MANHUNT_ENV` is `azure` or `prod`.
 - `home`, `azure`, and `prod` must not boot on a known default signing key, trail key, or database password.
 - Location trails are encrypted. Reads are audited. Retention default is 7 days.
-- The web client stores the home key in `localStorage`. Do not copy that storage choice into iOS. iOS uses the Keychain.
+- The web client stores the home key in `sessionStorage`. Do not copy that storage choice into iOS. iOS uses the Keychain.
+- Dev sign-in identity is the install id plus a server-issued `device_secret`. `MANHUNT_NAME_SIGN_IN` is ignored. A second Play tap without the secret is 403.
 - Do not suggest skipping a deploy approval, a reviewer environment, or any other control.
 
 ## Checks
@@ -155,6 +156,9 @@ Vitest has no layout engine, so `LiveMapCss.test.ts` can only pin the CSS text (
 
 ### 2026-12-13 — NaN passes a `peer < 0 or peer > radius` check
 `float('nan')` is not less than 0 and not greater than the radius, so a NaN `peer_range_m` entered the pulse bubble and sorted ahead of a real range. Reject with `math.isfinite` before the comparison. `tests/engine/test_pulse_tag.py::test_pulse_ignores_non_finite_peer_range` failed until that guard. The same comparison in `_check_pulse` needs it, or a direct `claim_tag` with NaN is treated as in range.
+
+### 2026-12-27 — Pulse replay has no UWB tokens
+Nearby Interaction tokens are not written to the input log. After the pulse path started requiring those tokens, `test_pulse_replay_restores_a_miss_cooldown_and_a_hit` failed with `NOT_IN_RANGE` during `rebuild_session`. Skip the token check while `session.replaying` is true. Live claims still need both tokens.
 
 ### 2026-12-13 — Incognito SDD: composer + robust briefs
 Incognito P1–P3 ran on worktree `.worktrees/incognito-mode-p1` / branch `cursor/incognito-mode-p1-2a9d`. Implementers on `composer-2.5` need a `composer-contract.md` plus expanded task briefs (acceptance tests, exact interfaces from prior tasks, do-not list). Thin plan excerpts alone under-specify HTTP wiring (e.g. cone `heading_deg` on `PulseIn`). HTTP pulse must call `claim_pulse`, not client-chosen `claim_tag`.

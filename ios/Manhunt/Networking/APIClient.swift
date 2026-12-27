@@ -207,19 +207,23 @@ struct DevAuthBody: Encodable {
     var displayName: String
     var installationId: String
     var age: Int
+    var deviceSecret: String?
     enum CodingKeys: String, CodingKey {
         case displayName = "display_name"
         case installationId = "installation_id"
         case age
+        case deviceSecret = "device_secret"
     }
 }
 
 struct AppleAuthBody: Encodable {
     var identityToken: String
     var displayName: String?
+    var nonce: String
     enum CodingKeys: String, CodingKey {
         case identityToken = "identity_token"
         case displayName = "display_name"
+        case nonce
     }
 }
 

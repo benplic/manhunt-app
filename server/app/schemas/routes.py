@@ -26,10 +26,20 @@ def bind_preset_save(get_session, current_user):
         session: AsyncSession = Depends(get_session),
         user=Depends(current_user),
     ) -> dict:
+        modules = body.get("modules") or {}
+        if not isinstance(modules, dict):
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED, "modules must be an object.", status_code=422
+            )
+        from app.presets.classic import validate_override_keys, validate_overrides
+        from app.presets.incognito import INCOGNITO_MODULES
+
+        validate_override_keys(INCOGNITO_MODULES, modules)
+        validate_overrides(modules)
         row = RulePreset(
             owner_id=user.id,
             name=str(body.get("name", "Custom")),
-            modules=body.get("modules") or {},
+            modules=modules,
         )
         session.add(row)
         await session.commit()
@@ -54,8 +64,18 @@ def bind_preset_save(get_session, current_user):
         user=Depends(current_user),
     ) -> dict:
         row = await _owned_preset(session, user.id, preset_id)
+        modules = body.get("modules") or {}
+        if not isinstance(modules, dict):
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED, "modules must be an object.", status_code=422
+            )
+        from app.presets.classic import validate_override_keys, validate_overrides
+        from app.presets.incognito import INCOGNITO_MODULES
+
+        validate_override_keys(INCOGNITO_MODULES, modules)
+        validate_overrides(modules)
         row.name = str(body.get("name", "Custom"))[:80]
-        row.modules = body.get("modules") or {}
+        row.modules = modules
         row.version += 1
         await session.commit()
         await session.refresh(row)

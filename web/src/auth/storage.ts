@@ -6,6 +6,7 @@ const DISPLAY = 'manhunt.displayName'
 const USER = 'manhunt.userId'
 const INSTALL = 'manhunt.installationId'
 const HOME_KEY = 'manhunt.homeKey'
+const DEVICE_SECRET = 'manhunt.deviceSecret'
 
 export type StoredSession = {
   accessToken: string
@@ -61,9 +62,20 @@ export function getOrCreateInstallationId(): string {
 }
 
 export function saveHomeKey(homeKey: string): void {
-  localStorage.setItem(HOME_KEY, homeKey)
+  // sessionStorage dies with the tab. The party secret should not sit in
+  // localStorage where any later XSS on this origin can read it.
+  sessionStorage.setItem(HOME_KEY, homeKey)
+  localStorage.removeItem(HOME_KEY)
 }
 
 export function loadHomeKey(): string | null {
-  return localStorage.getItem(HOME_KEY)
+  return sessionStorage.getItem(HOME_KEY)
+}
+
+export function saveDeviceSecret(secret: string): void {
+  localStorage.setItem(DEVICE_SECRET, secret)
+}
+
+export function loadDeviceSecret(): string | null {
+  return localStorage.getItem(DEVICE_SECRET)
 }

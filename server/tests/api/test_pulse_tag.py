@@ -79,6 +79,10 @@ def _start_incognito_hunt(
     assert roles.status_code == 200, roles.text
     started = client.post(f"/v1/games/{gid}/start", headers=headers)
     assert started.status_code == 200, started.text
+    session = client.app.state.manager.get(UUID(gid))
+    assert session is not None
+    session.set_uwb_token(UUID(ids["Seeker"]), "seeker-uwb-token-01")
+    session.set_uwb_token(UUID(ids["Hider"]), "hider-uwb-token-01")
     return gid, seeker, code, hider, ids
 
 

@@ -1190,8 +1190,13 @@ private final class CapturingLiveGameService: GameService {
         )
     }
 
-    func signInWithApple(identityToken: String, displayName: String?) async throws -> AuthOut {
+    func signInWithApple(identityToken: String, displayName: String?, nonce: String) async throws -> AuthOut {
+        _ = nonce
         throw stub
+    }
+
+    func logout(refreshToken: String?) async throws {
+        _ = refreshToken
     }
 
     func me() async throws -> UserDTO { throw stub }
