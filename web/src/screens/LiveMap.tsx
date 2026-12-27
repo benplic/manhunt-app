@@ -335,7 +335,7 @@ export function LiveMap({
     // Default zoom controls stay off; pinch / two-finger pan are unbounded.
     const map = L.map(mapEl.current, {
       zoomControl: true,
-      attributionControl: false,
+      attributionControl: true,
       // Keep gestures on the map, not the page underneath.
       dragging: true,
       touchZoom: true,
@@ -343,8 +343,8 @@ export function LiveMap({
       doubleClickZoom: true,
       boxZoom: true,
     }).setView([40.66, -73.96], 15)
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
     }).addTo(map)
     mapRef.current = map

@@ -72,7 +72,7 @@ def test_modules_schema_lists_classic_ids(client: TestClient) -> None:
     association = client.get("/.well-known/apple-app-site-association")
     assert association.status_code == 200
     details = association.json()["applinks"]["details"][0]
-    assert "H366S3X2VW.app.manhunt.ios" in details["appIDs"]
+    assert "4WD39F62FH.app.tagup.ios" in details["appIDs"]
     assert details["components"][0]["/"] == "/join/*"
 
 

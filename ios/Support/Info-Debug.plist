@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Debug only. A non-loopback http:// home server still needs arbitrary loads.
-     Release uses Info.plist, which allows local networking and nothing else.
-     ATS cannot follow the Server URL typed at runtime. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Manhunt</string>
+	<string>TagUp</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -21,58 +18,60 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
-	<key>CFBundleVersion</key>
-	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>LSRequiresIPhoneOS</key>
-	<true/>
-	<key>UIApplicationSceneManifest</key>
-	<dict>
-		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
-	</dict>
-	<key>UILaunchScreen</key>
-	<dict/>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-	</array>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>location</string>
-	</array>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Manhunt uses your precise location during an open hunt to enforce the play area, safe zones, and tags, and to show your position to other players under the game rules (including safety alerts). Location stays active for that hunt, including when the phone is locked. Manhunt does not request Always access.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Manhunt uses the camera so a seeker can scan a hider's tag code, and may use the torch when you turn on the flashlight control.</string>
-	<key>NSNearbyInteractionUsageDescription</key>
-	<string>Manhunt uses Ultra Wideband to confirm that an Incognito pulse tag happened within a few meters.</string>
-	<key>ManhuntPrivacyPolicyURL</key>
-	<string>https://benplic.github.io/manhunt-app/</string>
-	<key>ManhuntSupportEmail</key>
-	<string>support@manhunt.pivotlattice.app</string>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
-	<key>NSLocationDefaultAccuracyReduced</key>
-	<false/>
-	<key>ManhuntAPIBaseURL</key>
-	<string>$(MANHUNT_API_BASE_URL)</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>app.manhunt.ios</string>
+			<string>app.tagup.ios</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>manhunt</string>
 			</array>
 		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>ManhuntAPIBaseURL</key>
+	<string>$(MANHUNT_API_BASE_URL)</string>
+	<key>ManhuntPrivacyPolicyURL</key>
+	<string>https://benplic.github.io/manhunt-app/</string>
+	<key>ManhuntTermsURL</key>
+	<string>https://benplic.github.io/manhunt-app/terms/</string>
+	<key>ManhuntSupportEmail</key>
+	<string>support@manhunt.pivotlattice.app</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>TagUp uses the camera so a seeker can scan a hider's tag code, and may use the torch when you turn on the flashlight control.</string>
+	<key>NSLocationDefaultAccuracyReduced</key>
+	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>TagUp uses your precise location during an open hunt to enforce the play area, safe zones, and tags, and to show your position to other players under the game rules (including safety alerts). Location stays active for that hunt, including when the phone is locked. TagUp does not request Always access.</string>
+	<key>NSNearbyInteractionUsageDescription</key>
+	<string>TagUp uses Ultra Wideband to confirm that an Incognito pulse tag happened within a few meters.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 </dict>
 </plist>

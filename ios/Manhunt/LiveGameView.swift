@@ -160,9 +160,7 @@ struct LiveGameView: View {
                 if !store.decoyPicking && !store.demoPicking {
                     LiveControls(
                         flashlightOn: store.flashlightOn,
-                        onToggleFlashlight: store.toggleFlashlight,
-                        onTapSpeaker: store.tapVoicePlaceholder,
-                        onTapMic: store.tapVoicePlaceholder
+                        onToggleFlashlight: store.toggleFlashlight
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -347,7 +345,7 @@ struct LiveGameView: View {
     private var locationBlock: some View {
         banner(
             title: store.locationAccuracy == .denied ? "Location is off" : "Precise location is off",
-            detail: "Allow precise location while you play. Manhunt never asks for Always.",
+            detail: "Allow precise location while you play. TagUp never asks for Always.",
             tint: HuntColor.danger,
             actionTitle: "Open Settings",
             action: { AppSettings.open() }

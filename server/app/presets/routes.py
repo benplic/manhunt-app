@@ -13,7 +13,7 @@ async def list_presets() -> list[dict]:
     return [
         {
             "id": CLASSIC_ID,
-            "name": "Classic Manhunt",
+            "name": "Classic manhunt",
             "blurb": CLASSIC_BLURB,
             "family": "short_term",
             "modules": CLASSIC_MODULES,

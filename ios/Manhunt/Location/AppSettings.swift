@@ -1,7 +1,7 @@
 import UIKit
 
 /// Opens this app's page in Settings. The location banner uses it when
-/// permission or precise accuracy is off. Manhunt never requests Always.
+/// permission or precise accuracy is off. TagUp never requests Always.
 enum AppSettings {
     @MainActor
     static var url: URL? {

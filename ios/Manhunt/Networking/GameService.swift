@@ -5,7 +5,7 @@ protocol GameService: AnyObject {
     var joinCalls: Int { get }
 
     func signIn(displayName: String, installationId: String, age: Int) async throws -> AuthOut
-    func signInWithApple(identityToken: String, displayName: String?) async throws -> AuthOut
+    func signInWithApple(identityToken: String, displayName: String?, age: Int) async throws -> AuthOut
     func me() async throws -> UserDTO
     func deleteAccount() async throws
     func registerDeviceToken(_ token: String) async throws

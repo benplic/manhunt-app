@@ -646,7 +646,7 @@ class GameService:
                     notifier.notify(
                         player.player_id,
                         "Game starting",
-                        "The hunt is starting. Open Manhunt.",
+                        "The hunt is starting. Open TagUp.",
                         {
                             "game_id": str(game_id),
                             "device_token": token_row.token if token_row else None,
@@ -1273,7 +1273,7 @@ class GameService:
             token_row = await session.get(DeviceToken, member.user_id)
             notifier.notify(
                 member.user_id,
-                "Manhunt invite",
+                "TagUp invite",
                 f"Join with code {row.join_code}.",
                 {
                     "game_id": str(game_id),

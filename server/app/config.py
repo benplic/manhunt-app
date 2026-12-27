@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     manhunt_database_url: str = "postgresql+psycopg://manhunt:manhunt@127.0.0.1:5432/manhunt"
     manhunt_session_signing_key: str = "dev-session-signing-key-change-me"
     manhunt_qr_signing_key: str = "dev-qr-signing-key-change-me"
-    manhunt_apple_audience: str = "app.manhunt.ios"
+    manhunt_apple_audience: str = "app.tagup.ios"
     manhunt_dev_auth: bool = False
     # Shared party secret for POST /v1/auth/dev. Required when that route is
     # on in the home profile, which home-server.sh publishes through a tunnel.
@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     manhunt_apns_key: str = ""
     manhunt_apns_key_id: str = ""
     manhunt_apns_team_id: str = ""
-    manhunt_apns_bundle_id: str = "app.manhunt.ios"
+    manhunt_apns_bundle_id: str = "app.tagup.ios"
     manhunt_apns_production: bool = False
     manhunt_demo_controls: bool | None = None
     # Origin printed on invite links. This host serves the browser client.
@@ -96,6 +96,11 @@ class Settings(BaseSettings):
             raise DevAuthMisconfigured(
                 "MANHUNT_DEV_AUTH cannot be true when MANHUNT_ENV is "
                 f"{self.manhunt_env}. Use Sign in with Apple instead."
+            )
+        if self.manhunt_name_sign_in and self.manhunt_env in {"azure", "prod"}:
+            raise DevAuthMisconfigured(
+                "MANHUNT_NAME_SIGN_IN cannot be true when MANHUNT_ENV is "
+                f"{self.manhunt_env}."
             )
         if self.manhunt_env not in _EXPOSED_ENVS:
             return

@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SignIn } from './SignIn'
 
 const signInDev = vi.fn()
+const signInApple = vi.fn()
 
 vi.mock('../api/auth', () => ({
   signInDev: (...args: unknown[]) => signInDev(...args),
+  signInApple: (...args: unknown[]) => signInApple(...args),
   TooYoungError: class TooYoungError extends Error {
     constructor() {
-      super('Manhunt is not available for people under 13.')
+      super('TagUp is not available for people under 13.')
       this.name = 'TooYoungError'
     }
   },
@@ -25,6 +27,8 @@ describe('SignIn screen', () => {
     render(<SignIn onSignedIn={() => undefined} />)
     const privacy = screen.getByRole('link', { name: /privacy/i })
     expect(privacy).toHaveAttribute('href', 'https://benplic.github.io/manhunt-app/')
+    const terms = screen.getByRole('link', { name: /terms/i })
+    expect(terms).toHaveAttribute('href', 'https://benplic.github.io/manhunt-app/terms/')
     const support = screen.getByRole('link', { name: /support/i })
     expect(support).toHaveAttribute('href', 'mailto:support@manhunt.pivotlattice.app')
   })

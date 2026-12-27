@@ -43,7 +43,7 @@ export function JoinScan({ onCode, onClose, injectScan = null }: Props) {
     }
     const code = parseJoinPayload(raw)
     if (code.length !== 6) {
-      setError('That QR is not a Manhunt join code.')
+      setError('That QR is not a TagUp join code.')
       return
     }
     doneRef.current = true
