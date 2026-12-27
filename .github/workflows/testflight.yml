@@ -72,6 +72,27 @@ jobs:
           echo "PROFILE_NAME=$NAME" >> "$GITHUB_ENV"
           rm -f "$RUNNER_TEMP/dist.p12"
 
+      - name: Select Xcode 26.2 or later when installed
+        run: |
+          set -euo pipefail
+          # Declared Age Range ships in the iOS 26 SDK. The store binary must
+          # be archived with Xcode 26.2+; fail if that toolchain is missing.
+          if [ -d /Applications/Xcode_26.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.2.app
+          elif [ -d /Applications/Xcode_26.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.app
+          fi
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          python3 - << PY
+          import sys
+          sdk = "$sdk"
+          major = int(sdk.split(".")[0])
+          if major < 26:
+              print(f"Need iOS 26 SDK for Declared Age Range; found {sdk}", file=sys.stderr)
+              sys.exit(1)
+          PY
+
       - name: Archive
         working-directory: ios
         env:
@@ -86,7 +107,7 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGNING_REQUIRED=YES \
-            DEVELOPMENT_TEAM=H366S3X2VW \
+            DEVELOPMENT_TEAM=4WD39F62FH \
             PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
             CODE_SIGN_IDENTITY="Apple Distribution"
 
@@ -109,12 +130,12 @@ jobs:
             <key>signingStyle</key>
             <string>manual</string>
             <key>teamID</key>
-            <string>H366S3X2VW</string>
+            <string>4WD39F62FH</string>
             <key>uploadSymbols</key>
             <true/>
             <key>provisioningProfiles</key>
             <dict>
-              <key>app.manhunt.ios</key>
+              <key>app.tagup.ios</key>
               <string>${PROFILE_NAME}</string>
             </dict>
           </dict>

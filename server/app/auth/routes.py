@@ -24,6 +24,7 @@ class DevAuthIn(BaseModel):
 class AppleAuthIn(BaseModel):
     identity_token: str
     display_name: str | None = None
+    age: int | None = Field(default=None, ge=0, le=120)
 
 
 class RefreshIn(BaseModel):
@@ -98,7 +99,7 @@ def bind_auth_routes(get_session, get_settings, current_user):
         if body.age < 13:
             raise ApiError(
                 ErrorCode.TOO_YOUNG,
-                "Manhunt is not available for people under 13.",
+                "TagUp is not available for people under 13.",
                 status_code=403,
             )
         assert_display_name_allowed(body.display_name)
@@ -137,7 +138,12 @@ def bind_auth_routes(get_session, get_settings, current_user):
         sub = await verify_apple_token(body.identity_token, settings.manhunt_apple_audience)
         user = await session.scalar(select(User).where(User.apple_sub == sub))
         if user is None:
-            # TODO: require age on Apple auth when Sign in with Apple ships (Apple plan).
+            if body.age is None or body.age < 13:
+                raise ApiError(
+                    ErrorCode.TOO_YOUNG,
+                    "TagUp is not available for people under 13.",
+                    status_code=403,
+                )
             name = normalize_display_name((body.display_name or "Player").strip() or "Player")
             assert_display_name_allowed(name)
             user = User(apple_sub=sub, display_name=name)

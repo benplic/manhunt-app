@@ -36,7 +36,7 @@ enum RulePreset: String, CaseIterable, Identifiable {
     var blurb: String {
         switch self {
         case .quick: "Quick: 15 min round, 30 s head start, 40 s pings."
-        case .standard: "Standard: Classic Manhunt defaults."
+        case .standard: "Standard: Classic manhunt defaults."
         case .bigPark: "Big park: 60 min round, 3 min head start, 2 min pings."
         }
     }

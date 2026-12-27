@@ -48,10 +48,10 @@ final class AppStore {
     var lastError: AppError?
     var arenas: [Arena] = []
     var presets: [(id: String, name: String)] = [
-        ("classic", "Classic Manhunt"),
+        ("classic", "Classic manhunt"),
         ("incognito", "Incognito"),
     ]
-    var homeRoute: HomeRoute = .families
+    var homeRoute: HomeRoute = .shortTermSubmodes
     /// Built-in preset id chosen on the home submode list; used when opening the lobby.
     var createPresetID = HomeSubmode.classic.presetID
     var displayName = ""
@@ -249,12 +249,12 @@ final class AppStore {
     static let ageYearsKey = "manhunt.ageYears"
     /// When true, access/refresh tokens stay in the Keychain across launches until Sign out.
     static let rememberSignInKey = "manhunt.rememberSignIn"
-    static let tooYoungNote = "Manhunt is not available for people under 13."
+    static let tooYoungNote = "TagUp is not available for people under 13."
     static let nameBlockedNote = "That display name is not allowed."
     static let safetyAcknowledgedKey = "manhunt.hasAcknowledgedSafety"
     static let safetyDisclaimerCopy =
         "Play only where it is legal and safe. You are responsible for your surroundings. "
-        + "Manhunt is not for reckless use on public roads or anywhere you could hurt yourself or others."
+        + "TagUp is not for reckless use on public roads or anywhere you could hurt yourself or others."
 
     var hasAcknowledgedSafety: Bool {
         defaults.bool(forKey: Self.safetyAcknowledgedKey)
@@ -445,6 +445,13 @@ final class AppStore {
 
     static func privacyPolicyURL() -> URL? {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "ManhuntPrivacyPolicyURL") as? String,
+              let url = URL(string: raw)
+        else { return nil }
+        return url
+    }
+
+    static func termsURL() -> URL? {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "ManhuntTermsURL") as? String,
               let url = URL(string: raw)
         else { return nil }
         return url
@@ -655,7 +662,7 @@ final class AppStore {
         fake?.signInSync(name)
         session = Session(displayName: name, token: "preview")
         displayName = name
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
         screen = .home
         Task { await registerPendingDeviceTokenIfNeeded() }
     }
@@ -690,36 +697,87 @@ final class AppStore {
             return
         }
         persistStoredAge(age)
-        if let fake {
-            fake.signInSync(displayName)
-            session = Session(displayName: displayName, token: "fake")
-            homeRoute = .families
-            withAnimation(.snappy(duration: 0.35)) {
-                screen = .home
-            }
-            Task { await registerPendingDeviceTokenIfNeeded() }
-            return
+        if fake == nil {
+            note = WakeCopy.message
         }
-        note = WakeCopy.message
-        Task { await signInRemote() }
+        Task { await finishSignInAfterStoreAge(kind: .dev) }
     }
 
     func signInWithApple(identityToken: String) {
         lastError = nil
+        note = nil
         defaults.set(serverURL, forKey: Self.serverURLKey)
-        if let fake {
-            Task {
-                _ = try? await fake.signInWithApple(identityToken: identityToken, displayName: displayName)
-                await registerPendingDeviceTokenIfNeeded()
-            }
-            session = Session(displayName: displayName, token: "fake")
-            withAnimation(.snappy(duration: 0.35)) {
-                screen = .home
-            }
+        defaults.set(rememberSignIn, forKey: Self.rememberSignInKey)
+        guard let age = Self.parseAgeYears(ageYears) else {
+            note = "Enter your age as a number."
             return
         }
-        note = WakeCopy.message
-        Task { await signInRemoteApple(identityToken: identityToken) }
+        if age < 13 {
+            note = Self.tooYoungNote
+            return
+        }
+        if !DisplayNameRules.isAllowed(displayName) {
+            note = Self.nameBlockedNote
+            return
+        }
+        persistStoredAge(age)
+        if fake == nil {
+            note = WakeCopy.message
+        }
+        Task { await finishSignInAfterStoreAge(kind: .apple(identityToken)) }
+    }
+
+    private enum PendingSignIn {
+        case dev
+        case apple(String)
+    }
+
+    /// Store age category wins over typed age when the App Store shares it.
+    private func finishSignInAfterStoreAge(kind: PendingSignIn) async {
+        if fake == nil {
+            switch await StoreAgeRange.evaluate() {
+            case .under13:
+                note = Self.tooYoungNote
+                return
+            case .sharingRequired:
+                note = "Share your App Store age range to play. TagUp is 13+."
+                return
+            case .allow, .unavailable:
+                break
+            }
+        }
+        switch kind {
+        case .dev:
+            if let fake {
+                fake.signInSync(displayName)
+                session = Session(displayName: displayName, token: "fake")
+                homeRoute = .shortTermSubmodes
+                withAnimation(.snappy(duration: 0.35)) {
+                    screen = .home
+                }
+                Task { await registerPendingDeviceTokenIfNeeded() }
+                return
+            }
+            note = WakeCopy.message
+            await signInRemote()
+        case let .apple(identityToken):
+            if let fake {
+                let age = Self.parseAgeYears(ageYears) ?? 0
+                _ = try? await fake.signInWithApple(
+                    identityToken: identityToken,
+                    displayName: displayName,
+                    age: age
+                )
+                await registerPendingDeviceTokenIfNeeded()
+                session = Session(displayName: displayName, token: "fake")
+                withAnimation(.snappy(duration: 0.35)) {
+                    screen = .home
+                }
+                return
+            }
+            note = WakeCopy.message
+            await signInRemoteApple(identityToken: identityToken)
+        }
     }
 
     /// Best-effort last ping when the hunt is backgrounded or the host ends it.
@@ -773,11 +831,6 @@ final class AppStore {
         } catch {
             note = "Could not turn off flashlight."
         }
-    }
-
-    func tapVoicePlaceholder() {
-        // TODO: replace with live radio mute / push-to-talk once audio transport is implemented.
-        note = "Voice is coming soon."
     }
 
     func sendFix(from location: CLLocation, isFinal: Bool, battery: Float? = nil) {
@@ -1003,7 +1056,7 @@ final class AppStore {
         joinDraft = ""
         joinMessage = nil
         note = nil
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
         alerts.reset()
         seenBannerIDs = []
         clearTagAnnouncements()
@@ -1034,7 +1087,7 @@ final class AppStore {
         scopePulseFrozenHeading = nil
         pingPulse = nil
         screen = .home
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
         note = nil
         alerts.reset()
         seenBannerIDs = []
@@ -1046,15 +1099,11 @@ final class AppStore {
         }
     }
     func openHomeFamilies() {
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
     }
 
     func openShortTermFamily() {
         homeRoute = .shortTermSubmodes
-    }
-
-    func openLongTermFamily() {
-        homeRoute = .longTermSubmodes
     }
 
     /// Short-term submode → arena + ruleset create screen.
@@ -1841,6 +1890,12 @@ final class AppStore {
         if isSavingArena { return }
         let trimmed = editor.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? "New arena" : trimmed
+        if !DisplayNameRules.isAllowed(name) {
+            let text = Self.nameBlockedNote
+            editor.notice = text
+            note = text
+            return
+        }
         let prepared = editor.preparedForSave()
         if !prepared.blocking.isEmpty {
             let text = issueCopy(prepared.blocking[0])
@@ -1915,6 +1970,10 @@ final class AppStore {
     func renameArena(id: UUID, to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, var arena = arenas.first(where: { $0.id == id }) else { return }
+        guard DisplayNameRules.isAllowed(trimmed) else {
+            note = Self.nameBlockedNote
+            return
+        }
         arena.name = trimmed
         Task {
             do {
@@ -2909,7 +2968,7 @@ final class AppStore {
             let token = live?.token ?? keychain.readToken() ?? ""
             session = Session(displayName: user.displayName, token: token)
             displayName = user.displayName
-            homeRoute = .families
+            homeRoute = .shortTermSubmodes
             if screen == .signedOut {
                 withAnimation(.snappy(duration: 0.35)) {
                     screen = .home
@@ -2975,14 +3034,22 @@ final class AppStore {
     private func signInRemoteApple(identityToken: String) async {
         live?.updateBaseURL(URL(string: serverURL) ?? URL(string: "http://localhost:8000")!)
         do {
+            guard let age = resolvedAgeForAuth() else {
+                note = "Enter your age as a number."
+                return
+            }
             let auth = try await service.signInWithApple(
                 identityToken: identityToken,
-                displayName: displayName
+                displayName: displayName,
+                age: age
             )
             await finishRemoteAuth(auth)
+        } catch let error as ServiceError where error.code == .tooYoung || error.code == .nameBlocked {
+            lastError = .service(error.code)
+            note = error.message
         } catch {
             lastError = .unreachable
-            note = "Is the home server running? Could not reach \(serverURL)."
+            note = "Could not reach \(serverURL)."
         }
     }
 
@@ -2993,7 +3060,7 @@ final class AppStore {
         }
         session = Session(displayName: auth.user.displayName, token: auth.accessToken)
         displayName = auth.user.displayName
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
         note = nil
         if let loaded = try? await service.arenas() { arenas = loaded }
         withAnimation(.snappy(duration: 0.35)) {

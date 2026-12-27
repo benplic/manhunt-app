@@ -163,95 +163,28 @@ struct HomeView: View {
 
     @ViewBuilder
     private var homePlaySection: some View {
-        switch store.homeRoute {
-        case .families:
-            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
-                Text(HomeCopy.chooseGameTitle)
-                    .font(HuntFont.title(28))
-                    .foregroundStyle(HuntColor.paper)
-                    .accessibilityIdentifier("home-choose-game")
-                Text(HomeCopy.chooseGameBlurb)
-                    .font(.subheadline)
-                    .foregroundStyle(HuntColor.muted)
-                playableModeCard(
-                    title: HomeCopy.shortTermTitle,
-                    blurb: HomeCopy.shortTermBlurb,
-                    identifier: "home-short-term",
-                    staggerIndex: 0,
-                    action: store.openShortTermFamily
-                )
-                playableModeCard(
-                    title: HomeCopy.longTermTitle,
-                    blurb: HomeCopy.longTermBlurb,
-                    identifier: "home-long-term",
-                    staggerIndex: 1,
-                    action: store.openLongTermFamily
-                )
-            }
-        case .shortTermSubmodes:
-            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
-                homeSubmodeHeader(
-                    title: HomeCopy.shortTermTitle,
-                    back: store.openHomeFamilies
-                )
-                playableModeCard(
-                    title: HomeCopy.classicTitle,
-                    blurb: HomeCopy.classicBlurb,
-                    identifier: "submode-classic",
-                    staggerIndex: 0,
-                    action: { store.beginCreate(submode: .classic) }
-                )
-                playableModeCard(
-                    title: HomeCopy.incognitoTitle,
-                    blurb: HomeCopy.incognitoBlurb,
-                    identifier: "submode-incognito",
-                    staggerIndex: 1,
-                    action: { store.beginCreate(submode: .incognito) }
-                )
-                comingSoonModeCard(
-                    title: HomeCopy.ctfTitle,
-                    blurb: HomeCopy.ctfBlurb,
-                    identifier: "submode-ctf-coming-soon",
-                    staggerIndex: 2
-                )
-            }
-        case .longTermSubmodes:
-            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
-                homeSubmodeHeader(
-                    title: HomeCopy.longTermTitle,
-                    back: store.openHomeFamilies
-                )
-                comingSoonModeCard(
-                    title: HomeCopy.seniorAssassinTitle,
-                    blurb: HomeCopy.seniorAssassinBlurb,
-                    identifier: "submode-senior-assassin-coming-soon",
-                    staggerIndex: 0
-                )
-                comingSoonModeCard(
-                    title: HomeCopy.collegeGameTitle,
-                    blurb: HomeCopy.collegeGameBlurb,
-                    identifier: "submode-college-game-coming-soon",
-                    staggerIndex: 1
-                )
-            }
-        }
-    }
-
-    private func homeSubmodeHeader(title: String, back: @escaping () -> Void) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: HuntSpacing.sm) {
-            Button(action: back) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .background(HuntColor.inkRaised, in: Circle())
-            }
-            .buttonStyle(.huntPress)
-            .accessibilityLabel("Back")
-            .accessibilityIdentifier("home-submodes-back")
-            Text(title)
+        VStack(alignment: .leading, spacing: HuntSpacing.sm) {
+            Text(HomeCopy.chooseGameTitle)
                 .font(HuntFont.title(28))
                 .foregroundStyle(HuntColor.paper)
-            Spacer(minLength: 0)
+                .accessibilityIdentifier("home-choose-game")
+            Text(HomeCopy.chooseGameBlurb)
+                .font(.subheadline)
+                .foregroundStyle(HuntColor.muted)
+            playableModeCard(
+                title: HomeCopy.classicTitle,
+                blurb: HomeCopy.classicBlurb,
+                identifier: "submode-classic",
+                staggerIndex: 0,
+                action: { store.beginCreate(submode: .classic) }
+            )
+            playableModeCard(
+                title: HomeCopy.incognitoTitle,
+                blurb: HomeCopy.incognitoBlurb,
+                identifier: "submode-incognito",
+                staggerIndex: 1,
+                action: { store.beginCreate(submode: .incognito) }
+            )
         }
     }
 
@@ -263,41 +196,24 @@ struct HomeView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            modeCardLabel(title: title, blurb: blurb, comingSoon: false)
+            modeCardLabel(title: title, blurb: blurb)
         }
         .buttonStyle(.huntPress(.medium))
         .huntStagger(index: staggerIndex, reduceMotion: reduceMotion)
         .accessibilityIdentifier(identifier)
     }
 
-    private func comingSoonModeCard(
-        title: String,
-        blurb: String,
-        identifier: String,
-        staggerIndex: Int
-    ) -> some View {
-        modeCardLabel(title: title, blurb: blurb, comingSoon: true)
-            .huntStagger(index: staggerIndex, reduceMotion: reduceMotion)
-            .accessibilityIdentifier(identifier)
-    }
-
-    private func modeCardLabel(title: String, blurb: String, comingSoon: Bool) -> some View {
+    private func modeCardLabel(title: String, blurb: String) -> some View {
         Card {
             VStack(alignment: .leading, spacing: HuntSpacing.xs) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title)
                         .font(.headline)
-                        .foregroundStyle(comingSoon ? HuntColor.muted : HuntColor.paper)
+                        .foregroundStyle(HuntColor.paper)
                     Spacer(minLength: 8)
-                    if comingSoon {
-                        Text(HomeCopy.comingSoon)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(HuntColor.muted.opacity(0.85))
-                    } else {
-                        Image(systemName: "chevron.right")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(HuntColor.signal)
-                    }
+                    Image(systemName: "chevron.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(HuntColor.signal)
                 }
                 Text(blurb)
                     .font(.subheadline)
@@ -305,7 +221,6 @@ struct HomeView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .opacity(comingSoon ? 0.72 : 1)
     }
 
     private func sectionTitle(_ title: String) -> some View {

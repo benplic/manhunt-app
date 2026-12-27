@@ -179,7 +179,7 @@ def classic_preset(
                     status_code=422,
                 )
             modules[module_id].update(fields)
-    return {"id": CLASSIC_ID, "name": "Classic Manhunt", "modules": modules}
+    return {"id": CLASSIC_ID, "name": "Classic manhunt", "modules": modules}
 
 
 def validate_rule_edits(overrides: dict[str, dict[str, Any]]) -> None:

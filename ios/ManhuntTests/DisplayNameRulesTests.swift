@@ -11,6 +11,11 @@ final class DisplayNameRulesTests: XCTestCase {
     }
 
     func testBlockedTokenIsWholeWord() {
-        XCTAssertTrue(DisplayNameRules.isAllowed("retarded")) // not the blocked token "retard"
+        XCTAssertFalse(DisplayNameRules.isAllowed("retarded"))
+        XCTAssertTrue(DisplayNameRules.isAllowed("retardation"))
+    }
+
+    func testLeetspeakRejected() {
+        XCTAssertFalse(DisplayNameRules.isAllowed("r3tard"))
     }
 }

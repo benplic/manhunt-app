@@ -71,10 +71,10 @@ final class LiveGameService: GameService {
         return auth
     }
 
-    func signInWithApple(identityToken: String, displayName: String?) async throws -> AuthOut {
+    func signInWithApple(identityToken: String, displayName: String?, age: Int) async throws -> AuthOut {
         let auth: AuthOut = try await client.post(
             "/v1/auth/apple",
-            body: AppleAuthBody(identityToken: identityToken, displayName: displayName)
+            body: AppleAuthBody(identityToken: identityToken, displayName: displayName, age: age)
         )
         client.token = auth.accessToken
         refreshToken = auth.refreshToken

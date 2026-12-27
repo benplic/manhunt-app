@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ApiError } from '../api/client'
 import { deleteAccount } from '../api/auth'
-import { PRIVACY_URL, SUPPORT_EMAIL } from '../api/legal'
+import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../api/legal'
 import { SessionExpiredError, withAuthRetry } from '../api/session'
 import {
   anonymizedName,
@@ -64,6 +64,11 @@ export function Account({ onClose, onSignedOut }: Props) {
         <p>
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer">
             Privacy policy
+          </a>
+        </p>
+        <p>
+          <a href={TERMS_URL} target="_blank" rel="noreferrer">
+            Terms of use
           </a>
         </p>
         <p>

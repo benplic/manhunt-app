@@ -126,7 +126,7 @@ iOS 18, Swift 5, no Swift packages. Sources under `ios/Manhunt/` and `ios/Manhun
 
 The app never requests Always location. When In Use, precise location, during a game. Background updates use the location background mode.
 
-Debug shows Server URL and may allow local and arbitrary HTTP so a tunnel-less LAN host works. Release hides Server URL, bakes `MANHUNT_API_BASE_URL`, and does not allow arbitrary loads. Home key (`MANHUNT_DEV_AUTH_SECRET`) is stored in the Keychain. Sign in with Apple stays hidden until the paid Apple team is on `app.manhunt.ios`.
+Debug shows Server URL and may allow local and arbitrary HTTP so a tunnel-less LAN host works. Release hides Server URL, bakes `MANHUNT_API_BASE_URL`, and does not allow arbitrary loads. Home key (`MANHUNT_DEV_AUTH_SECRET`) is stored in the Keychain for Debug home hosts. Release sign-in is Sign in with Apple. Declared Age Range is requested on iOS 26+ when the SDK provides it.
 
 ### Web
 
@@ -276,6 +276,14 @@ Scott reported that in MERC42 tapping to assign hider/seeker left some rows blan
 - Because the host cannot see roles, tap-to-cycle on a hidden row is refused on iOS (blank role is `null`). Randomize roles is the way to assign.
 - Every random shuffle bumps `roles_shuffle_seq` in the view. Host and players both get a solid "Roles shuffled" banner (with their own role unless FFA/ring) and a haptic while in the lobby.
 - The `vX (build)` label shows on Home and on sign-in. The build number is the git commit count, stamped into the built Info.plist by the Run Script phase `ios/scripts/set-build-number.sh` (so it rises with each commit; uncommitted edits show the last commit's number). `CURRENT_PROJECT_VERSION` in `project.pbxproj` is only the fallback when git is missing or the clone is shallow. The TestFlight workflow checks out full history for this reason.
+
+### 2026-12-27 — TagUp App Store MVP identity
+
+App Store product title **TagUp** (game mode id stays lowercase **manhunt**). iOS bundle id **`app.tagup.ios`**, test target **`app.tagup.ios.tests`**. Signing team **PivotLattice LLC** (`4WD39F62FH`). Sign in with Apple audience **`app.tagup.ios`**. Release ships only short-term **Classic manhunt** and **Incognito**; other modes and voice stubs are hidden. Public production host target is **Azure Container Apps** (not a home tunnel); swap `MANHUNT_API_BASE_URL` / `VITE_API_BASE_URL` after first deploy per `infra/AZURE_ORIGIN.md`. Human handoff checklist: `docs/agent/tagup-app-store-handoff.md`.
+
+### 2026-12-27 — US App Store including Texas
+
+Scott: the TagUp App Store listing will be available in all of the United States, including Texas, and probably not anywhere else yet. Texas SB 2420 therefore applies. The iOS app must request the App Store age category through Declared Age Range when that API is available, refuse under-13 store categories, and keep the typed 13+ gate for older OS versions and for web.
 
 ## Not settled
 

@@ -5,7 +5,7 @@ let memoryAcked = false
 
 export const SAFETY_DISCLAIMER_COPY =
   'Play only where it is legal and safe. You are responsible for your surroundings. ' +
-  'Manhunt is not for reckless use on public roads or anywhere you could hurt yourself or others.'
+  'TagUp is not for reckless use on public roads or anywhere you could hurt yourself or others.'
 
 export function needsSafetyDisclaimer(): boolean {
   if (memoryAcked) {

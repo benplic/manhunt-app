@@ -905,8 +905,6 @@ final class LiveHudAndPresetsTests: XCTestCase {
         XCTAssertFalse(brokenStore.flashlightOn)
         XCTAssertEqual(brokenStore.note, TorchError.unavailable.localizedDescription)
 
-        brokenStore.tapVoicePlaceholder()
-        XCTAssertEqual(brokenStore.note, "Voice is coming soon.")
     }
 
     func testRevealPaletteIsStableAndNotAZoneColor() {

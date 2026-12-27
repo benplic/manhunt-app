@@ -16,6 +16,13 @@ struct AccountView: View {
                         .accessibilityIdentifier("account-privacy-link")
                     }
 
+                    if let url = AppStore.termsURL() {
+                        Link(destination: url) {
+                            accountRow(title: "Terms of use", systemImage: "doc.text")
+                        }
+                        .accessibilityIdentifier("account-terms-link")
+                    }
+
                     if let url = AppStore.supportMailURL() {
                         Link(destination: url) {
                             accountRow(title: "Email support", systemImage: "envelope")

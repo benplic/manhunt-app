@@ -74,7 +74,7 @@ final class FakeGameService: GameService {
         if age < 13 {
             throw ServiceError(
                 code: .tooYoung,
-                message: "Manhunt is not available for people under 13."
+                message: "TagUp is not available for people under 13."
             )
         }
         if !DisplayNameRules.isAllowed(displayName) {
@@ -83,7 +83,13 @@ final class FakeGameService: GameService {
         return signInSync(displayName)
     }
 
-    func signInWithApple(identityToken: String, displayName: String?) async throws -> AuthOut {
+    func signInWithApple(identityToken: String, displayName: String?, age: Int) async throws -> AuthOut {
+        if age < 13 {
+            throw ServiceError(
+                code: .tooYoung,
+                message: "TagUp is not available for people under 13."
+            )
+        }
         appleSignIns += 1
         _ = identityToken
         return signInSync(displayName ?? "")
@@ -505,7 +511,7 @@ final class FakeGameService: GameService {
 
     func listBuiltInPresets() async throws -> [BuiltInPresetDTO] {
         [
-            BuiltInPresetDTO(id: "classic", name: "Classic Manhunt", blurb: nil, family: "short_term", modules: [:]),
+            BuiltInPresetDTO(id: "classic", name: "Classic manhunt", blurb: nil, family: "short_term", modules: [:]),
             BuiltInPresetDTO(
                 id: "incognito",
                 name: "Incognito",
