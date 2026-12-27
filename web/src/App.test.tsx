@@ -154,7 +154,7 @@ describe('App rejoin', () => {
     await user.click(screen.getByRole('button', { name: /cancel rejoin/i }))
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /manhunt/i })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: /tagup/i })).toBeInTheDocument()
     })
     expect(sessionStorage.getItem('manhunt.activeGameId')).toBeNull()
   })
@@ -165,7 +165,7 @@ describe('App rejoin', () => {
 
     render(<App />)
 
-    expect(await screen.findByRole('heading', { name: /manhunt/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /tagup/i })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent(/gone or already finished/i)
     expect(sessionStorage.getItem('manhunt.activeGameId')).toBeNull()
   })

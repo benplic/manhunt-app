@@ -2,7 +2,7 @@
 
 export const SHORT_TERM_TITLE = 'Short-term games'
 
-export const CLASSIC_TITLE = 'Classic Manhunt'
+export const CLASSIC_TITLE = 'Classic manhunt'
 export const CLASSIC_BLURB = 'Run, hide, and hunt inside a drawn arena.'
 
 export const INCOGNITO_TITLE = 'Incognito'

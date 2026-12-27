@@ -25,6 +25,13 @@ def test_dev_auth_refused_in_cloud_envs(env: str) -> None:
         settings.validate_startup()
 
 
+@pytest.mark.parametrize("env", ["azure", "prod"])
+def test_name_sign_in_refused_in_cloud_envs(env: str) -> None:
+    settings = _exposed(manhunt_env=env, manhunt_dev_auth=False, manhunt_name_sign_in=True)
+    with pytest.raises(DevAuthMisconfigured):
+        settings.validate_startup()
+
+
 @pytest.mark.parametrize("env", ["local", "test"])
 def test_dev_auth_allowed_for_local_and_test(env: str) -> None:
     settings = Settings(

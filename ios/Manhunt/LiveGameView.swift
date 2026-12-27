@@ -49,7 +49,14 @@ struct LiveGameView: View {
                 glidePeople: true,
                 zoneShrink: store.zoneShrinkClock,
                 lockdownActive: lockdownActive,
-                pingIntervalS: FixFreshness.pingInterval(timers: snapshot?.timers)
+                pingIntervalS: FixFreshness.pingInterval(timers: snapshot?.timers),
+                floors: store.mapArena.floors,
+                defaultFloorId: store.mapArena.defaultFloorId,
+                overlayBaseURL: URL(string: store.serverURL),
+                reportedFloorId: Binding(
+                    get: { store.reportedFloorId },
+                    set: { store.setReportedFloorId($0) }
+                )
             )
             .ignoresSafeArea()
 
@@ -88,6 +95,16 @@ struct LiveGameView: View {
                     banner(
                         title: remaining.map { "Out of bounds · \(clock($0))" } ?? "Out of bounds",
                         detail: "Get back inside the yellow line before the penalty.",
+                        tint: HuntColor.warning
+                    )
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                }
+                if store.situation == .wrongFloor {
+                    let remaining = store.match?.snapshot.you.floor.remainingS
+                    banner(
+                        title: remaining.map { "Wrong floor · \(clock($0))" } ?? "Wrong floor",
+                        detail: "Pick the floor you are on before the penalty.",
                         tint: HuntColor.warning
                     )
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -132,6 +149,7 @@ struct LiveGameView: View {
                           store.match?.snapshot.banners.isEmpty != false,
                           store.situation != .reconnecting,
                           store.situation != .outOfBounds,
+                          store.situation != .wrongFloor,
                           !store.paused,
                           let note = store.note {
                     LiveUpdatePill(triggerKey: "note:\(note)", text: note, tone: "info")
@@ -142,9 +160,7 @@ struct LiveGameView: View {
                 if !store.decoyPicking && !store.demoPicking {
                     LiveControls(
                         flashlightOn: store.flashlightOn,
-                        onToggleFlashlight: store.toggleFlashlight,
-                        onTapSpeaker: store.tapVoicePlaceholder,
-                        onTapMic: store.tapVoicePlaceholder
+                        onToggleFlashlight: store.toggleFlashlight
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -225,7 +241,7 @@ struct LiveGameView: View {
             Button("Cancel", role: .cancel, action: store.cancelMoveSafePicker)
         }
         .onChange(of: store.situation) { _, situation in
-            if situation == .outOfBounds {
+            if situation == .outOfBounds || situation == .wrongFloor {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
             }
         }
@@ -268,7 +284,9 @@ struct LiveGameView: View {
                     showLog = true
                     Task { await store.loadTimeline() }
                 }
-                RolePill(role: store.viewingRole)
+                if RoleChrome.showsRoleLabels(huntStructure: store.match?.snapshot.huntStructure) {
+                    RolePill(role: store.viewingRole)
+                }
                 Spacer(minLength: 0)
                 SignalBarsView(health: { store.socketHealth() }, onTap: { store.explainConnection() })
                 if store.demoControlsEnabled {
@@ -327,7 +345,7 @@ struct LiveGameView: View {
     private var locationBlock: some View {
         banner(
             title: store.locationAccuracy == .denied ? "Location is off" : "Precise location is off",
-            detail: "Allow precise location while you play. Manhunt never asks for Always.",
+            detail: "Allow precise location while you play. TagUp never asks for Always.",
             tint: HuntColor.danger,
             actionTitle: "Open Settings",
             action: { AppSettings.open() }
@@ -363,7 +381,8 @@ struct LiveGameView: View {
                     role: store.viewingRole,
                     remainingS: store.match?.snapshot.phaseRemainingS,
                     spawnHolding: store.match?.snapshot.spawnLock?.holding == true,
-                    seekerOutsideSpawn: store.match?.snapshot.spawnLock?.outside == true
+                    seekerOutsideSpawn: store.match?.snapshot.spawnLock?.outside == true,
+                    incognitoPulse: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
                 ) {
                 case let .headStartWaiting(title, subtitle):
                     waitingCard(title: title, subtitle: subtitle)
@@ -380,7 +399,8 @@ struct LiveGameView: View {
                     }
                 case .activeHider:
                     if store.match?.snapshot.phase == .active,
-                       store.match?.snapshot.you.tauntEnabled != false
+                       store.match?.snapshot.you.tauntEnabled != false,
+                       !TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
                     {
                         let wait = store.match?.snapshot.you.tauntCooldownS ?? 0
                         Button(action: store.taunt) {

@@ -1,6 +1,7 @@
 from app.engine.modules.base import BaseModule
 from app.engine.modules.blown_cover import BlownCoverModule
 from app.engine.modules.effects import EffectsModule
+from app.engine.modules.floors import FloorsModule
 from app.engine.modules.head_start import HeadStartModule
 from app.engine.modules.hot_cold import HotColdModule
 from app.engine.modules.points import PointsModule
@@ -22,6 +23,7 @@ MODULE_TYPES: dict[str, type[BaseModule]] = {
     "tag_policy": TagPolicyModule,
     "zone_policy": ZonePolicyModule,
     "zone_shrink": ZoneShrinkModule,
+    "floors": FloorsModule,
     "signal_loss": SignalLossModule,
     "win": WinModule,
     "effects": EffectsModule,

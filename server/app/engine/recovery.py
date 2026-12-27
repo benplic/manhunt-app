@@ -149,6 +149,13 @@ def _apply(session: GameSession, item: dict[str, Any]) -> None:
     elif kind == "end":
         session.end(str(payload.get("reason", "")), winner=str(payload.get("winner", "none")))
     elif kind == "location":
+        floor_kw: dict[str, object] = {}
+        if "floor_id" in payload:
+            floor_kw["floor_id"] = str(payload["floor_id"])
+            floor_kw["apply_floor_id"] = True
+        if "rel_alt_m" in payload:
+            floor_kw["rel_alt_m"] = float(payload["rel_alt_m"])
+            floor_kw["apply_rel_alt_m"] = True
         session.record_location(
             UUID(str(payload["player_id"])),
             LocationReading(
@@ -159,6 +166,7 @@ def _apply(session: GameSession, item: dict[str, Any]) -> None:
                 battery=payload.get("battery"),
                 flag=str(payload.get("flag", "normal")),
             ),
+            **floor_kw,
         )
     elif kind == "tag":
         session.claim_tag(

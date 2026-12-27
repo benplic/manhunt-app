@@ -220,10 +220,12 @@ struct AppleAuthBody: Encodable {
     var identityToken: String
     var displayName: String?
     var nonce: String
+    var age: Int?
     enum CodingKeys: String, CodingKey {
         case identityToken = "identity_token"
         case displayName = "display_name"
         case nonce
+        case age
     }
 }
 

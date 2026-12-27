@@ -1,4 +1,5 @@
-// Azure Container Apps consumption, minReplicas 0, Postgres Flexible B1ms always on.
+// Azure Container Apps consumption. Prod sets minReplicas 1 for the store window.
+// Postgres Flexible B1ms stays always on.
 // Images come from GHCR. Secrets land in Key Vault and are referenced, never copied.
 
 targetScope = 'resourceGroup'
@@ -23,6 +24,9 @@ param databaseUrl string = ''
 param apnsKey string = ''
 param apnsKeyId string = ''
 param apnsTeamId string = ''
+param appleAudience string = 'app.tagup.ios'
+param corsOrigins string = 'https://manhunt-app.pages.dev'
+param webOrigin string = 'https://manhunt-app.pages.dev'
 
 var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 var composedDbUrl = 'postgresql+psycopg://${postgresAdminLogin}:${postgresAdminPassword}@${postgres.properties.fullyQualifiedDomainName}:5432/postgres?sslmode=require'
@@ -106,6 +110,15 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview'
   dependsOn: [
     postgresDnsLink
   ]
+}
+
+resource postgresFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-12-01-preview' = {
+  parent: postgres
+  name: 'AllowAzureServices'
+  properties: {
+    startIpAddress: '0.0.0.0'
+    endIpAddress: '0.0.0.0'
+  }
 }
 
 resource log 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
@@ -204,6 +217,12 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'MANHUNT_APNS_KEY', secretRef: 'apns-key' }
             { name: 'MANHUNT_APNS_KEY_ID', value: apnsKeyId }
             { name: 'MANHUNT_APNS_TEAM_ID', value: apnsTeamId }
+            { name: 'MANHUNT_APNS_BUNDLE_ID', value: appleAudience }
+            { name: 'MANHUNT_APPLE_AUDIENCE', value: appleAudience }
+            { name: 'MANHUNT_CORS_ORIGINS', value: corsOrigins }
+            { name: 'MANHUNT_WEB_ORIGIN', value: webOrigin }
+            { name: 'MANHUNT_NAME_SIGN_IN', value: 'false' }
+            { name: 'MANHUNT_SELF_PING_URL', value: 'https://${app.properties.configuration.ingress.fqdn}/v1/healthz' }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
           ]
         }

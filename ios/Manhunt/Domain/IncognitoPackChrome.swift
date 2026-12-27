@@ -8,14 +8,8 @@ enum IncognitoPackChrome {
         ("assigned_targets", "Assigned targets"),
     ]
 
-    static let mapModeOptions: [(value: String, label: String)] = [
-        ("dark", "Dark"),
-        ("quiet", "Quiet classic"),
-        ("full", "Full classic"),
-    ]
-
     static let huntStructureValues = huntStructureOptions.map(\.value)
-    static let mapModeValues = mapModeOptions.map(\.value)
+    static let mapModeValues = ["dark"]
 
     static func huntStructure(in modules: [VisualModule]) -> String {
         enumValue(moduleID: "roles", rowID: "hunt_structure", in: modules) ?? "teams"

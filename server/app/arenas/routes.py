@@ -6,16 +6,19 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.arena_labels import assert_arena_labels
 from app.db.models import ArenaRow
 from app.engine.arena import arena_from_dict, arena_to_dict, clip_arena, validate_arena
 from app.errors import ApiError, ErrorCode
 
 
 class ArenaIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=40)
     boundary: list[dict[str, float]] = Field(default_factory=list)
     boundary_circle: dict[str, Any] | None = None
     zones: list[dict[str, Any]] = []
+    floors: list[dict[str, Any]] = Field(default_factory=list)
+    default_floor_id: str | None = None
 
 
 def bind_arena_routes(get_session, current_user):
@@ -40,8 +43,9 @@ def bind_arena_routes(get_session, current_user):
         user=Depends(current_user),
     ) -> dict:
         data = _clip_payload(_body_data(body))
+        arena_name = assert_arena_labels(data, body.name)
         _validate(data)
-        row = ArenaRow(owner_id=user.id, name=body.name, data=data)
+        row = ArenaRow(owner_id=user.id, name=arena_name, data=data)
         session.add(row)
         await session.commit()
         await session.refresh(row)
@@ -65,8 +69,9 @@ def bind_arena_routes(get_session, current_user):
     ) -> dict:
         row = await _owned(session, user.id, arena_id)
         data = _clip_payload(_body_data(body))
+        arena_name = assert_arena_labels(data, body.name)
         _validate(data)
-        row.name = body.name
+        row.name = arena_name
         row.data = data
         row.version += 1
         await session.commit()
@@ -92,6 +97,8 @@ def _body_data(body: ArenaIn) -> dict:
         "boundary": body.boundary,
         "boundary_circle": body.boundary_circle,
         "zones": body.zones,
+        "floors": body.floors,
+        "default_floor_id": body.default_floor_id,
     }
 
 

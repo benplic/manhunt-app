@@ -56,6 +56,13 @@ CLASSIC_MODULES: dict[str, dict[str, Any]] = {
         "shrink_to": 75,
         "min_radius_m": 50,
     },
+    "floors": {
+        "enforced": False,
+        "wrong_floor_countdown": 15,
+        "hider_penalty": "auto_tag",
+        "seeker_penalty": "forced_reveal",
+        "unknown_grace_s": 30,
+    },
     "signal_loss": {
         "enabled": True,
         "silence": 45,
@@ -144,6 +151,8 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("zone_shrink", "every"): (1, 30),
     ("zone_shrink", "shrink_to"): (50, 95),
     ("zone_shrink", "min_radius_m"): (30, 500),
+    ("floors", "wrong_floor_countdown"): (5, 120),
+    ("floors", "unknown_grace_s"): (0, 120),
     ("signal_loss", "silence"): (15, 300),
     ("signal_loss", "penalty_after"): (30, 900),
     ("win", "time_limit"): (5, 180),
@@ -199,7 +208,7 @@ def classic_preset(
                     status_code=422,
                 )
             modules[module_id].update(fields)
-    return {"id": CLASSIC_ID, "name": "Classic Manhunt", "modules": modules}
+    return {"id": CLASSIC_ID, "name": "Classic manhunt", "modules": modules}
 
 
 def validate_rule_edits(overrides: dict[str, dict[str, Any]]) -> None:

@@ -162,3 +162,18 @@ Nearby Interaction tokens are not written to the input log. After the pulse path
 
 ### 2026-12-13 — Incognito SDD: composer + robust briefs
 Incognito P1–P3 ran on worktree `.worktrees/incognito-mode-p1` / branch `cursor/incognito-mode-p1-2a9d`. Implementers on `composer-2.5` need a `composer-contract.md` plus expanded task briefs (acceptance tests, exact interfaces from prior tasks, do-not list). Thin plan excerpts alone under-specify HTTP wiring (e.g. cone `heading_deg` on `PulseIn`). HTTP pulse must call `claim_pulse`, not client-chosen `claim_tag`.
+
+### 2026-12-15 — Incognito `players[].role: null` must decode on iOS
+When `show_roles_globally` is false, `build_view` sends JSON `null` for other players' roles. `PlayerDTO.role` was non-optional, so join/create/MERC42 failed with APIClient "The server sent a body this build cannot read." Make `role` optional. Regression: `testIncognitoDecodesHiddenPlayerRoleAsNil`.
+
+### 2026-12-15 — Stale Docker image breaks Incognito create and MERC42
+`curl http://127.0.0.1:8000/v1/presets` listed only `classic` while the tree ships Incognito. `docker compose up -d` without `--build` kept a pre-Incognito image (`POST /v1/games` → `PRESET_NOT_FOUND` 404; MERC42 join fails). Rebuild with `scripts/home-server.sh up` or `docker compose up -d --build server`.
+
+### 2026-12-15 — Classic + Incognito both own `shield`; do not uniqueKeysWithValues the concat
+`AppStore.dockPowerChips` crashed with `Fatal error: Duplicate values for key: 'shield'` whenever `snapshot.powerUps` was non-nil. `SamplePark.powerUps` and `SamplePark.incognitoKit` both define `id: "shield"`. Build two dictionaries and pick chrome by whether the server list includes an Incognito-only id. Regression: `testDockPowerChipsMergesSharedShieldWithoutCrashing` and `testClassicDockKeepsTimedShieldDetailWhenServerListsPowerUps`.
+
+### 2026-12-16 — Stale xcodebuild cache hides a new file; `.venv/bin/activate` can resolve the wrong python
+A new `ios/Manhunt/Domain/BuildInfo.swift` compiled in the app target, yet `ManhuntTests` failed twice with `cannot find 'BuildInfo' in scope`. `xcodebuild clean` then a rerun passed, so clean before trusting that error for a brand-new synchronized-folder file. Also, `. .venv/bin/activate && pytest` hit `No module named 'sqlalchemy'` on a machine whose PATH python is 3.14 outside the venv; `server/.venv/bin/pytest` and `server/.venv/bin/ruff` work directly. A local `xcodebuild` may rewrite unrelated parts of `project.pbxproj`; check `git diff` on it and revert noise.
+
+### 2026-12-16 — Build number comes from `git rev-list --count`, so CI needs full history
+`ios/scripts/set-build-number.sh` sets `CFBundleVersion` in the built Info.plist. `actions/checkout@v4` is shallow by default and reports a count of 1; the script detects that (`git rev-parse --is-shallow-repository`) and keeps `CURRENT_PROJECT_VERSION`, and `testflight.yml` uses `fetch-depth: 0`. Verified: a Debug simulator build printed `CFBundleVersion set to 361` and the built `Info.plist` read 361; a `--depth 1` clone kept `2`. Do not turn on `ENABLE_USER_SCRIPT_SANDBOXING` without allowing the script to read `.git`.

@@ -104,6 +104,11 @@ class PlayerState:
     bounds_phase: str = "inside"
     bounds_remaining_s: int | None = None
     oob_revealed: bool = False
+    floor_id: str | None = None
+    rel_alt_m: float | None = None
+    floor_phase: str = "inside"
+    floor_remaining_s: int | None = None
+    wrong_floor_revealed: bool = False
     safe_zone_id: UUID | None = None
     safe_remaining_s: int | None = None
     safe_expired: bool = False
@@ -188,6 +193,8 @@ class GameState:
     banners: list[Banner] = field(default_factory=list)
     result: WinResult | None = None
     next_seq: int = 1
+    # Counts random role shuffles. Replay re-applies the same inputs, so it rebuilds the count.
+    roles_shuffle_seq: int = 0
     last_reveal_at_s: int | None = None
     # Game second of the last seeker pulse. Independent of last_reveal_at_s.
     last_seeker_reveal_at_s: int | None = None

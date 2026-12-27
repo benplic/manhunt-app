@@ -16,6 +16,8 @@ final class GameRulesTests: XCTestCase {
 
     func testJoinCodeNormalizesAndRejectsAmbiguousCharacters() {
         XCTAssertEqual(JoinCode.normalize(" park42 "), "PARK42")
+        XCTAssertEqual(JoinCode.normalize("merc 42"), "MERC42")
+        XCTAssertTrue(JoinCode.isValid("merc 42"))
         XCTAssertTrue(JoinCode.isValid("PARK42"))
         XCTAssertFalse(JoinCode.isValid("PARK4"))
         XCTAssertFalse(JoinCode.isValid("PARK4O"))

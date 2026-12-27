@@ -12,6 +12,33 @@ from app.errors import ErrorCode, GameRuleError
 from tests.engine.helpers import make_session, meters, reading, two_player_hunt
 
 
+def test_rebuild_replays_floor_id_on_location_inputs() -> None:
+    session, clock, hider, _seeker = two_player_hunt()
+    session.record_location(
+        hider,
+        reading(meters(100, 100), clock),
+        floor_id="L2",
+        apply_floor_id=True,
+        rel_alt_m=2.5,
+        apply_rel_alt_m=True,
+    )
+    loc = next(i for i in session.state.inputs if i["kind"] == "location")
+    assert loc["payload"]["floor_id"] == "L2"
+    assert loc["payload"]["rel_alt_m"] == 2.5
+
+    rebuilt = rebuild_session(
+        game_id=session.state.game_id,
+        arena=session.state.arena,
+        preset=session.state.preset,
+        seed=session.state.seed,
+        join_code=session.state.join_code,
+        inputs=session.state.inputs,
+        qr_key=session.qr_signing_key,
+    )
+    assert rebuilt.state.players[hider].floor_id == "L2"
+    assert rebuilt.state.players[hider].rel_alt_m == 2.5
+
+
 def test_rebuild_replays_a_tag_to_the_same_result() -> None:
     session, clock, hider, seeker = two_player_hunt()
     session.record_location(hider, reading(meters(100, 100), clock))

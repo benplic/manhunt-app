@@ -53,6 +53,43 @@ def test_apple_rejects_garbage(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "TOKEN_INVALID"
 
 
+def test_apple_rejects_under_13_for_new_account(monkeypatch, client: TestClient) -> None:
+    async def fake_verify(_token: str, _aud: str, *, nonce: str) -> str:
+        _ = nonce
+        return "apple-sub-under-13"
+
+    monkeypatch.setattr("app.auth.routes.verify_apple_token", fake_verify)
+    response = client.post(
+        "/v1/auth/apple",
+        json={
+            "identity_token": "valid-ish",
+            "display_name": "Kid",
+            "age": 12,
+            "nonce": "nonce-value-1",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "TOO_YOUNG"
+
+
+def test_apple_rejects_missing_age_for_new_account(monkeypatch, client: TestClient) -> None:
+    async def fake_verify(_token: str, _aud: str, *, nonce: str) -> str:
+        _ = nonce
+        return "apple-sub-new-user"
+
+    monkeypatch.setattr("app.auth.routes.verify_apple_token", fake_verify)
+    response = client.post(
+        "/v1/auth/apple",
+        json={
+            "identity_token": "valid-ish",
+            "display_name": "Teen",
+            "nonce": "nonce-value-2",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "TOO_YOUNG"
+
+
 def test_refresh_rotates(client: TestClient) -> None:
     first = client.post(
         "/v1/auth/dev",
@@ -105,6 +142,70 @@ def test_create_join_start_needs_both_roles(client: TestClient) -> None:
     start = client.post(f"/v1/games/{game_id}/start", headers=_headers(host["access_token"]))
     assert start.status_code == 200, start.text
     assert start.json()["phase"] in {"head_start", "active"}
+
+
+def test_blocked_zone_name_rejected(client: TestClient) -> None:
+    host = _auth(client)
+    body = arena_to_dict(square())
+    body["zones"] = [
+        {
+            "id": str(uuid4()),
+            "name": "retard lot",
+            "kind": "safe",
+            "shape": {
+                "type": "circle",
+                "center": {"lat": meters(100, 100).lat, "lon": meters(100, 100).lon},
+                "radius_m": 8,
+            },
+        }
+    ]
+    response = client.post("/v1/arenas", json=body, headers=_headers(host["access_token"]))
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "NAME_BLOCKED"
+
+
+def test_arena_floors_roundtrip_and_blocked_landmark(client: TestClient) -> None:
+    host = _auth(client)
+    headers = _headers(host["access_token"])
+    body = arena_to_dict(square())
+    body["default_floor_id"] = "l1"
+    body["floors"] = [
+        {
+            "id": "l1",
+            "name": "Lobby",
+            "landmarks": [
+                {
+                    "id": "desk",
+                    "name": "Front desk",
+                    "lat": meters(100, 100).lat,
+                    "lon": meters(100, 100).lon,
+                    "kind": "info",
+                }
+            ],
+        }
+    ]
+    created = client.post("/v1/arenas", json=body, headers=headers)
+    assert created.status_code == 200, created.text
+    assert created.json()["floors"][0]["name"] == "Lobby"
+    blocked = dict(body)
+    blocked["floors"] = [
+        {
+            "id": "l1",
+            "name": "Lobby",
+            "landmarks": [
+                {
+                    "id": "desk",
+                    "name": "r3tard desk",
+                    "lat": meters(100, 100).lat,
+                    "lon": meters(100, 100).lon,
+                    "kind": "info",
+                }
+            ],
+        }
+    ]
+    rejected = client.post("/v1/arenas", json=blocked, headers=headers)
+    assert rejected.status_code == 422
+    assert rejected.json()["error"]["code"] == "NAME_BLOCKED"
 
 
 def test_invalid_arena_rejected(client: TestClient) -> None:

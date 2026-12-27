@@ -1,8 +1,10 @@
 import Foundation
 
-/// In-memory server for UI tests and screenshots. Join code PARK42 is the sample lobby.
+/// In-memory server for UI tests and screenshots. PARK42 is the Classic sample; MERC42 is Incognito.
 @MainActor
 final class FakeGameService: GameService {
+    /// Reserved sample join codes (mirrors server); rematch must not reuse these.
+    private static let reservedSampleCodes: Set<String> = ["PARK42", "MERC42"]
     private(set) var joinCalls = 0
     private(set) var leaveCalls = 0
     private(set) var lastLocationFlag: String?
@@ -33,6 +35,8 @@ final class FakeGameService: GameService {
     private var issuedRefresh = "fake-refresh"
     /// The known park lobby, created on init so join("park42") works before create.
     private let park = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCD")!
+    /// Incognito mall sample lobby; join("merc42") works before create.
+    private let merc = UUID(uuidString: "00000000-0000-0000-0000-00000000ABCE")!
 
     init(arenas: [Arena] = FakeGameService.seedArenas()) {
         storedArenas = arenas
@@ -46,6 +50,18 @@ final class FakeGameService: GameService {
             ],
             demoEnabled: true
         )
+        games[merc] = FakeGame(
+            id: merc,
+            joinCode: "MERC42",
+            youAreHost: false,
+            players: [
+                FakePlayer(id: UUID(), name: "Jordan Blake", role: .seeker, isHost: true),
+                FakePlayer(id: UUID(), name: "Quinn Adler", role: .hider, isHost: false),
+            ],
+            tagMethod: "uwb_pulse",
+            demoEnabled: true,
+            virtualLocation: DemoPointDTO(lat: 40.7348, lon: -73.8688)
+        )
     }
 
     nonisolated static func seedArenas() -> [Arena] {
@@ -58,7 +74,7 @@ final class FakeGameService: GameService {
         if age < 13 {
             throw ServiceError(
                 code: .tooYoung,
-                message: "Manhunt is not available for people under 13."
+                message: "TagUp is not available for people under 13."
             )
         }
         if !DisplayNameRules.isAllowed(displayName) {
@@ -67,7 +83,18 @@ final class FakeGameService: GameService {
         return signInSync(displayName)
     }
 
-    func signInWithApple(identityToken: String, displayName: String?, nonce: String) async throws -> AuthOut {
+    func signInWithApple(
+        identityToken: String,
+        displayName: String?,
+        nonce: String,
+        age: Int
+    ) async throws -> AuthOut {
+        if age < 13 {
+            throw ServiceError(
+                code: .tooYoung,
+                message: "TagUp is not available for people under 13."
+            )
+        }
         appleSignIns += 1
         _ = identityToken
         _ = nonce
@@ -225,6 +252,7 @@ final class FakeGameService: GameService {
         for index in game.players.indices {
             game.players[index].role = assigned[game.players[index].id] ?? .unassigned
         }
+        game.rolesShuffleSeq += 1
         games[gameID] = game
         return game.view()
     }
@@ -300,8 +328,10 @@ final class FakeGameService: GameService {
             let id = UUID()
             let hostID = you?.id ?? old.players.first(where: \.isHost)?.id ?? UUID()
             let hostName = you?.displayName ?? old.players.first(where: \.isHost)?.name ?? "You"
-            // Same code as the ended game, like the server. PARK42 stays reserved.
-            let rematchCode = old.joinCode == "PARK42" ? JoinCode.generate(using: &rng) : old.joinCode
+            // Same code as the ended game, like the server. Sample codes stay reserved.
+            let rematchCode = Self.reservedSampleCodes.contains(old.joinCode)
+                ? JoinCode.generate(using: &rng)
+                : old.joinCode
             let game = FakeGame(
                 id: id,
                 joinCode: rematchCode,
@@ -491,7 +521,7 @@ final class FakeGameService: GameService {
 
     func listBuiltInPresets() async throws -> [BuiltInPresetDTO] {
         [
-            BuiltInPresetDTO(id: "classic", name: "Classic Manhunt", blurb: nil, family: "short_term", modules: [:]),
+            BuiltInPresetDTO(id: "classic", name: "Classic manhunt", blurb: nil, family: "short_term", modules: [:]),
             BuiltInPresetDTO(
                 id: "incognito",
                 name: "Incognito",
@@ -791,6 +821,7 @@ private struct FakeGame {
     var botModes: [UUID: String] = [:]
     var reveals: [RevealDTO] = []
     var rematchGameID: UUID?
+    var rolesShuffleSeq = 0
 
     func view() -> PlayerViewDTO {
         let you = players.first(where: { $0.isHost == youAreHost }) ?? players[0]
@@ -863,7 +894,8 @@ private struct FakeGame {
             tagMethod: tagMethod,
             seekerLock: demoEnabled ? demoSeekerLock : nil,
             lobbyStartsInS: lobbyStartsInS,
-            demo: demo
+            demo: demo,
+            rolesShuffleSeq: rolesShuffleSeq
         )
     }
 }

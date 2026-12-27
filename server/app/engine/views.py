@@ -120,6 +120,11 @@ def build_view(
                 "phase": viewer.bounds_phase,
                 "remaining_s": viewer.bounds_remaining_s,
             },
+            "floor_id": viewer.floor_id,
+            "floor": {
+                "phase": viewer.floor_phase,
+                "remaining_s": viewer.floor_remaining_s,
+            },
             "safe_zone": you_safe,
             "points": viewer.points,
             "points_earned": viewer.points_earned,
@@ -140,6 +145,10 @@ def build_view(
         "players": players,
         "player_count": len(state.players),
         "blind_lobby": blind_lobby_enabled(state.preset),
+        # Rule config, not a secret. Clients hide role labels for ffa / assigned_targets.
+        "hunt_structure": str(session.module_settings("roles").get("hunt_structure", "teams")),
+        # Bumps on every role shuffle so every client can announce it, host and players alike.
+        "roles_shuffle_seq": state.roles_shuffle_seq,
         "reveals": reveals,
         "banners": [
             {
@@ -175,6 +184,17 @@ def _uwb_peers_for_view(session: GameSession, viewer_id: UUID) -> list[dict[str,
     return peers
 
 
+def _floor_id_row(
+    session: GameSession, viewer: PlayerState, player: PlayerState
+) -> dict[str, str | None]:
+    """Expose floor_id only when the viewer would see this player's map pin."""
+    if player.player_id == viewer.player_id:
+        return {"floor_id": player.floor_id}
+    if _visible_location(session, viewer, player) is not None:
+        return {"floor_id": player.floor_id}
+    return {}
+
+
 def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) -> dict:
     # Incognito secrecy contract: other players' role is JSON null (Python None).
     # The viewer still gets their own role on you.role and on their own row.
@@ -195,7 +215,8 @@ def _player_row(session: GameSession, viewer: PlayerState, player: PlayerState) 
         "points_earned": player.points_earned,
         # Hiders need this to pick a Rescue target; seekers gain nothing sensitive.
         "converted_from_hider": bool(player.converted_from_hider),
-        "location": _visible_location(session.state, viewer, player),
+        "location": _visible_location(session, viewer, player),
+        **_floor_id_row(session, viewer, player),
     }
 
 
@@ -213,10 +234,18 @@ def _hide_other_role(session: GameSession, viewer: PlayerState, player: PlayerSt
     if blind_lobby_enabled(preset) and not identity_visible(preset, viewer, player):
         return True
     roles = session.module_settings("roles")
-    if roles.get("show_roles_globally", True) is not False:
-        return False
     if not _is_incognito(session):
         return False
+    # Free-for-all and Assigned Targets (ring) have no teams, so role labels carry no meaning.
+    # Never expose them, even with show_roles_globally on.
+    if str(roles.get("hunt_structure", "teams")) != "teams":
+        return True
+    if roles.get("show_roles_globally", True) is not False:
+        return False
+    # Everyone is blind in the lobby, the host included when they play. Teammate labels
+    # appear only once the hunt is under way.
+    if session.state.phase == "lobby":
+        return True
     if roles.get("teammates_know_teams", True) is not False:
         # Teammates share a role label; unassigned is not a team.
         if (
@@ -373,7 +402,9 @@ def _power_ups_for(session: GameSession, viewer: PlayerState) -> list[dict]:
                 continue
         elif base["role"] != viewer.role:
             continue
-        if not bool(settings.get(f"{power_id}_enabled", True)):
+        from app.engine.modules.power_ups import _power_enabled_in_pack
+
+        if not _power_enabled_in_pack(session, settings, power_id):
             continue
         # Still list a forbidden Tracker so the dock can grey it with a clear denial.
         available = True
@@ -426,7 +457,8 @@ def _build_demo(
     }
 
 
-def _visible_location(state, viewer: PlayerState, other: PlayerState) -> dict | None:
+def _visible_location(session: GameSession, viewer: PlayerState, other: PlayerState) -> dict | None:
+    state = session.state
     if state.phase == "lobby":
         return None
     loc = other.last_precise or other.location
@@ -448,12 +480,20 @@ def _visible_location(state, viewer: PlayerState, other: PlayerState) -> dict | 
         return pack("last_known" if other.status == "signal_lost" else "exact")
     if other.status == "signal_lost":
         return pack("last_known")
-    if other.role == viewer.role and other.role != "unassigned":
+    # Classic: same-role teammates are a live radar. Incognito: labels only, not GPS.
+    if (
+        not _is_incognito(session)
+        and other.role == viewer.role
+        and other.role != "unassigned"
+    ):
         return pack("exact")
     if other.player_id in viewer.walkie_linked:
         return pack("exact")
-    # Seeker out of bounds is shown to everyone, including hiders.
+    # Seeker OOB is shown to everyone. Wrong-floor reveal applies to either role
+    # when floors.hider_penalty / seeker_penalty request forced_reveal.
     if other.role == "seeker" and other.oob_revealed:
+        return pack("exact")
+    if other.wrong_floor_revealed:
         return pack("exact")
     now = state.game_elapsed_s
     if (

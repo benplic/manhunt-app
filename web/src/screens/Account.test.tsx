@@ -36,6 +36,8 @@ describe('Account', () => {
     render(<Account onClose={onClose} onSignedOut={() => undefined} />)
     const privacy = screen.getByRole('link', { name: /privacy policy/i })
     expect(privacy).toHaveAttribute('href', 'https://benplic.github.io/manhunt-app/')
+    const terms = screen.getByRole('link', { name: /terms of use/i })
+    expect(terms).toHaveAttribute('href', 'https://benplic.github.io/manhunt-app/terms/')
     fireEvent.click(screen.getByRole('button', { name: /unblock/i }))
     expect(unblockPlayer).toHaveBeenCalledWith('p1')
   })

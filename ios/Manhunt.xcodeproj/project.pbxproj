@@ -61,14 +61,6 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		B22E07AF30A2CAE4000A430C /* Support */ = {
-			isa = PBXGroup;
-			children = (
-				B22E07AE30A2CAE4000A430C /* PrivacyInfo.xcprivacy */,
-			);
-			path = Support;
-			sourceTree = "<group>";
-		};
 		A10000000000000000000009 = {
 			isa = PBXGroup;
 			children = (
@@ -78,6 +70,14 @@
 				A10000000000000000000006 /* ManhuntTests */,
 				A10000000000000000000008 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		B22E07AF30A2CAE4000A430C /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				B22E07AE30A2CAE4000A430C /* PrivacyInfo.xcprivacy */,
+			);
+			path = Support;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -90,6 +90,7 @@
 				A1000000000000000000000D /* Sources */,
 				A1000000000000000000000F /* Frameworks */,
 				A1000000000000000000000E /* Resources */,
+				A10000000000000000000020 /* Set build number from git */,
 			);
 			buildRules = (
 			);
@@ -172,6 +173,28 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		A10000000000000000000020 /* Set build number from git */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Set build number from git";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/scripts/set-build-number.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		A1000000000000000000000D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -237,8 +260,8 @@
 				CODE_SIGN_ENTITLEMENTS = Manhunt/Manhunt.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = H366S3X2VW;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = 4WD39F62FH;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Support/Info-Debug.plist";
@@ -249,7 +272,7 @@
 				);
 				MANHUNT_API_BASE_URL = "http://localhost:8000";
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.benjaminplichta.manhunt;
+				PRODUCT_BUNDLE_IDENTIFIER = app.tagup.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -269,8 +292,8 @@
 				CODE_SIGN_ENTITLEMENTS = Manhunt/Manhunt.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = H366S3X2VW;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = 4WD39F62FH;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Support/Info.plist;
@@ -281,7 +304,7 @@
 				);
 				MANHUNT_API_BASE_URL = "https://manhunt.pivotlattice.app";
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.benjaminplichta.manhunt;
+				PRODUCT_BUNDLE_IDENTIFIER = app.tagup.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -299,11 +322,11 @@
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.manhunt.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = app.tagup.ios.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -320,11 +343,11 @@
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.manhunt.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = app.tagup.ios.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

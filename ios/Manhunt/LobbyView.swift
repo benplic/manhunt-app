@@ -3,17 +3,25 @@ import SwiftUI
 struct LobbyView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmLeave = false
     @State private var pendingBlock: PendingBlock?
     @State private var editing: LobbyEditKind?
+    /// Fires selection haptic when the host turns Blind Lobby on.
+    @State private var blindLobbyEnablePulse = 0
+    /// One-shot stronger vignette edges on enable (skipped when Reduce Motion is on).
+    @State private var vignetteIntensify = false
 
     var body: some View {
         @Bindable var store = store
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+        let blindLobbyOn = store.match?.snapshot.blindLobby == true
+        return ZStack {
+            BlindLobbyVignette(active: blindLobbyOn, intensify: vignetteIntensify)
+            ScrollView {
+            VStack(alignment: .leading, spacing: HuntSpacing.md) {
                 ScreenHeader(
                     title: store.isHost ? "Your lobby" : "Joined",
-                    subtitle: store.isHost ? "Share the code, then set roles." : "Waiting for the host to start.",
+                    subtitle: lobbySubtitle,
                     onBack: { confirmLeave = true }
                 )
 
@@ -21,7 +29,7 @@ struct LobbyView: View {
                     .frame(maxWidth: .infinity)
 
                 if let inviteURL = store.inviteURL {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: HuntSpacing.xs) {
                         Text("Invite")
                             .font(.caption.weight(.bold))
                             .tracking(1.2)
@@ -38,7 +46,7 @@ struct LobbyView: View {
                 HStack {
                     Label("\(store.lobbyPlayerCount) players", systemImage: "person.2")
                     Spacer()
-                    Text(store.isHost ? "You are hosting" : "\(store.hostName) is hosting")
+                    Text(hostingSubtitle(blindLobbyOn: blindLobbyOn))
                 }
                 .font(.subheadline)
                 .foregroundStyle(HuntColor.muted)
@@ -47,6 +55,12 @@ struct LobbyView: View {
                     Text(RulesSummary.line(timers: timers))
                         .font(.footnote)
                         .foregroundStyle(HuntColor.muted)
+                }
+
+                if let floors = store.match?.snapshot.arena?.floors, !floors.isEmpty {
+                    LobbyFloorPicker(floors: floors, selection: $store.reportedFloorId) { id in
+                        store.setReportedFloorId(id)
+                    }
                 }
 
                 if TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod) {
@@ -64,7 +78,7 @@ struct LobbyView: View {
                 }
 
                 if Self.showBlindLobbyControls(store: store) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: HuntSpacing.xs) {
                         if store.isHost, store.lobbyPlayerCount == 1,
                            store.match?.snapshot.blindLobby != true {
                             Text(LobbyCopy.blindLobbyPrompt)
@@ -78,6 +92,12 @@ struct LobbyView: View {
                                 isOn: Binding(
                                     get: { store.match?.snapshot.blindLobby == true },
                                     set: { enabled in
+                                        if enabled {
+                                            blindLobbyEnablePulse += 1
+                                            pulseVignetteIntensify()
+                                        } else {
+                                            vignetteIntensify = false
+                                        }
                                         Task { await store.setBlindLobby(enabled: enabled) }
                                     }
                                 )
@@ -85,8 +105,11 @@ struct LobbyView: View {
                             .disabled(store.lobbyPlayerCount > 1)
                             .tint(HuntColor.signal)
                             .accessibilityIdentifier("lobby-blind-lobby-toggle")
+                            .sensoryFeedback(.selection, trigger: blindLobbyEnablePulse) { old, new in
+                                new > old
+                            }
                         } else if store.match?.snapshot.blindLobby == true {
-                            Text("Blind Lobby is on. Names stay hidden until a tag you're in.")
+                            Text(LobbyCopy.blindLobbyOnGuest)
                                 .font(.footnote)
                                 .foregroundStyle(HuntColor.muted)
                                 .accessibilityIdentifier("lobby-blind-lobby-guest-note")
@@ -103,7 +126,7 @@ struct LobbyView: View {
                 }
 
                 if store.isHost {
-                    HStack(spacing: 8) {
+                    HStack(spacing: HuntSpacing.xs) {
                         HuntButton(
                             title: "Edit rules",
                             systemImage: "slider.horizontal.3",
@@ -124,34 +147,39 @@ struct LobbyView: View {
                     }
                 }
 
-                VStack(spacing: 10) {
-                    ForEach(store.players) { player in
-                        HStack(spacing: 8) {
+                VStack(spacing: HuntSpacing.sm) {
+                    ForEach(Array(store.players.enumerated()), id: \.element.id) { index, player in
+                        let redactAvatar = BlindLobbyChrome.shouldRedactName(
+                            blindLobby: blindLobbyOn,
+                            isSelf: player.isYou,
+                            revealName: false
+                        )
+                        HStack(spacing: HuntSpacing.xs) {
                             Button {
                                 guard store.isHost else { return }
                                 store.cycleRole(player.id)
                             } label: {
-                                HStack(spacing: 12) {
-                                    PlayerAvatar(name: player.name, playerID: player.id, size: 28)
-                                    HStack(spacing: 6) {
-                                        Text(player.isYou ? "\(player.name) (you)" : player.name)
-                                            .font(.body.weight(.semibold))
-                                            .foregroundStyle(HuntColor.paper)
-                                        if player.isHost {
-                                            Image(systemName: "crown.fill")
-                                                .font(.caption.weight(.bold))
-                                                .foregroundStyle(HuntColor.signal)
-                                                .accessibilityLabel("Host")
-                                        }
-                                    }
+                                HStack(spacing: HuntSpacing.sm) {
+                                    PlayerAvatar(
+                                        name: redactAvatar ? LobbyCopy.redactedPlayer : player.name,
+                                        playerID: player.id,
+                                        size: 28
+                                    )
+                                    lobbyPlayerNameRow(player: player, blindLobbyOn: blindLobbyOn)
                                     Spacer()
-                                    RolePill(role: player.role)
+                                    if Self.showsLobbyRolePill(
+                                        player: player,
+                                        incognito: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod),
+                                        showsRoleLabels: RoleChrome.showsRoleLabels(huntStructure: store.match?.snapshot.huntStructure)
+                                    ) {
+                                        RolePill(role: player.role)
+                                    }
                                 }
                                 .padding(14)
                                 .background(HuntColor.inkRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             }
                             .buttonStyle(.huntPress(.light))
-                            .accessibilityLabel("\(player.name), \(player.role.rawValue)")
+                            .accessibilityLabel(lobbyPlayerAccessibilityLabel(player: player, blindLobbyOn: blindLobbyOn))
                             .contextMenu {
                                 if !player.isYou {
                                     if let url = store.reportMailURL(playerID: player.id, displayName: player.name) {
@@ -176,12 +204,13 @@ struct LobbyView: View {
                                 .accessibilityLabel("Remove \(player.name)")
                             }
                         }
+                        .huntStagger(index: index, reduceMotion: reduceMotion)
                     }
                 }
 
                 if let demo = store.match?.snapshot.demo, demo.controlsEnabled {
                     Card {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                             HStack {
                                 Text("DEMO LOBBY")
                                     .font(.caption.weight(.bold))
@@ -297,14 +326,32 @@ struct LobbyView: View {
                     )
                     HuntButton(title: "Start hunt", systemImage: "flag.checkered", action: store.startLive)
                         .accessibilityIdentifier("start-hunt")
-                    Text("Tap a player to cycle Hider and Seeker. Randomize uses the seeker count above. Everyone else hides.")
+                    Text(
+                        TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+                            ? LobbyCopy.incognitoRandomizeHint
+                            : "Tap a player to cycle Hider and Seeker. Randomize uses the seeker count above. Everyone else hides."
+                    )
                         .font(.footnote)
                         .foregroundStyle(HuntColor.muted)
                 }
             }
-            .padding(20)
+            .padding(HuntSpacing.md)
+            .padding(HuntSpacing.xxs)
+            }
         }
         .background(HuntColor.ink)
+        .overlay(alignment: .top) {
+            if let notice = store.rolesShuffleNotice {
+                RolesShuffleBanner(notice: notice)
+                    .padding(.horizontal, HuntSpacing.md)
+                    .padding(.top, HuntSpacing.xs)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .onTapGesture { store.clearRolesShuffleNotice() }
+            }
+        }
+        .animation(reduceMotion ? nil : HuntMotion.sheet, value: store.rolesShuffleNotice?.seq)
+        .sensoryFeedback(.success, trigger: store.rolesShuffleNotice?.seq) { _, new in new != nil }
+        .animation(HuntMotion.sheet, value: editing?.id)
         .sheet(item: $editing) { kind in
             LobbyEditSheet(
                 kind: kind,
@@ -314,6 +361,7 @@ struct LobbyView: View {
                 hostOverrides: store.hostLobbyOverrides
             ) { editing = nil }
                 .presentationDetents([.medium])
+                .huntSolidSheet()
         }
         .alert("Leave this hunt?", isPresented: $confirmLeave) {
             Button("Leave", role: .destructive, action: store.goHome)
@@ -338,8 +386,160 @@ struct LobbyView: View {
         }
     }
 
+    private var lobbySubtitle: String {
+        let incognito = TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
+        if incognito {
+            return store.isHost ? LobbyCopy.incognitoHostSubtitle : LobbyCopy.incognitoGuestSubtitle
+        }
+        return store.isHost
+            ? "Share the code, then set roles."
+            : "Waiting for the host to start."
+    }
+
+    private static func showsLobbyRolePill(
+        player: VisualPlayer,
+        incognito: Bool,
+        showsRoleLabels: Bool
+    ) -> Bool {
+        if !showsRoleLabels { return false }
+        if !incognito { return true }
+        if player.isYou { return true }
+        return player.role != .unassigned
+    }
+
     private static func showBlindLobbyControls(store: AppStore) -> Bool {
         TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod)
     }
 
+    private func hostingSubtitle(blindLobbyOn: Bool) -> String {
+        if store.isHost {
+            return "You are hosting"
+        }
+        if blindLobbyOn {
+            return LobbyCopy.blindLobbyHostHosting
+        }
+        return "\(store.hostName) is hosting"
+    }
+
+    private func pulseVignetteIntensify() {
+        guard HuntMotion.allowsTravel(reduceMotion: reduceMotion) else { return }
+        vignetteIntensify = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.55))
+            vignetteIntensify = false
+        }
+    }
+
+    @ViewBuilder
+    private func lobbyPlayerNameRow(player: VisualPlayer, blindLobbyOn: Bool) -> some View {
+        let redact = BlindLobbyChrome.shouldRedactName(
+            blindLobby: blindLobbyOn,
+            isSelf: player.isYou,
+            revealName: false
+        )
+        HStack(spacing: 6) {
+            if redact {
+                RedactedNameMark()
+            } else if player.isYou {
+                Text("You")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(HuntColor.paper)
+            } else {
+                Text(displayNameForRoster(player.name, redacted: false))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(HuntColor.paper)
+            }
+            if player.isHost {
+                Image(systemName: "crown.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(HuntColor.signal)
+                    .accessibilityLabel("Host")
+            }
+        }
+    }
+
+    /// Shows tape on blank server placeholders while Blind Lobby is on.
+    private func displayNameForRoster(_ name: String, redacted: Bool) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if redacted || trimmed.isEmpty {
+            return LobbyCopy.redactedPlayer
+        }
+        return name
+    }
+
+    private func lobbyPlayerAccessibilityLabel(player: VisualPlayer, blindLobbyOn: Bool) -> String {
+        let redact = BlindLobbyChrome.shouldRedactName(
+            blindLobby: blindLobbyOn,
+            isSelf: player.isYou,
+            revealName: false
+        )
+        let name: String
+        if redact {
+            name = LobbyCopy.redactedPlayer
+        } else if player.isYou {
+            name = "You"
+        } else {
+            name = displayNameForRoster(player.name, redacted: false)
+        }
+        return "\(name), \(player.role.rawValue)"
+    }
+
+}
+
+private struct LobbyFloorPicker: View {
+    var floors: [ArenaFloor]
+    @Binding var selection: String?
+    var onPick: (String?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Your floor")
+                .font(.caption.weight(.bold))
+                .tracking(1.2)
+                .foregroundStyle(HuntColor.muted)
+            Picker("Your floor", selection: pickerBinding) {
+                ForEach(floors) { floor in
+                    Text(floor.name).tag(floor.id)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("lobby-floor-picker")
+        }
+    }
+
+    private var pickerBinding: Binding<String> {
+        Binding(
+            get: { selection ?? floors.first?.id ?? "" },
+            set: { onPick($0) }
+        )
+    }
+}
+
+/// Solid, full-width lobby banner so a reshuffle is hard to miss. Same look for host and players.
+private struct RolesShuffleBanner: View {
+    let notice: RolesShuffleNotice
+
+    var body: some View {
+        HStack(spacing: HuntSpacing.sm) {
+            Image(systemName: "shuffle")
+                .font(.title3.weight(.bold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(notice.title.uppercased())
+                    .font(.subheadline.weight(.heavy))
+                    .tracking(1.2)
+                if let detail = notice.detail {
+                    Text(detail)
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(HuntColor.ink)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HuntColor.signal, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityIdentifier("lobby-roles-shuffled")
+    }
 }

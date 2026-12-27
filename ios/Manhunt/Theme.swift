@@ -35,3 +35,11 @@ enum HuntFont {
         .system(size: size, weight: .semibold, design: .serif)
     }
 }
+
+extension HuntFont {
+    /// Large display titles tighten; body-sized stays neutral.
+    static func titleTracking(for size: CGFloat) -> CGFloat {
+        if size >= 28 { return -0.02 * size / 28 }
+        return 0
+    }
+}

@@ -72,6 +72,18 @@ final class AppStoreTests: XCTestCase {
         XCTAssertFalse(store.isHost)
     }
 
+    @MainActor
+    func testMerc42JoinsSeededIncognitoDemoLobby() {
+        let fake = FakeGameService()
+        let store = AppStore(service: fake)
+        store.signInPreview()
+        XCTAssertNil(store.join(code: "MERC42"))
+        XCTAssertEqual(store.screen, .lobby)
+        XCTAssertEqual(store.joinCode, "MERC42")
+        XCTAssertNotNil(store.match?.snapshot.demo)
+        XCTAssertEqual(store.match?.snapshot.tagMethod, "uwb_pulse")
+    }
+
     // HomeView confirms Sign out in an alert before calling signOut(); that dialog is UI-only.
     @MainActor
     func testSignOutDropsTheMatch() {
@@ -453,8 +465,10 @@ final class AppStoreTests: XCTestCase {
     func testSignInWithAppleHitsTheFake() async throws {
         let fake = FakeGameService()
         let store = AppStore(service: fake)
+        store.displayName = "Casey"
+        store.ageYears = "18"
         store.signInWithApple(identityToken: "identity-token")
-        try await Task.sleep(nanoseconds: 50_000_000)
+        try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(fake.appleSignIns, 1)
         XCTAssertEqual(store.screen, .home)
     }
@@ -1023,7 +1037,7 @@ final class AppStoreTests: XCTestCase {
         let store = AppStore.makePreview()
         store.ageYears = "12"
         store.signIn()
-        XCTAssertEqual(store.note, "Manhunt is not available for people under 13.")
+        XCTAssertEqual(store.note, "TagUp is not available for people under 13.")
         XCTAssertEqual(store.screen, .signedOut)
     }
 
@@ -1190,8 +1204,14 @@ private final class CapturingLiveGameService: GameService {
         )
     }
 
-    func signInWithApple(identityToken: String, displayName: String?, nonce: String) async throws -> AuthOut {
+    func signInWithApple(
+        identityToken: String,
+        displayName: String?,
+        nonce: String,
+        age: Int
+    ) async throws -> AuthOut {
         _ = nonce
+        _ = age
         throw stub
     }
 

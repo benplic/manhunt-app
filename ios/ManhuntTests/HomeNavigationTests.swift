@@ -1,13 +1,12 @@
 import XCTest
 @testable import Manhunt
 
-/// Home family / submode copy and navigation (no simulator).
+/// Home submode copy and navigation (no simulator).
 final class HomeNavigationTests: XCTestCase {
-    func testHomeCopyIncludesShortAndLongTermTitles() {
-        XCTAssertEqual(HomeCopy.shortTermTitle, "Short-term games")
-        XCTAssertEqual(HomeCopy.longTermTitle, "Long-term games")
-        XCTAssertTrue(HomeCopy.shortTermBlurb.contains("park or plaza"))
-        XCTAssertTrue(HomeCopy.longTermBlurb.contains("Days-or-weeks"))
+    func testHomeCopyIncludesClassicAndIncognito() {
+        XCTAssertEqual(HomeCopy.classicTitle, "Classic manhunt")
+        XCTAssertEqual(HomeCopy.incognitoTitle, "Incognito")
+        XCTAssertTrue(HomeCopy.chooseGameBlurb.contains("park or plaza"))
     }
 
     func testIncognitoBlurbMentionsCrowdedAreas() {
@@ -15,19 +14,20 @@ final class HomeNavigationTests: XCTestCase {
     }
 
     @MainActor
-    func testShortTermFamilyThenIncognitoCreateSetsPreset() async {
+    func testIncognitoCreateSetsPreset() async {
         let store = AppStore.makePreview()
         store.signInPreview()
-        XCTAssertEqual(store.homeRoute, .families)
-
-        store.openShortTermFamily()
         XCTAssertEqual(store.homeRoute, .shortTermSubmodes)
 
         store.beginCreate(submode: .incognito)
-        XCTAssertEqual(store.screen, .createGame)
         XCTAssertEqual(store.createPresetID, "incognito")
 
         let deadline = Date().addingTimeInterval(2)
+        while store.screen != .createGame, Date() < deadline {
+            await Task.yield()
+        }
+        XCTAssertEqual(store.screen, .createGame)
+
         while Date() < deadline {
             let rolesHidden = store.modules.first { $0.id == "roles" }?
                 .rows.first { $0.id == "show_roles_globally" }?.flag == false
@@ -48,6 +48,9 @@ final class HomeNavigationTests: XCTestCase {
         store.signInPreview()
         store.beginCreate(submode: .incognito)
         let deadline = Date().addingTimeInterval(2)
+        while store.screen != .createGame, Date() < deadline {
+            await Task.yield()
+        }
         while store.modules.first(where: { $0.id == "roles" }) == nil, Date() < deadline {
             await Task.yield()
         }
@@ -61,25 +64,27 @@ final class HomeNavigationTests: XCTestCase {
     }
 
     @MainActor
-    func testBackFromCreateKeepsShortTermSubmodeRoute() {
+    func testBackFromCreateKeepsShortTermSubmodeRoute() async {
         let store = AppStore.makePreview()
         store.signInPreview()
-        store.openShortTermFamily()
         store.beginCreate(submode: .classic)
+        let deadline = Date().addingTimeInterval(2)
+        while store.screen != .createGame, Date() < deadline {
+            await Task.yield()
+        }
         store.backFromCreate()
         XCTAssertEqual(store.screen, .home)
         XCTAssertEqual(store.homeRoute, .shortTermSubmodes)
     }
 
     @MainActor
-    func testSignOutResetsHomeRouteToFamilies() {
+    func testSignOutResetsHomeRouteToShortTermSubmodes() {
         let store = AppStore.makePreview()
         store.signInPreview()
-        store.openLongTermFamily()
         store.signOut()
         XCTAssertEqual(store.screen, .signedOut)
         store.signInPreview()
-        XCTAssertEqual(store.homeRoute, .families)
+        XCTAssertEqual(store.homeRoute, .shortTermSubmodes)
     }
 
     @MainActor
@@ -95,6 +100,6 @@ final class HomeNavigationTests: XCTestCase {
 
     func testChooseGameCopyPresent() {
         XCTAssertEqual(HomeCopy.chooseGameTitle, "Choose a game")
-        XCTAssertTrue(HomeCopy.chooseGameBlurb.contains("short-term"))
+        XCTAssertTrue(HomeCopy.chooseGameBlurb.contains("park"))
     }
 }

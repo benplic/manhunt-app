@@ -7,10 +7,9 @@ struct SignInView: View {
     private enum Field: Hashable {
         case displayName
         case serverURL
+        case age
         case homeKey
     }
-
-    private let ageChoices = Array(13...99)
 
     var body: some View {
         @Bindable var store = store
@@ -22,7 +21,7 @@ struct SignInView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Spacer(minLength: 40)
-                    Text("Manhunt")
+                    Text("TagUp")
                         .font(HuntFont.wordmark(68))
                         .foregroundStyle(HuntColor.paper)
                     Text("with friends")
@@ -50,17 +49,13 @@ struct SignInView: View {
                         Text("Age")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(HuntColor.muted)
-                        Picker("Age", selection: ageSelection) {
-                            ForEach(ageChoices, id: \.self) { age in
-                                Text("\(age)").tag(age)
-                            }
-                        }
-                        .pickerStyle(.wheel)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 120)
-                        .clipped()
-                        .background(HuntColor.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .accessibilityIdentifier("sign-in-age")
+                        TextField("Your age", text: $store.ageYears)
+                            .keyboardType(.numberPad)
+                            .focused($focusedField, equals: .age)
+                            .padding(12)
+                            .background(HuntColor.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .foregroundStyle(HuntColor.paper)
+                            .accessibilityIdentifier("sign-in-age")
 
                         #if DEBUG
                         Text("Server URL")
@@ -75,7 +70,6 @@ struct SignInView: View {
                             .background(HuntColor.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .foregroundStyle(HuntColor.paper)
                             .accessibilityIdentifier("server-url")
-                        #endif
 
                         Text("Home key")
                             .font(.caption.weight(.bold))
@@ -88,6 +82,27 @@ struct SignInView: View {
                             .background(HuntColor.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .foregroundStyle(HuntColor.paper)
                             .accessibilityIdentifier("dev-auth-secret")
+
+                        Button(action: store.signIn) {
+                            Text("Play (dev)")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 54)
+                                .foregroundStyle(.black)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.huntPress(.medium))
+                        .accessibilityIdentifier("sign-in")
+                        #else
+                        SignInWithAppleButtonView(
+                            onIdentityToken: { token in
+                                store.signInWithApple(identityToken: token)
+                            },
+                            onFailure: { error in
+                                store.note = error.localizedDescription
+                            }
+                        )
+                        #endif
 
                         Toggle(isOn: rememberSignInBinding) {
                             Text("Stay signed in")
@@ -107,6 +122,12 @@ struct SignInView: View {
                             .foregroundStyle(HuntColor.signal)
                             .accessibilityIdentifier("privacy-policy-link")
                     }
+                    if let url = AppStore.termsURL() {
+                        Link("Terms of use", destination: url)
+                            .font(.footnote)
+                            .foregroundStyle(HuntColor.signal)
+                            .accessibilityIdentifier("terms-link")
+                    }
 
                     if let note = store.note {
                         Text(note)
@@ -114,41 +135,16 @@ struct SignInView: View {
                             .foregroundStyle(HuntColor.warning)
                     }
 
-                    Button(action: store.signIn) {
-                        Text("Play")
-                            .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .frame(minHeight: 54)
-                            .foregroundStyle(.black)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    .buttonStyle(.huntPress(.medium))
-                    .accessibilityIdentifier("sign-in")
-                    Text("Precise location stays on during a game. Manhunt does not ask for Always.")
+                    Text("Precise location stays on during a game. TagUp does not ask for Always.")
                         .font(.footnote)
                         .foregroundStyle(HuntColor.muted)
                         .fixedSize(horizontal: false, vertical: true)
+                    BuildNumberLabel(identifier: "sign-in-build-number")
                 }
                 .padding(24)
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .onAppear {
-            if Int(store.ageYears).flatMap({ ageChoices.contains($0) ? $0 : nil }) == nil {
-                store.ageYears = "18"
-            }
-        }
-    }
-
-    private var ageSelection: Binding<Int> {
-        Binding(
-            get: {
-                let parsed = Int(store.ageYears.trimmingCharacters(in: .whitespacesAndNewlines))
-                if let parsed, ageChoices.contains(parsed) { return parsed }
-                return 18
-            },
-            set: { store.ageYears = String($0) }
-        )
     }
 
     private var rememberSignInBinding: Binding<Bool> {

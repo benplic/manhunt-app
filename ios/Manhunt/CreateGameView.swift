@@ -11,8 +11,9 @@ struct CreateGameView: View {
         let activePreset = RulePreset.matching(modules: store.modules)
         let isCircleArena = store.selectedArena?.boundaryCircle != nil
         let selectedSavedID = store.editingPresetID
+        let isIncognitoCreate = store.createPresetID == "incognito"
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: HuntSpacing.md) {
                 ScreenHeader(
                     title: store.createPresetID == "incognito" ? HomeCopy.incognitoTitle : "New game",
                     subtitle: store.createPresetID == "incognito"
@@ -58,119 +59,132 @@ struct CreateGameView: View {
                     .buttonStyle(.huntPress(.medium))
                 }
 
-                HStack {
-                    Text("HOUSE RULES")
+                if !isIncognitoCreate {
+                    HStack {
+                        Text("HOUSE RULES")
+                            .font(.caption.weight(.bold))
+                            .tracking(1.2)
+                            .foregroundStyle(HuntColor.muted)
+                        Spacer()
+                        if activePreset == nil {
+                            Text("Custom")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HuntColor.signal)
+                        }
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: HuntSpacing.xs) {
+                            ForEach(RulePreset.allCases) { preset in
+                                let selected = activePreset == preset && selectedSavedID == nil
+                                Button {
+                                    store.editingPresetID = nil
+                                    store.applyRulePreset(preset)
+                                } label: {
+                                    Text(preset.rawValue)
+                                        .font(.subheadline.weight(.semibold))
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            selected ? HuntColor.seeker : HuntColor.inkRaised,
+                                            in: Capsule()
+                                        )
+                                        .overlay(
+                                            Capsule().stroke(selected ? HuntColor.seeker : HuntColor.line, lineWidth: 1)
+                                        )
+                                        .foregroundStyle(HuntColor.paper)
+                                }
+                                .buttonStyle(.huntPress(.selection))
+                                .accessibilityIdentifier("preset-\(preset.rawValue)")
+                            }
+                            ForEach(store.savedPresets) { preset in
+                                let selected = selectedSavedID == preset.id
+                                HStack(spacing: 6) {
+                                    Button {
+                                        store.applySavedPreset(preset)
+                                    } label: {
+                                        Text(preset.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .lineLimit(1)
+                                    }
+                                    .buttonStyle(.plain)
+                                    Button("Rename") {
+                                        renamePresetDraft = preset.name
+                                        renamingPresetID = preset.id
+                                    }
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(HuntColor.signal)
+                                    Button("Delete") {
+                                        deletingPresetID = preset.id
+                                    }
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(HuntColor.warning)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(
+                                    selected ? HuntColor.seeker : HuntColor.inkRaised,
+                                    in: Capsule()
+                                )
+                                .overlay(
+                                    Capsule().stroke(selected ? HuntColor.seeker : HuntColor.line, lineWidth: 1)
+                                )
+                                .foregroundStyle(HuntColor.paper)
+                                .accessibilityIdentifier("saved-preset-\(preset.id)")
+                            }
+                        }
+                    }
+
+                    Button("New preset", action: store.openNewPreset)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(HuntColor.signal)
+                        .accessibilityIdentifier("new-preset")
+
+                    Text(activePreset?.blurb ?? "Custom: adjusted from base rules.")
+                        .font(.footnote)
+                        .foregroundStyle(HuntColor.muted)
+                } else {
+                    Text("PACK RULES")
                         .font(.caption.weight(.bold))
                         .tracking(1.2)
                         .foregroundStyle(HuntColor.muted)
-                    Spacer()
-                    if activePreset == nil {
-                        Text("Custom")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(HuntColor.signal)
-                    }
-                }
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(RulePreset.allCases) { preset in
-                            let selected = activePreset == preset && selectedSavedID == nil
-                            Button {
-                                store.editingPresetID = nil
-                                store.applyRulePreset(preset)
-                            } label: {
-                                Text(preset.rawValue)
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        selected ? HuntColor.seeker : HuntColor.inkRaised,
-                                        in: Capsule()
-                                    )
-                                    .overlay(
-                                        Capsule().stroke(selected ? HuntColor.seeker : HuntColor.line, lineWidth: 1)
-                                    )
-                                    .foregroundStyle(HuntColor.paper)
-                            }
-                            .buttonStyle(.huntPress(.selection))
-                            .accessibilityIdentifier("preset-\(preset.rawValue)")
-                        }
-                        ForEach(store.savedPresets) { preset in
-                            let selected = selectedSavedID == preset.id
-                            HStack(spacing: 6) {
-                                Button {
-                                    store.applySavedPreset(preset)
-                                } label: {
-                                    Text(preset.name)
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(1)
-                                }
-                                .buttonStyle(.plain)
-                                Button("Rename") {
-                                    renamePresetDraft = preset.name
-                                    renamingPresetID = preset.id
-                                }
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(HuntColor.signal)
-                                Button("Delete") {
-                                    deletingPresetID = preset.id
-                                }
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(HuntColor.warning)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(
-                                selected ? HuntColor.seeker : HuntColor.inkRaised,
-                                in: Capsule()
-                            )
-                            .overlay(
-                                Capsule().stroke(selected ? HuntColor.seeker : HuntColor.line, lineWidth: 1)
-                            )
-                            .foregroundStyle(HuntColor.paper)
-                            .accessibilityIdentifier("saved-preset-\(preset.id)")
-                        }
-                    }
-                }
-
-                Button("New preset", action: store.openNewPreset)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HuntColor.signal)
-                    .accessibilityIdentifier("new-preset")
-
-                Text(activePreset?.blurb ?? "Custom: adjusted from base rules.")
-                    .font(.footnote)
-                    .foregroundStyle(HuntColor.muted)
-
-                if store.createPresetID == "incognito" {
                     incognitoPackCard
                 }
 
+                if let note = store.note {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(HuntColor.warning)
+                        .accessibilityIdentifier("create-note")
+                }
+
                 Card {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                         quickStepperRow(
                             title: "Round length",
                             moduleID: "win",
                             rowID: "time_limit",
                             valueText: { "\(Int($0.rounded())) min" }
                         )
-                        Divider().background(HuntColor.line)
-                        quickStepperRow(
-                            title: "Head start",
-                            moduleID: "head_start",
-                            rowID: "duration",
-                            ensureEnabled: true,
-                            valueText: { formatDuration(Int($0.rounded())) }
-                        )
-                        Divider().background(HuntColor.line)
-                        quickStepperRow(
-                            title: "Pings",
-                            moduleID: "reveal_fuzzy",
-                            rowID: "interval",
-                            ensureEnabled: true,
-                            valueText: { "Every \(formatDuration(Int($0.rounded())))" }
-                        )
-                        Divider().background(HuntColor.line)
+                        if !isIncognitoCreate {
+                            Divider().background(HuntColor.line)
+                            quickStepperRow(
+                                title: "Head start",
+                                moduleID: "head_start",
+                                rowID: "duration",
+                                ensureEnabled: true,
+                                valueText: { formatDuration(Int($0.rounded())) }
+                            )
+                            Divider().background(HuntColor.line)
+                            quickStepperRow(
+                                title: "Pings",
+                                moduleID: "reveal_fuzzy",
+                                rowID: "interval",
+                                ensureEnabled: true,
+                                valueText: { "Every \(formatDuration(Int($0.rounded())))" }
+                            )
+                            Divider().background(HuntColor.line)
+                        }
                         zoneShrinkRow(isCircleArena: isCircleArena)
                         Divider().background(HuntColor.line)
                         Button("All rules", action: store.openCurrentRules)
@@ -182,7 +196,8 @@ struct CreateGameView: View {
                 HuntButton(title: "Open lobby", systemImage: "person.3", action: store.openLobbyAsHost)
                     .accessibilityIdentifier("open-lobby")
             }
-            .padding(20)
+            .padding(HuntSpacing.md)
+            .padding(HuntSpacing.xxs)
         }
         .background(HuntColor.ink)
         .alert("Rename preset", isPresented: Binding(
@@ -311,7 +326,7 @@ struct CreateGameView: View {
 
     private var incognitoPackCard: some View {
         Card {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
                 Text("Hunt structure")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(HuntColor.paper)
@@ -329,22 +344,9 @@ struct CreateGameView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("create-hunt-structure")
 
-                Text("Map mode")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HuntColor.paper)
-                Picker(
-                    "Map mode",
-                    selection: Binding(
-                        get: { IncognitoPackChrome.mapMode(in: store.modules) },
-                        set: { IncognitoPackChrome.setMapMode($0, modules: &store.modules) }
-                    )
-                ) {
-                    ForEach(IncognitoPackChrome.mapModeOptions, id: \.value) { option in
-                        Text(option.label).tag(option.value)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("create-map-mode")
+                Text("Dark map — use the floor plan to orient; hunt intel comes from pulse, kit, and blown cover.")
+                    .font(.footnote)
+                    .foregroundStyle(HuntColor.muted)
             }
         }
     }

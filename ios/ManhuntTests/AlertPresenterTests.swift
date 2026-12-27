@@ -429,6 +429,7 @@ final class AlertPresenterTests: XCTestCase {
     func testTheEventPriorityMapping() {
         XCTAssertEqual(AppStore.alertPriority(forEventType: "tag"), .tagOrBounds)
         XCTAssertEqual(AppStore.alertPriority(forEventType: "out_of_bounds"), .tagOrBounds)
+        XCTAssertEqual(AppStore.alertPriority(forEventType: "wrong_floor"), .tagOrBounds)
         XCTAssertEqual(AppStore.alertPriority(forEventType: "signal_lost"), .safety)
         XCTAssertEqual(AppStore.alertPriority(forEventType: "zone_warning"), .update)
     }

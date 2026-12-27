@@ -35,6 +35,9 @@ class ZoneKind(StrEnum):
     SEEKER_SPAWN = "seeker_spawn"
 
 
+MAX_LANDMARKS_PER_FLOOR = 15
+
+
 @dataclass
 class CircleShape:
     center: GeoPoint
@@ -56,6 +59,31 @@ class ArenaZone:
     shape: CircleShape | PolygonShape
 
 
+@dataclass(frozen=True)
+class FloorOverlay:
+    asset: str
+    north_west: GeoPoint
+    south_east: GeoPoint
+    bearing_deg: float
+
+
+@dataclass(frozen=True)
+class Landmark:
+    id: str
+    name: str
+    lat: float
+    lon: float
+    kind: str
+
+
+@dataclass
+class ArenaFloor:
+    id: str
+    name: str
+    overlay: FloorOverlay | None = None
+    landmarks: list[Landmark] = field(default_factory=list)
+
+
 @dataclass
 class Arena:
     name: str
@@ -63,6 +91,8 @@ class Arena:
     zones: list[ArenaZone] = field(default_factory=list)
     id: UUID | None = None
     boundary_circle: CircleShape | None = None
+    floors: list[ArenaFloor] = field(default_factory=list)
+    default_floor_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -108,6 +138,78 @@ def _shape_to_dict(shape: CircleShape | PolygonShape) -> dict[str, Any]:
     }
 
 
+def _overlay_from_dict(data: dict[str, Any]) -> FloorOverlay:
+    return FloorOverlay(
+        asset=str(data["asset"]),
+        north_west=point_from_dict(data["north_west"]),
+        south_east=point_from_dict(data["south_east"]),
+        bearing_deg=float(data.get("bearing_deg", 0.0)),
+    )
+
+
+def _overlay_to_dict(overlay: FloorOverlay) -> dict[str, Any]:
+    return {
+        "asset": overlay.asset,
+        "north_west": _point_to_dict(overlay.north_west),
+        "south_east": _point_to_dict(overlay.south_east),
+        "bearing_deg": overlay.bearing_deg,
+    }
+
+
+def _landmark_from_dict(data: dict[str, Any]) -> Landmark:
+    return Landmark(
+        id=str(data["id"]),
+        name=str(data["name"]),
+        lat=float(data["lat"]),
+        lon=float(data["lon"]),
+        kind=str(data.get("kind", "landmark")),
+    )
+
+
+def _landmark_to_dict(landmark: Landmark) -> dict[str, Any]:
+    return {
+        "id": landmark.id,
+        "name": landmark.name,
+        "lat": landmark.lat,
+        "lon": landmark.lon,
+        "kind": landmark.kind,
+    }
+
+
+def _floor_from_dict(data: dict[str, Any]) -> ArenaFloor:
+    raw_overlay = data.get("overlay")
+    overlay = _overlay_from_dict(raw_overlay) if isinstance(raw_overlay, dict) else None
+    landmarks = [_landmark_from_dict(item) for item in data.get("landmarks", [])]
+    return ArenaFloor(
+        id=str(data["id"]),
+        name=str(data.get("name", data["id"])),
+        overlay=overlay,
+        landmarks=landmarks,
+    )
+
+
+def _floor_to_dict(floor: ArenaFloor) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "id": floor.id,
+        "name": floor.name,
+        "landmarks": [_landmark_to_dict(item) for item in floor.landmarks],
+    }
+    if floor.overlay is not None:
+        payload["overlay"] = _overlay_to_dict(floor.overlay)
+    return payload
+
+
+def _finite_lat_lon(lat: float, lon: float) -> bool:
+    return (
+        math.isfinite(lat)
+        and math.isfinite(lon)
+        and lat >= -90
+        and lat <= 90
+        and lon >= -180
+        and lon <= 180
+    )
+
+
 def arena_from_dict(data: dict[str, Any]) -> Arena:
     zones = [
         ArenaZone(
@@ -134,12 +236,16 @@ def arena_from_dict(data: dict[str, Any]) -> Arena:
             boundary = []
     else:
         boundary = [point_from_dict(v) for v in data.get("boundary", [])]
+    floors = [_floor_from_dict(item) for item in data.get("floors", [])]
+    default_floor_id = data.get("default_floor_id")
     return Arena(
         id=UUID(str(arena_id)) if arena_id else None,
         name=str(data.get("name", "")),
         boundary=boundary,
         zones=zones,
         boundary_circle=boundary_circle,
+        floors=floors,
+        default_floor_id=str(default_floor_id) if default_floor_id is not None else None,
     )
 
 
@@ -165,6 +271,10 @@ def arena_to_dict(arena: Arena) -> dict[str, Any]:
         }
     if arena.id:
         payload["id"] = str(arena.id)
+    if arena.floors:
+        payload["floors"] = [_floor_to_dict(item) for item in arena.floors]
+    if arena.default_floor_id is not None:
+        payload["default_floor_id"] = arena.default_floor_id
     return payload
 
 
@@ -222,6 +332,8 @@ def clip_arena(arena: Arena) -> Arena:
         boundary=arena.boundary,
         zones=final_zones,
         boundary_circle=arena.boundary_circle,
+        floors=arena.floors,
+        default_floor_id=arena.default_floor_id,
     )
 
 
@@ -320,4 +432,25 @@ def validate_arena(arena: Arena) -> list[ArenaIssue]:
                 continue
             if not circle_inside_play_area(zone.shape.center, zone.shape.radius_m, arena.boundary):
                 issues.append(ArenaIssue("outside_play_area", zone.name))
+    floor_ids = {item.id for item in arena.floors}
+    if arena.floors:
+        if not arena.default_floor_id or arena.default_floor_id not in floor_ids:
+            issues.append(ArenaIssue("floor_default_invalid", "Floors"))
+    for floor in arena.floors:
+        if len(floor.landmarks) > MAX_LANDMARKS_PER_FLOOR:
+            issues.append(ArenaIssue("too_many_landmarks", floor.name))
+        if floor.overlay is not None:
+            if not _finite_lat_lon(
+                floor.overlay.north_west.lat,
+                floor.overlay.north_west.lon,
+            ) or not _finite_lat_lon(
+                floor.overlay.south_east.lat,
+                floor.overlay.south_east.lon,
+            ):
+                issues.append(ArenaIssue("overlay_coords_invalid", floor.name))
+            if not math.isfinite(floor.overlay.bearing_deg):
+                issues.append(ArenaIssue("overlay_bearing_invalid", floor.name))
+        for landmark in floor.landmarks:
+            if not _finite_lat_lon(landmark.lat, landmark.lon):
+                issues.append(ArenaIssue("landmark_coords_invalid", landmark.name))
     return issues

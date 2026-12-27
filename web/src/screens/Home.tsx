@@ -174,7 +174,7 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
   return (
     <main className="home">
       <header>
-        <h1>Manhunt</h1>
+        <h1>TagUp</h1>
         <p>Signed in as {session?.displayName ?? 'player'}</p>
         <div className="home-actions">
           <button type="button" className="secondary" onClick={() => setAccountOpen(true)}>

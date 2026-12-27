@@ -8,3 +8,11 @@ enum AppleSignIn {
         return String(data: data, encoding: .utf8)
     }
 }
+
+enum AppleSignInError: LocalizedError {
+    case missingIdentityToken
+
+    var errorDescription: String? {
+        "Sign in with Apple did not return an identity token."
+    }
+}

@@ -425,6 +425,42 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "margin_m": _int("Edge margin", 0, 30, 5, suffix="m"),
         },
     },
+    "floors": {
+        "version": 1,
+        "title": "Floors",
+        "blurb": (
+            "When on, leaving the hunt’s floors warns like out of bounds. "
+            "When off, floor is optional for the map only."
+        ),
+        "field_order": [
+            "enforced",
+            "wrong_floor_countdown",
+            "hider_penalty",
+            "seeker_penalty",
+            "unknown_grace_s",
+        ],
+        "fields": {
+            "enforced": _bool("Enforce floors", False),
+            "wrong_floor_countdown": _int(
+                "Wrong floor countdown", 5, 120, 15, step=5, suffix="s"
+            ),
+            "hider_penalty": _enum(
+                "Hider penalty",
+                ["auto_tag", "forced_reveal"],
+                "auto_tag",
+                ["Auto-tag", "Forced reveal"],
+            ),
+            "seeker_penalty": _enum(
+                "Seeker penalty",
+                ["forced_reveal"],
+                "forced_reveal",
+                ["Forced reveal"],
+            ),
+            "unknown_grace_s": _int(
+                "Unknown floor grace", 0, 120, 30, step=5, suffix="s"
+            ),
+        },
+    },
     "zone_shrink": {
         "version": 1,
         "title": "Zone shrink",
@@ -523,12 +559,12 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "fields": {
             "mode": _enum(
                 "Map mode",
-                ["dark", "quiet", "full"],
+                ["dark"],
                 "dark",
-                ["Dark", "Quiet classic", "Full classic"],
+                ["Dark"],
                 help_text=(
-                    "Dark: no periodic hunt pins (kit and blown cover only). "
-                    "Quiet classic: rare short pulses. Full classic: normal Classic reveals."
+                    "Dark: orient on the floor plan; no periodic hunt pins "
+                    "(kit and blown cover only)."
                 ),
             ),
         },

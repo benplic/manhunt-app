@@ -12,7 +12,8 @@ enum DockChrome: Equatable {
         role: VisualRole,
         remainingS: Int?,
         spawnHolding: Bool = false,
-        seekerOutsideSpawn: Bool = false
+        seekerOutsideSpawn: Bool = false,
+        incognitoPulse: Bool = false
     ) -> DockChrome {
         // Nobody without a team gets a tag button. The server now seats late joiners as hiders
         // at start, so this only covers a view from before that change.
@@ -44,6 +45,18 @@ enum DockChrome: Equatable {
             )
         }
         let clock = PhaseClock.clock(remainingS ?? 0)
+        if incognitoPulse {
+            if role == .hider {
+                return .headStartWaiting(
+                    title: "Spread out",
+                    subtitle: "Blend in — seekers release in \(clock)"
+                )
+            }
+            return .headStartWaiting(
+                title: "Blend in",
+                subtitle: "Hunt starts in \(clock)"
+            )
+        }
         if role == .hider {
             return .headStartWaiting(
                 title: "Hide!",

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { joinUrlForCode, parseJoinPayload, sanitizeJoinCode } from './joinCode'
+import {
+  joinUrlForCode,
+  normalizeJoinCode,
+  parseJoinPayload,
+  sanitizeJoinCode,
+} from './joinCode'
 
 describe('joinCode helpers', () => {
+  it('normalizes spaced sample codes', () => {
+    expect(normalizeJoinCode('merc 42')).toBe('MERC42')
+    expect(parseJoinPayload('merc 42')).toBe('MERC42')
+  })
+
   it('sanitizes to the server alphabet', () => {
     expect(sanitizeJoinCode('ab1oil')).toBe('AB')
     expect(sanitizeJoinCode('c2tx8b')).toBe('C2TX8B')

@@ -80,10 +80,20 @@ final class LiveGameService: GameService {
         return auth
     }
 
-    func signInWithApple(identityToken: String, displayName: String?, nonce: String) async throws -> AuthOut {
+    func signInWithApple(
+        identityToken: String,
+        displayName: String?,
+        nonce: String,
+        age: Int
+    ) async throws -> AuthOut {
         let auth: AuthOut = try await client.post(
             "/v1/auth/apple",
-            body: AppleAuthBody(identityToken: identityToken, displayName: displayName, nonce: nonce)
+            body: AppleAuthBody(
+                identityToken: identityToken,
+                displayName: displayName,
+                nonce: nonce,
+                age: age
+            )
         )
         client.token = auth.accessToken
         refreshToken = auth.refreshToken
@@ -277,9 +287,17 @@ final class LiveGameService: GameService {
         lon: Double,
         accuracyM: Double,
         flag: String = "normal",
-        battery: Float? = nil
+        battery: Float? = nil,
+        floorId: String? = nil
     ) {
-        socket.sendLocation(lat: lat, lon: lon, accuracyM: accuracyM, flag: flag, battery: battery)
+        socket.sendLocation(
+            lat: lat,
+            lon: lon,
+            accuracyM: accuracyM,
+            flag: flag,
+            battery: battery,
+            floorId: floorId
+        )
     }
 
     func disconnect() {

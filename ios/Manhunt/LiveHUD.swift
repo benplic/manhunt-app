@@ -136,7 +136,7 @@ struct LiveHUD: View {
 
     private var primaryTint: Color {
         switch situation {
-        case .outOfBounds: HuntColor.warning
+        case .outOfBounds, .wrongFloor: HuntColor.warning
         case .signalLost, .reconnecting: HuntColor.muted
         default: HuntColor.paper
         }

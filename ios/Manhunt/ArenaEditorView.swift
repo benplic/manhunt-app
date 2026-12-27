@@ -130,10 +130,12 @@ struct ArenaEditorView: View {
                         Button("Clear play area", action: store.clearPlayArea)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(HuntColor.warning)
+                            .buttonStyle(.huntPress(.warning))
                     }
                     Button("Undo", action: store.undoDrop)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(HuntColor.signal)
+                        .buttonStyle(.huntPress(.light))
                 }
                 HuntButton(
                     title: store.isSavingArena ? "Saving…" : "Save arena",
@@ -148,6 +150,7 @@ struct ArenaEditorView: View {
         .sheet(isPresented: $showLayers) {
             ZoneLayersSheet { showLayers = false }
                 .presentationDetents([.medium, .large])
+                .huntSolidSheet()
         }
     }
 
@@ -242,12 +245,15 @@ struct ArenaEditorView: View {
                                 store.editor.selectedEdge == index ? HuntColor.signal : HuntColor.inkRaised,
                                 in: Capsule()
                             )
+                            .buttonStyle(.huntPress(.selection))
                         Button("Move \(index + 1)") { store.selectPlayVertex(index) }
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(HuntColor.paper)
+                            .buttonStyle(.huntPress(.light))
                         Button("Delete \(index + 1)") { store.deletePlayVertex(index) }
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(HuntColor.warning)
+                            .buttonStyle(.huntPress(.warning))
                     }
                 }
             }
@@ -256,6 +262,7 @@ struct ArenaEditorView: View {
             Button("New shape", action: store.beginNewZoneShape)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(HuntColor.signal)
+                .buttonStyle(.huntPress(.light))
         }
     }
 
@@ -311,11 +318,13 @@ private struct ZoneLayersSheet: View {
                                 }
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(HuntColor.signal)
+                                .buttonStyle(.huntPress(.light))
                             }
                             Spacer()
                             Button("Delete") { store.deleteZone(id: zone.id) }
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(HuntColor.warning)
+                                .buttonStyle(.huntPress(.warning))
                         }
                     }
                     .listRowBackground(HuntColor.inkRaised)

@@ -83,7 +83,7 @@ export function reportMailto(input: {
     `display_name: ${input.displayName}`,
   ].join('\n')
   const params = new URLSearchParams({
-    subject: 'Manhunt player report',
+    subject: 'TagUp player report',
     body,
   })
   return `mailto:${input.supportEmail}?${params.toString()}`

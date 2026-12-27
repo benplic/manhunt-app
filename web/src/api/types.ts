@@ -40,6 +40,28 @@ export type ApiErrorBody = {
   }
 }
 
+export type FloorOverlay = {
+  asset: string
+  north_west: LatLon
+  south_east: LatLon
+  bearing_deg?: number
+}
+
+export type ArenaLandmark = {
+  id: string
+  name: string
+  lat: number
+  lon: number
+  kind: string
+}
+
+export type ArenaFloor = {
+  id: string
+  name: string
+  overlay?: FloorOverlay | null
+  landmarks?: ArenaLandmark[]
+}
+
 export type ArenaOut = {
   id: string
   name: string
@@ -50,6 +72,8 @@ export type ArenaOut = {
   } | null
   zones: ArenaZone[]
   version?: number
+  default_floor_id?: string | null
+  floors?: ArenaFloor[]
 }
 
 export type GameCreated = {
@@ -201,6 +225,8 @@ export type PlayerView = {
       radius_m: number
     } | null
     zones?: ArenaZone[]
+    default_floor_id?: string | null
+    floors?: ArenaFloor[]
   } | null
   result?: GameResult | null
 }

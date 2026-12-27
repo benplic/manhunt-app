@@ -474,6 +474,67 @@
         }
       }
     },
+    "floors": {
+      "version": 1,
+      "title": "Floors",
+      "blurb": "When on, leaving the hunt’s floors warns like out of bounds. When off, floor is optional for the map only.",
+      "field_order": [
+        "enforced",
+        "wrong_floor_countdown",
+        "hider_penalty",
+        "seeker_penalty",
+        "unknown_grace_s"
+      ],
+      "fields": {
+        "enforced": {
+          "type": "bool",
+          "title": "Enforce floors",
+          "default": false
+        },
+        "wrong_floor_countdown": {
+          "type": "int",
+          "title": "Wrong floor countdown",
+          "min": 5,
+          "max": 120,
+          "step": 5,
+          "default": 15,
+          "suffix": "s"
+        },
+        "hider_penalty": {
+          "type": "enum",
+          "title": "Hider penalty",
+          "values": [
+            "auto_tag",
+            "forced_reveal"
+          ],
+          "default": "auto_tag",
+          "labels": [
+            "Auto-tag",
+            "Forced reveal"
+          ]
+        },
+        "seeker_penalty": {
+          "type": "enum",
+          "title": "Seeker penalty",
+          "values": [
+            "forced_reveal"
+          ],
+          "default": "forced_reveal",
+          "labels": [
+            "Forced reveal"
+          ]
+        },
+        "unknown_grace_s": {
+          "type": "int",
+          "title": "Unknown floor grace",
+          "min": 0,
+          "max": 120,
+          "step": 5,
+          "default": 30,
+          "suffix": "s"
+        }
+      }
+    },
     "zone_shrink": {
       "version": 1,
       "title": "Zone shrink",

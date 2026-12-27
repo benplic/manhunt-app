@@ -84,6 +84,16 @@ Arena limits enforced with the validator: 3 to 100 vertices, at most 30 zones, l
 
 Out of bounds is role-specific. A player is confidently outside only when the distance past the boundary is greater than `accuracy_m + margin` (margin default 5 m) and accuracy is within the 30 m cutoff. Hiders: warning, then countdown (default 15 s), then `auto_tag` (eliminated). Seekers: exact pin to everyone while outside, not auto-tagged. The warning still tells them to return.
 
+### Multi-floor (`floors` module)
+
+Arenas may list `floors` (id, name, optional georeferenced overlay, landmarks). `default_floor_id` picks the map default. Players report `floor_id` on WebSocket `location` updates; iOS offers a lobby picker and live map control when the arena lists floors.
+
+Preset module `floors` defaults with `enforced: false` (Classic and Incognito). Hosts can toggle **Enforce floors** in the preset editor. When `enforced` is **false**, floor is map-only: no wrong-floor penalty, and pulse/tag may cross floors. When `enforced` is **true**, leaving the hunt’s floor ids (or staying unknown past `unknown_grace_s` after active play starts) mirrors out-of-bounds: `floor_phase` warning → countdown (`wrong_floor_countdown`, default 15 s) → hider `eliminated` with `wrong_floor` event / seeker `wrong_floor_revealed` exact pin. `FloorsModule.check_tag` returns `NEEDS_TARGET` when seeker and hider floors differ (pulse and tag paths).
+
+The view exposes each player’s `floor_id` only when the viewer would see that player’s map pin. `you` includes `floor` `{ phase, remaining_s }` for wrong-floor HUD. Seeker pins use `wrong_floor_revealed` like `oob_revealed`.
+
+**MERC42 demo:** sample mall arena (Queens Center–inspired) ships one floor (`L1`) with custom overlay asset `hide42_l1` (`GET /static/demo/hide42_l1.png`, bounds on the floor record) and store/orientation landmarks. The sample Incognito preset overrides `floors.enforced: true` so the mall demo exercises wrong-floor policy; add more `floors[]` entries when a host builds a multi-level mall arena.
+
 ## Tags, win, and names
 
 Tag method in the classic preset is `qr`. The scanned token is the proximity check (signature, expiry, game, role, active status). Classic `check_tag` does not consult GPS distance; `pairing_m` stays in the snapshot for old clients. The hider token rotates about every 30 seconds. Ultra Wideband was removed from Classic on 2026-11-18 (playtest 2). Do not put it back on Classic.
@@ -96,7 +106,7 @@ Classic role assignment is `seeker_count` (default 1, range 1 to `MAX_GAME_PLAYE
 
 Start requires both a hider and a seeker (`NEED_BOTH_ROLES`). Player cap is 40 (`GAME_FULL`), from `server/app/limits.py::MAX_GAME_PLAYERS`.
 
-Join codes are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no I, L, O, 0, 1), shared by `server/app/games/join_code.py`, `ios/Manhunt/Domain/JoinCode.swift`, and `web/src/api/joinCode.ts`. `PARK42` is reserved for the sample lobby. A live join code is unique; it may be reused after the game is `ended` or `abandoned`. The eleventh join from one user inside a minute is `RATE_LIMITED`.
+Join codes are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no I, L, O, 0, 1), shared by `server/app/games/join_code.py`, `ios/Manhunt/Domain/JoinCode.swift`, and `web/src/api/joinCode.ts`. Reserved sample lobbies: `PARK42` (Classic park demo) and `MERC42` (Incognito mall demo). A live join code is unique; it may be reused after the game is `ended` or `abandoned`. The eleventh join from one user inside a minute is `RATE_LIMITED`.
 
 Dev Play identity is the install id plus a server-issued `device_secret` returned on the first successful `/v1/auth/dev`. A later tap without that secret is `FORBIDDEN`. `MANHUNT_NAME_SIGN_IN` is ignored: a display name is public on the roster.
 
@@ -118,7 +128,7 @@ iOS 18, Swift 5, no Swift packages. Sources under `ios/Manhunt/` and `ios/Manhun
 
 The app never requests Always location. When In Use, precise location, during a game. Background updates use the location background mode.
 
-Debug shows Server URL and may allow local and arbitrary HTTP so a tunnel-less LAN host works. Release hides Server URL, bakes `MANHUNT_API_BASE_URL`, and does not allow arbitrary loads. Home key (`MANHUNT_DEV_AUTH_SECRET`) is stored in the Keychain. Sign in with Apple stays hidden until the paid Apple team is on `app.manhunt.ios`.
+Debug shows Server URL and may allow local and arbitrary HTTP so a tunnel-less LAN host works. Release hides Server URL, bakes `MANHUNT_API_BASE_URL`, and does not allow arbitrary loads. Home key (`MANHUNT_DEV_AUTH_SECRET`) is stored in the Keychain for Debug home hosts. Release sign-in is Sign in with Apple. Declared Age Range is requested on iOS 26+ when the SDK provides it.
 
 ### Web
 
@@ -139,11 +149,11 @@ Access and refresh tokens still live in `localStorage` so a reload can stay sign
 | Composition root | `server/app/main.py` | App, lifespan, crash recovery, routes |
 | Settings | `server/app/config.py` | Env, startup guards |
 | Engine | `server/app/engine/` | Pure rules, views, QR, recovery |
-| Modules | `server/app/engine/modules/` | roles, head_start, reveal_fuzzy, tag_policy, zone_policy, zone_shrink, signal_loss, win, effects, points, power_ups, hot_cold |
+| Modules | `server/app/engine/modules/` | roles, head_start, reveal_fuzzy, tag_policy, zone_policy, **floors**, zone_shrink, signal_loss, win, effects, points, power_ups, hot_cold |
 | HTTP games | `server/app/games/` | Create, join, roles, tags, host actions |
 | Realtime | `server/app/realtime/` | WebSocket, tick loop, fan-out |
 | Auth | `server/app/auth/` | Dev sign-in, Apple stub, tokens, account delete |
-| Demo | `server/app/demo/` | PARK42 bots and host controls |
+| Demo | `server/app/demo/` | `PARK42` (Classic) and `MERC42` (Incognito) sample lobbies, bots, and host controls |
 
 Startup refuses to boot when:
 
@@ -243,6 +253,40 @@ Scott asked to implement the Incognito design end-to-end (P1 then P2 then P3) vi
 
 Scott: after login, Short-term / Long-term mode select should be the first home action. Sign-in should remember the session (checkbox) until Sign out, not prompt again on every app reload.
 
+### 2026-12-14 — MERC42 Incognito sample lobby
+
+Scott asked for more demo lobbies: add `MERC42` as an Incognito-mode sample lobby (reserved join code; alphabet-safe — not `HIDE42`/`MALL42`, which use I/L outside the join alphabet), modeled on the Classic `PARK42` demo, using a real-world mall as the example location. Plan: `docs/superpowers/plans/2026-12-14-hide42-incognito-demo-lobby.md` (Queens Center Mall centroid as the default arena center).
+
+### 2026-12-14 — Mall floors and demo floor plan
+
+Scott: limiting a mall hunt to one floor feels too restrictive and too honor-system. Apple/IMDF indoor maps stay later. The MERC42 demo lobby should still show a custom floor-plan overlay (not Apple) plus store/orientation pins.
+
+### 2026-12-14 — Wrong-floor policy (toggleable)
+
+Scott: in a live multi-floor game, leaving the hunt’s floors is a wrong-floor warning like out-of-bounds (warning → countdown → hider auto-tag / seeker reveal). Host-toggleable: when enforcement is off, floor-ambiguous play is fine (floor is map-only; no wrong-floor penalty). Plan: `docs/superpowers/plans/2026-12-14-hide42-incognito-demo-lobby.md` (Parts A MERC42, B overlay/pins, C floors module).
+
+### 2026-12-15 — Post-v1 polish: no Liquid Glass
+
+Scott: post-v1 visual polish uses Approach 1 (shared iOS motion/craft kit first, then spectacle). Do **not** adopt Liquid Glass / translucent system materials — keep solid field-manual ink chrome. Web inherits motion rules in the design doc only; iOS ships first.
+
+### 2026-12-16 — Incognito role secrecy, shuffle announcement, build number
+
+Scott reported that in MERC42 tapping to assign hider/seeker left some rows blank. Incognito (and so MERC42) defaults to `show_roles_globally: false` and `teammates_know_teams: true`. His decisions, America/New_York, evening:
+
+- A host who is also a player is blind like everyone else. Nobody sees another player's role in the **lobby**, including teammates. Teammate labels (`teammates_know_teams`) appear only once the hunt has started. `show_roles_globally: true` shows everyone. (He wrote "= false" for the unless-clause; the code reads it as true.)
+- Free-for-all and Assigned Targets (ring) never show other players' roles, even with `show_roles_globally` on. The view carries `hunt_structure` and clients hide role pills and the results role line for it.
+- Because the host cannot see roles, tap-to-cycle on a hidden row is refused on iOS (blank role is `null`). Randomize roles is the way to assign.
+- Every random shuffle bumps `roles_shuffle_seq` in the view. Host and players both get a solid "Roles shuffled" banner (with their own role unless FFA/ring) and a haptic while in the lobby.
+- The `vX (build)` label shows on Home and on sign-in. The build number is the git commit count, stamped into the built Info.plist by the Run Script phase `ios/scripts/set-build-number.sh` (so it rises with each commit; uncommitted edits show the last commit's number). `CURRENT_PROJECT_VERSION` in `project.pbxproj` is only the fallback when git is missing or the clone is shallow. The TestFlight workflow checks out full history for this reason.
+
+### 2026-12-27 — TagUp App Store MVP identity
+
+App Store product title **TagUp** (game mode id stays lowercase **manhunt**). iOS bundle id **`app.tagup.ios`**, test target **`app.tagup.ios.tests`**. Signing team **PivotLattice LLC** (`4WD39F62FH`). Sign in with Apple audience **`app.tagup.ios`**. Release ships only short-term **Classic manhunt** and **Incognito**; other modes and voice stubs are hidden. Public production host target is **Azure Container Apps** (not a home tunnel); swap `MANHUNT_API_BASE_URL` / `VITE_API_BASE_URL` after first deploy per `infra/AZURE_ORIGIN.md`. Human handoff checklist: `docs/agent/tagup-app-store-handoff.md`.
+
+### 2026-12-27 — US App Store including Texas
+
+Scott: the TagUp App Store listing will be available in all of the United States, including Texas, and probably not anywhere else yet. Texas SB 2420 therefore applies. The iOS app must request the App Store age category through Declared Age Range when that API is available, refuse under-13 store categories, and keep the typed 13+ gate for older OS versions and for web.
+
 ## Not settled
 
-Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones.
+Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** shipped approach is manual pick from the arena floor list (lobby + live). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred; they are not required for MERC42.

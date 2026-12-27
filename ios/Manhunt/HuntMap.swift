@@ -28,8 +28,18 @@ struct HuntMap: View {
     var lockdownActive: Bool = false
     /// Reveal/ping interval for stale pin dimming (same clock as fix bars).
     var pingIntervalS: Int = PinStaleness.defaultPingIntervalS
+    /// Optional mall / indoor floor metadata from the server arena snapshot.
+    var floors: [ArenaFloor] = []
+    var defaultFloorId: String? = nil
+    /// API origin used to resolve demo overlay assets such as `hide42_l1`.
+    var overlayBaseURL: URL? = nil
+    /// When set, floor switches update the reporter pick (live game). Nil uses local map-only state.
+    var reportedFloorId: Binding<String?>? = nil
 
     @State private var position: MapCameraPosition = .automatic
+    @State private var selectedFloorId: String?
+    @State private var floorPlanImage: UIImage?
+    @State private var loadedFloorPlanKey: String?
     @State private var crosshair = VisualPoint(latitude: 40.6616, longitude: -73.9688)
     @State private var glide = PlayerGlide()
     @State private var safeDim: Double = 0
@@ -39,6 +49,25 @@ struct HuntMap: View {
     private var animates: Bool { glideAnimating || zoneShrink != nil || safeDim > 0 || lockdownActive }
     /// Keep the timeline running while people are on the map so stale pins dim over time.
     private var needsClock: Bool { animates || !people.isEmpty }
+
+    private var floorSelection: Binding<String?> {
+        if let reportedFloorId {
+            return reportedFloorId
+        }
+        return $selectedFloorId
+    }
+
+    private var activeFloor: ArenaFloor? {
+        guard !floors.isEmpty else { return nil }
+        if let picked = floorSelection.wrappedValue,
+           let match = floors.first(where: { $0.id == picked }) {
+            return match
+        }
+        if let defaultFloorId, let match = floors.first(where: { $0.id == defaultFloorId }) {
+            return match
+        }
+        return floors.first
+    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !needsClock)) { timeline in
@@ -56,6 +85,56 @@ struct HuntMap: View {
         .onChange(of: lockdownActive) { _, active in
             withAnimation(.easeInOut(duration: 0.75)) {
                 safeDim = active ? 1 : 0
+            }
+        }
+        .onAppear {
+            if floorSelection.wrappedValue == nil {
+                floorSelection.wrappedValue = defaultFloorId ?? floors.first?.id
+            }
+            loadFloorPlanIfNeeded()
+        }
+        .onChange(of: floors) { _, _ in
+            if floorSelection.wrappedValue == nil {
+                floorSelection.wrappedValue = defaultFloorId ?? floors.first?.id
+            }
+            loadFloorPlanIfNeeded()
+        }
+        .onChange(of: floorSelection.wrappedValue) { _, _ in
+            loadFloorPlanIfNeeded()
+        }
+        .onChange(of: defaultFloorId) { _, id in
+            if floorSelection.wrappedValue == nil {
+                floorSelection.wrappedValue = id ?? floors.first?.id
+            }
+        }
+    }
+
+    private func loadFloorPlanIfNeeded() {
+        guard let overlay = activeFloor?.overlay,
+              let base = overlayBaseURL,
+              let url = FloorOverlayAssets.imageURL(asset: overlay.asset, apiBase: base)
+        else {
+            floorPlanImage = nil
+            loadedFloorPlanKey = nil
+            return
+        }
+        let cacheKey = "\(floorSelection.wrappedValue ?? "")-\(url.absoluteString)"
+        if loadedFloorPlanKey == cacheKey, floorPlanImage != nil {
+            return
+        }
+        loadedFloorPlanKey = cacheKey
+        floorPlanImage = nil
+        Task {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                guard let image = UIImage(data: data) else { return }
+                await MainActor.run {
+                    floorPlanImage = image
+                }
+            } catch {
+                await MainActor.run {
+                    floorPlanImage = nil
+                }
             }
         }
     }
@@ -78,7 +157,8 @@ struct HuntMap: View {
     }
 
     private func mapContent(now: Date) -> some View {
-        Map(position: $position) {
+        MapReader { proxy in
+            Map(position: $position) {
                 if let circle = boundaryCircle {
                     let shown = zoneShrink?.visual(at: now)
                     let center = CLLocationCoordinate2D(latitude: circle.center.latitude, longitude: circle.center.longitude)
@@ -133,6 +213,11 @@ struct HuntMap: View {
                 ForEach(visibleReveals) { reveal in
                     revealContent(reveal)
                 }
+                ForEach(activeFloor?.landmarks ?? []) { landmark in
+                    Annotation("", coordinate: CLLocationCoordinate2D(latitude: landmark.lat, longitude: landmark.lon)) {
+                        LandmarkPin(name: landmark.name)
+                    }
+                }
                 if emphasizeSpawn {
                     ForEach(zones.filter { $0.kind == .spawn }) { zone in
                         if let anchor = zone.points.first {
@@ -162,8 +247,17 @@ struct HuntMap: View {
                     }
                 }
             }
-            .mapStyle(.hybrid(elevation: .flat, pointsOfInterest: .excludingAll))
-            .onMapCameraChange(frequency: onCrosshair == nil ? .onEnd : .continuous) { context in
+            .mapStyle(
+                activeFloor?.overlay == nil
+                    ? .hybrid(elevation: .flat, pointsOfInterest: .excludingAll)
+                    : .standard(elevation: .flat, pointsOfInterest: .excludingAll)
+            )
+            .overlay {
+                floorPlanOverlay(proxy: proxy)
+            }
+            .onMapCameraChange(
+                frequency: (onCrosshair != nil || activeFloor?.overlay != nil) ? .continuous : .onEnd
+            ) { context in
                 let center = context.region.center
                 crosshair = VisualPoint(latitude: center.latitude, longitude: center.longitude)
                 onCrosshair?(crosshair)
@@ -212,9 +306,64 @@ struct HuntMap: View {
                     .padding(.bottom, 12)
                 }
             }
+            .overlay(alignment: .top) {
+                if !floors.isEmpty {
+                    floorSwitcher
+                        .padding(.top, 8)
+                }
+            }
+        }
         .onAppear { frame(to: region) }
         .onChange(of: frameID) { _, _ in
             frame(to: region)
+        }
+    }
+
+    private var floorSwitcher: some View {
+        Picker("Floor", selection: Binding(
+            get: { floorSelection.wrappedValue ?? defaultFloorId ?? floors.first?.id ?? "" },
+            set: { floorSelection.wrappedValue = $0 }
+        )) {
+            ForEach(floors) { floor in
+                Text(floor.name).tag(floor.id)
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 12)
+        .accessibilityLabel("Floor")
+    }
+
+    @ViewBuilder
+    private func floorPlanOverlay(proxy: MapProxy) -> some View {
+        if let overlay = activeFloor?.overlay,
+           let image = floorPlanImage
+        {
+            let northWest = CLLocationCoordinate2D(
+                latitude: overlay.northWest.latitude,
+                longitude: overlay.northWest.longitude
+            )
+            let southEast = CLLocationCoordinate2D(
+                latitude: overlay.southEast.latitude,
+                longitude: overlay.southEast.longitude
+            )
+            if let nwPoint = proxy.convert(northWest, to: .local),
+               let sePoint = proxy.convert(southEast, to: .local)
+            {
+                let width = abs(sePoint.x - nwPoint.x)
+                let height = abs(sePoint.y - nwPoint.y)
+                let midX = (nwPoint.x + sePoint.x) / 2
+                let midY = (nwPoint.y + sePoint.y) / 2
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: width, height: height)
+                    .rotationEffect(.degrees(overlay.bearingDeg))
+                    .position(x: midX, y: midY)
+                    // Under zone MapKit layers; keep translucent so spawn/safe/OOB stay readable.
+                    .opacity(0.5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -323,6 +472,20 @@ struct HuntMap: View {
         case .outOfBounds: HuntColor.warning
         case .spawn: HuntColor.seeker
         }
+    }
+}
+
+/// Smaller than `PlayerPin` and non-interactive so taps reach player markers.
+struct LandmarkPin: View {
+    var name: String
+
+    var body: some View {
+        Circle()
+            .fill(HuntColor.muted.opacity(0.9))
+            .frame(width: 6, height: 6)
+            .overlay(Circle().stroke(HuntColor.paper.opacity(0.85), lineWidth: 1))
+            .accessibilityLabel(name)
+            .allowsHitTesting(false)
     }
 }
 

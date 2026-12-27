@@ -8,10 +8,14 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; connect-src 'self' https://manhunt.pivotlattice.app wss://manhunt.pivotlattice.app http://localhost:8000 ws://localhost:8000 http://127.0.0.1:8000 ws://127.0.0.1:8000; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; media-src 'self' blob:;"
     />
-    <title>Manhunt</title>
+    <title>TagUp</title>
   </head>
   <body>
     <div id="root"></div>
+    <script
+      type="text/javascript"
+      src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js"
+    ></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

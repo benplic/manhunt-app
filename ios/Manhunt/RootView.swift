@@ -39,6 +39,9 @@ struct RootView: View {
             if store.screen == .live || store.screen == .results {
                 TagAnnouncementOverlay(announcement: store.tagAnnouncement)
             }
+            HuntPeakOverlay(announcement: store.peakAnnouncement) {
+                store.clearPeakAnnouncement()
+            }
         }
         .environment(\.avatarStyles, store.avatarStyles)
         .animation(.snappy(duration: 0.35), value: store.screen)

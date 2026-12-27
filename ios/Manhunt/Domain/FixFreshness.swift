@@ -41,12 +41,13 @@ enum FixFreshness {
         viewerRole: PlayerRole,
         viewerStatus: PlayerStatus,
         playerID: UUID,
-        playerRole: PlayerRole,
+        playerRole: PlayerRole?,
         phase: MatchPhase
     ) -> Bool {
         if phase == .lobby { return false }
         if playerID == viewerID { return true }
         if viewerStatus == .eliminated { return false }
+        guard let playerRole else { return false }
         return playerRole != .unassigned && playerRole == viewerRole
     }
 

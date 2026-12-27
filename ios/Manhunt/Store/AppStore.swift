@@ -48,10 +48,10 @@ final class AppStore {
     var lastError: AppError?
     var arenas: [Arena] = []
     var presets: [(id: String, name: String)] = [
-        ("classic", "Classic Manhunt"),
+        ("classic", "Classic manhunt"),
         ("incognito", "Incognito"),
     ]
-    var homeRoute: HomeRoute = .families
+    var homeRoute: HomeRoute = .shortTermSubmodes
     /// Built-in preset id chosen on the home submode list; used when opening the lobby.
     var createPresetID = HomeSubmode.classic.presetID
     var displayName = ""
@@ -70,6 +70,8 @@ final class AppStore {
     var seekerCount = 1
     var editor = ArenaEditorModel()
     var situation: LiveSituation = .active
+    /// Manual floor pick sent on WebSocket `location` when the arena lists floors.
+    var reportedFloorId: String?
     /// Map-target purchase step (decoy / create_safe / move_safe): pan and drop before POST.
     var decoyPicking = false
     /// Which power-up opened `decoyPicking` (`decoy`, `create_safe`, or `move_safe`).
@@ -96,6 +98,8 @@ final class AppStore {
     /// Incremented once so HuntMap reframes after the permission sheet, not on every GPS tick.
     var editorFrameID = 0
     private var awaitingEditorFrame = false
+    /// Cancels stale `loadCreatePresetModules` when the host flips Classic ↔ Incognito quickly.
+    private var createModuleLoadGeneration = 0
     var editingPresetID: String?
     /// When false, PresetEditorView hides rename/new/saved-list chrome (All rules path).
     var presetManagementEnabled = true
@@ -117,6 +121,87 @@ final class AppStore {
     /// background-location manual test and diagnostics.
     private(set) var lastLocationRestartAt: Date?
     var tagAnnouncement: TagAnnouncement?
+    /// Lobby banner after the server reshuffles roles. Visible to host and players alike.
+    var rolesShuffleNotice: RolesShuffleNotice?
+    private var rolesShuffleExpiryTask: Task<Void, Never>?
+    /// Full-screen hunt peak (start / role / end). Replaced on each new peak — no queue.
+    var peakAnnouncement: PeakAnnouncement?
+
+    func presentRolesShuffle(_ notice: RolesShuffleNotice, ttlSeconds: Double = 5) {
+        rolesShuffleNotice = notice
+        rolesShuffleExpiryTask?.cancel()
+        rolesShuffleExpiryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(ttlSeconds))
+            guard !Task.isCancelled, let self else { return }
+            if self.rolesShuffleNotice?.seq == notice.seq {
+                self.rolesShuffleNotice = nil
+            }
+        }
+    }
+
+    func clearRolesShuffleNotice() {
+        rolesShuffleExpiryTask?.cancel()
+        rolesShuffleNotice = nil
+    }
+
+    func clearPeakAnnouncement() {
+        peakAnnouncement = nil
+    }
+
+    private func peakTriggerInput(
+        screen: AppScreen? = nil,
+        phase: MatchPhase? = nil,
+        role: PlayerRole? = nil
+    ) -> PeakTriggerInput {
+        PeakTriggerInput(
+            screen: screen ?? self.screen,
+            phase: phase ?? match?.snapshot.phase ?? .lobby,
+            role: role ?? match?.snapshot.you.role ?? .unassigned
+        )
+    }
+
+    private func considerPeaks(from: PeakTriggerInput, to: PeakTriggerInput) {
+        guard let kind = PeakTrigger.peak(from: from, to: to) else { return }
+        presentPeak(kind: kind, role: to.role)
+    }
+
+    private func presentPeak(kind: PeakKind, role: PlayerRole) {
+        let winner = match?.snapshot.result?.winner
+        switch kind {
+        case .start:
+            peakAnnouncement = PeakAnnouncement(
+                id: UUID(),
+                kind: .start,
+                title: PeakCopy.startTitle(presetId: createPresetID),
+                subtitle: nil,
+                accent: .signal
+            )
+        case .roleReveal:
+            peakAnnouncement = PeakAnnouncement(
+                id: UUID(),
+                kind: .roleReveal,
+                title: PeakCopy.roleTitle(role: role),
+                subtitle: PeakCopy.roleDutyHint(role: role),
+                accent: role == .hider ? .hider : .seeker
+            )
+        case .end:
+            peakAnnouncement = PeakAnnouncement(
+                id: UUID(),
+                kind: .end,
+                title: PeakCopy.endTitle(winner: winner),
+                subtitle: "Results",
+                accent: peakEndAccent(winner: winner)
+            )
+        }
+    }
+
+    private func peakEndAccent(winner: String?) -> PeakAccent {
+        switch winner?.lowercased() {
+        case "hiders", "hider": return .hider
+        case "seekers", "seeker": return .seeker
+        default: return .neutral
+        }
+    }
     private(set) var pendingTagAnnouncements: [TagAnnouncement] = []
     var pingPulse: PingPulse?
     var flashlightOn = false
@@ -164,12 +249,12 @@ final class AppStore {
     static let ageYearsKey = "manhunt.ageYears"
     /// When true, access/refresh tokens stay in the Keychain across launches until Sign out.
     static let rememberSignInKey = "manhunt.rememberSignIn"
-    static let tooYoungNote = "Manhunt is not available for people under 13."
+    static let tooYoungNote = "TagUp is not available for people under 13."
     static let nameBlockedNote = "That display name is not allowed."
     static let safetyAcknowledgedKey = "manhunt.hasAcknowledgedSafety"
     static let safetyDisclaimerCopy =
         "Play only where it is legal and safe. You are responsible for your surroundings. "
-        + "Manhunt is not for reckless use on public roads or anywhere you could hurt yourself or others."
+        + "TagUp is not for reckless use on public roads or anywhere you could hurt yourself or others."
 
     var hasAcknowledgedSafety: Bool {
         defaults.bool(forKey: Self.safetyAcknowledgedKey)
@@ -360,6 +445,13 @@ final class AppStore {
 
     static func privacyPolicyURL() -> URL? {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "ManhuntPrivacyPolicyURL") as? String,
+              let url = URL(string: raw)
+        else { return nil }
+        return url
+    }
+
+    static func termsURL() -> URL? {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "ManhuntTermsURL") as? String,
               let url = URL(string: raw)
         else { return nil }
         return url
@@ -570,7 +662,7 @@ final class AppStore {
         fake?.signInSync(name)
         session = Session(displayName: name, token: "preview")
         displayName = name
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
         screen = .home
         Task { await registerPendingDeviceTokenIfNeeded() }
     }
@@ -605,40 +697,88 @@ final class AppStore {
             return
         }
         persistStoredAge(age)
-        if let fake {
-            fake.signInSync(displayName)
-            session = Session(displayName: displayName, token: "fake")
-            homeRoute = .families
-            withAnimation(.snappy(duration: 0.35)) {
-                screen = .home
-            }
-            Task { await registerPendingDeviceTokenIfNeeded() }
-            return
+        if fake == nil {
+            note = WakeCopy.message
         }
-        note = WakeCopy.message
-        Task { await signInRemote() }
+        Task { await finishSignInAfterStoreAge(kind: .dev) }
     }
 
     func signInWithApple(identityToken: String) {
         lastError = nil
+        note = nil
         defaults.set(serverURL, forKey: Self.serverURLKey)
-        if let fake {
-            Task {
+        defaults.set(rememberSignIn, forKey: Self.rememberSignInKey)
+        guard let age = Self.parseAgeYears(ageYears) else {
+            note = "Enter your age as a number."
+            return
+        }
+        if age < 13 {
+            note = Self.tooYoungNote
+            return
+        }
+        if !DisplayNameRules.isAllowed(displayName) {
+            note = Self.nameBlockedNote
+            return
+        }
+        persistStoredAge(age)
+        if fake == nil {
+            note = WakeCopy.message
+        }
+        Task { await finishSignInAfterStoreAge(kind: .apple(identityToken)) }
+    }
+
+    private enum PendingSignIn {
+        case dev
+        case apple(String)
+    }
+
+    /// Store age category wins over typed age when the App Store shares it.
+    private func finishSignInAfterStoreAge(kind: PendingSignIn) async {
+        if fake == nil {
+            switch await StoreAgeRange.evaluate() {
+            case .under13:
+                note = Self.tooYoungNote
+                return
+            case .sharingRequired:
+                note = "Share your App Store age range to play. TagUp is 13+."
+                return
+            case .allow, .unavailable:
+                break
+            }
+        }
+        switch kind {
+        case .dev:
+            if let fake {
+                fake.signInSync(displayName)
+                session = Session(displayName: displayName, token: "fake")
+                homeRoute = .shortTermSubmodes
+                withAnimation(.snappy(duration: 0.35)) {
+                    screen = .home
+                }
+                Task { await registerPendingDeviceTokenIfNeeded() }
+                return
+            }
+            note = WakeCopy.message
+            await signInRemote()
+        case let .apple(identityToken):
+            if let fake {
+                let age = Self.parseAgeYears(ageYears) ?? 0
                 _ = try? await fake.signInWithApple(
                     identityToken: identityToken,
                     displayName: displayName,
-                    nonce: UUID().uuidString
+                    nonce: UUID().uuidString,
+                    age: age
                 )
                 await registerPendingDeviceTokenIfNeeded()
+                session = Session(displayName: displayName, token: "fake")
+                withAnimation(.snappy(duration: 0.35)) {
+                    screen = .home
+                }
+                return
             }
-            session = Session(displayName: displayName, token: "fake")
-            withAnimation(.snappy(duration: 0.35)) {
-                screen = .home
-            }
-            return
+            note = WakeCopy.message
+            await signInRemoteApple(identityToken: identityToken)
         }
-        note = WakeCopy.message
-        Task { await signInRemoteApple(identityToken: identityToken) }
     }
 
     /// Best-effort last ping when the hunt is backgrounded or the host ends it.
@@ -694,11 +834,6 @@ final class AppStore {
         }
     }
 
-    func tapVoicePlaceholder() {
-        // TODO: replace with live radio mute / push-to-talk once audio transport is implemented.
-        note = "Voice is coming soon."
-    }
-
     func sendFix(from location: CLLocation, isFinal: Bool, battery: Float? = nil) {
         if match?.snapshot.demo != nil { return }
         lastSentLocation = location
@@ -713,7 +848,8 @@ final class AppStore {
             lon: location.coordinate.longitude,
             accuracyM: location.horizontalAccuracy,
             flag: choice.flag,
-            battery: level >= 0 ? level : nil
+            battery: level >= 0 ? level : nil,
+            floorId: reportedFloorId
         )
         fake?.recordLocationFlag(choice.flag)
     }
@@ -721,6 +857,27 @@ final class AppStore {
     func sendFinalPing() {
         guard let fix = lastSentLocation ?? location.lastFix else { return }
         sendFix(from: fix, isFinal: true)
+    }
+
+    /// Player-selected floor for multi-floor arenas. Re-sends the latest fix so the server updates immediately.
+    func setReportedFloorId(_ id: String?) {
+        reportedFloorId = id
+        guard match?.snapshot.demo == nil else { return }
+        if let fix = lastSentLocation ?? location.lastFix {
+            sendFix(from: fix, isFinal: false)
+        }
+    }
+
+    private func syncReportedFloorIfNeeded(from view: PlayerViewDTO) {
+        guard !mapArena.floors.isEmpty else {
+            reportedFloorId = nil
+            return
+        }
+        if reportedFloorId == nil {
+            reportedFloorId = view.you.floorId
+                ?? mapArena.defaultFloorId
+                ?? mapArena.floors.first?.id
+        }
     }
 
     func recordLiveEvent(_ event: LiveEventDTO, now: Date = Date()) {
@@ -775,7 +932,7 @@ final class AppStore {
     /// Tag and out-of-bounds outrank a player going dark, which outranks everything else.
     static func alertPriority(forEventType type: String) -> AlertPriority {
         switch type {
-        case "tag", "out_of_bounds": return .tagOrBounds
+        case "tag", "out_of_bounds", "wrong_floor": return .tagOrBounds
         case "signal_lost", "signal_loss_penalty", "final_ping": return .safety
         default: return .update
         }
@@ -903,7 +1060,7 @@ final class AppStore {
         joinDraft = ""
         joinMessage = nil
         note = nil
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
         alerts.reset()
         seenBannerIDs = []
         clearTagAnnouncements()
@@ -929,11 +1086,12 @@ final class AppStore {
         stopUWB()
         match = nil
         hostLobbyOverrides = [:]
+        reportedFloorId = nil
         pulseHeadingDeg = nil
         scopePulseFrozenHeading = nil
         pingPulse = nil
         screen = .home
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
         note = nil
         alerts.reset()
         seenBannerIDs = []
@@ -945,22 +1103,30 @@ final class AppStore {
         }
     }
     func openHomeFamilies() {
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
     }
 
     func openShortTermFamily() {
         homeRoute = .shortTermSubmodes
     }
 
-    func openLongTermFamily() {
-        homeRoute = .longTermSubmodes
-    }
-
     /// Short-term submode → arena + ruleset create screen.
     func beginCreate(submode: HomeSubmode) {
         createPresetID = submode.presetID
-        screen = .createGame
-        Task { await loadCreatePresetModules() }
+        note = nil
+        lastError = nil
+        createModuleLoadGeneration += 1
+        let generation = createModuleLoadGeneration
+        Task {
+            await loadCreatePresetModules(expectedGeneration: generation)
+            guard generation == createModuleLoadGeneration else { return }
+            screen = .createGame
+        }
+    }
+
+    /// Incognito create → All rules shows the stealth kit, not Classic chase modules.
+    var incognitoPackRulesEditorOnly: Bool {
+        !presetManagementEnabled && createPresetID == "incognito"
     }
 
     func backFromCreate() {
@@ -1011,13 +1177,24 @@ final class AppStore {
     }
 
     /// Fresh schema plus built-in preset defaults for the create screen.
-    func loadCreatePresetModules() async {
+    func loadCreatePresetModules(expectedGeneration: Int? = nil) async {
+        if let expectedGeneration, expectedGeneration != createModuleLoadGeneration {
+            return
+        }
         editingPresetID = nil
-        guard let schema = try? await service.fetchModules(), !schema.isEmpty else { return }
+        guard let schema = try? await service.fetchModules(), !schema.isEmpty else {
+            if createPresetID == "incognito" {
+                note = "Could not load rules from the server. Check the home server URL."
+            }
+            return
+        }
         let presetModules = await builtInPresetModules(for: createPresetID)
         modules = ModuleForm.apply(presetModules, to: schema)
         if let saved = try? await service.savedPresets() {
             savedPresets = saved
+        }
+        if let expectedGeneration, expectedGeneration != createModuleLoadGeneration {
+            return
         }
     }
 
@@ -1039,14 +1216,15 @@ final class AppStore {
         var overrides = PresetOverrides.from(modules: modules, arena: arena)
         let presetFields = BuiltInPreset.moduleOverrides(presetID: presetID)
         for (moduleID, fields) in presetFields {
+            // Dark map is fixed on the Incognito preset; the server applies it from preset id.
+            if presetID == "incognito" && moduleID == "map_mode" {
+                continue
+            }
             var merged = overrides[moduleID] ?? [:]
             for (key, value) in fields {
-                // Incognito create chrome edits hunt structure and map mode; keep hidden
-                // Dark-map fields authoritative over schema defaults.
+                // Incognito create chrome edits hunt structure only among pack fields.
                 let hostEditableIncognito =
-                    presetID == "incognito"
-                    && ((moduleID == "roles" && key == "hunt_structure")
-                        || (moduleID == "map_mode" && key == "mode"))
+                    presetID == "incognito" && moduleID == "roles" && key == "hunt_structure"
                 if hostEditableIncognito {
                     if merged[key] == nil {
                         merged[key] = value
@@ -1056,6 +1234,9 @@ final class AppStore {
                 }
             }
             overrides[moduleID] = merged
+        }
+        if presetID == "incognito" {
+            overrides.removeValue(forKey: "map_mode")
         }
         return overrides
     }
@@ -1175,6 +1356,7 @@ final class AppStore {
         let id = selectedArenaID() ?? arenas.first?.id
         guard let id else {
             lastError = .missingArena
+            note = "Pick an arena from your account, or create one in the arena editor."
             return
         }
         createMatch(arenaID: id, presetID: createPresetID)
@@ -1185,6 +1367,7 @@ final class AppStore {
         lastError = nil
         guard let selected = arenas.first(where: { $0.id == arenaID }) else {
             lastError = .missingArena
+            note = "Pick an arena from your account, or create one in the arena editor."
             return
         }
         // Keep the live map boundary in sync with the arena used for create.
@@ -1290,11 +1473,18 @@ final class AppStore {
               let index = snapshot.players.firstIndex(where: { $0.playerId == uuid }),
               let gameID = match?.snapshot.gameId
         else { return }
+        // The server sends a null role when it hides that player's team (Incognito). Guessing
+        // "hider" for a blank row would silently overwrite a role the host cannot see.
+        guard let currentRole = snapshot.players[index].role else {
+            presentNote("Roles are hidden in this mode. Use Randomize roles.")
+            return
+        }
         // Open / unassigned is no longer assignable from the lobby.
         let next: PlayerRole
-        switch snapshot.players[index].role {
+        switch currentRole {
         case .hider: next = .seeker
-        case .seeker, .unassigned: next = .hider
+        case .seeker: next = .hider
+        case .unassigned: next = .hider
         }
         // Optimistic pill update; the service call is what the server starts from.
         snapshot.players[index].role = next
@@ -1346,6 +1536,7 @@ final class AppStore {
     static let needBothRolesCopy = "Assign at least one hider and one seeker before starting."
 
     func endMatch() {
+        let peakFrom = peakTriggerInput()
         if let fake, let id = match?.snapshot.gameId, let view = try? fake.endSync(gameID: id) {
             apply(view)
         } else if let id = match?.snapshot.gameId {
@@ -1356,7 +1547,10 @@ final class AppStore {
         sendFinalPing()
         location.stop()
         live?.disconnect()
-        screen = .results
+        if screen != .results {
+            screen = .results
+            considerPeaks(from: peakFrom, to: peakTriggerInput())
+        }
         Task { await loadTimeline() }
     }
 
@@ -1405,7 +1599,11 @@ final class AppStore {
     /// Host toggles Incognito Blind Lobby. Enable only while alone in the lobby.
     @discardableResult
     func setBlindLobby(enabled: Bool) async -> Bool {
-        await updateLobbyRules(["blind_lobby": ["enabled": .bool(enabled)]])
+        let accepted = await updateLobbyRules(["blind_lobby": ["enabled": .bool(enabled)]])
+        if accepted, enabled {
+            HuntPeakAudio.play(resourceName: "blind_lobby_on")
+        }
+        return accepted
     }
 
     @discardableResult
@@ -1522,6 +1720,7 @@ final class AppStore {
 
     func leaveResults() {
         clearTagAnnouncements()
+        clearPeakAnnouncement()
         match = nil
         note = nil
         screen = .home
@@ -1529,6 +1728,7 @@ final class AppStore {
 
     func rematch() {
         clearTagAnnouncements()
+        clearPeakAnnouncement()
         guard let id = match?.snapshot.gameId else { return }
         lastError = nil
         if let fake {
@@ -1694,6 +1894,12 @@ final class AppStore {
         if isSavingArena { return }
         let trimmed = editor.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? "New arena" : trimmed
+        if !DisplayNameRules.isAllowed(name) {
+            let text = Self.nameBlockedNote
+            editor.notice = text
+            note = text
+            return
+        }
         let prepared = editor.preparedForSave()
         if !prepared.blocking.isEmpty {
             let text = issueCopy(prepared.blocking[0])
@@ -1768,6 +1974,10 @@ final class AppStore {
     func renameArena(id: UUID, to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, var arena = arenas.first(where: { $0.id == id }) else { return }
+        guard DisplayNameRules.isAllowed(trimmed) else {
+            note = Self.nameBlockedNote
+            return
+        }
         arena.name = trimmed
         Task {
             do {
@@ -1794,11 +2004,11 @@ final class AppStore {
         }
     }
 
-    private static func visualRole(_ role: PlayerRole) -> VisualRole {
+    private static func visualRole(_ role: PlayerRole?) -> VisualRole {
         switch role {
         case .hider: .hider
         case .seeker: .seeker
-        case .unassigned: .unassigned
+        case .unassigned, nil: .unassigned
         }
     }
 
@@ -1809,13 +2019,19 @@ final class AppStore {
         guard let serverList = snapshot.powerUps else {
             return SamplePark.powerUps.filter { $0.role == viewingRole }
         }
-        let catalog = Dictionary(
-            uniqueKeysWithValues: (SamplePark.powerUps + SamplePark.incognitoKit).map { ($0.id, $0) }
-        )
+        // Classic and Incognito both define `shield` with different detail copy.
+        // Prefer Incognito chrome when the server dock includes an Incognito-only id.
+        let classicByID = Dictionary(uniqueKeysWithValues: SamplePark.powerUps.map { ($0.id, $0) })
+        let incognitoByID = Dictionary(uniqueKeysWithValues: SamplePark.incognitoKit.map { ($0.id, $0) })
+        let serverIDs = Set(serverList.map(\.id))
+        let incognitoOnly = Set(incognitoByID.keys).subtracting(classicByID.keys)
+        let preferIncognito = !serverIDs.isDisjoint(with: incognitoOnly)
         return serverList.compactMap { dto in
             let visual = Self.visualRole(dto.role)
             guard visual == viewingRole else { return nil }
-            let known = catalog[dto.id]
+            let known = preferIncognito
+                ? (incognitoByID[dto.id] ?? classicByID[dto.id])
+                : (classicByID[dto.id] ?? incognitoByID[dto.id])
             return PowerChip(
                 id: dto.id,
                 title: dto.title,
@@ -2355,6 +2571,12 @@ final class AppStore {
                 now: now
             )
         }
+        let previousSnapshot = match?.snapshot
+        if let notice = RolesShuffleNotice.make(previous: previousSnapshot, next: view) {
+            presentRolesShuffle(notice)
+        } else if view.phase != .lobby {
+            clearRolesShuffleNotice()
+        }
         let anchor = ClockLead.anchor(
             previous: match?.snapshot,
             previousAnchor: match?.clockAnchorAt,
@@ -2362,6 +2584,18 @@ final class AppStore {
             now: now
         )
         match = MatchHandle(snapshot: view, qrToken: match?.qrToken, clockAnchorAt: anchor)
+        if screen == .lobby,
+           let previousSnapshot,
+           previousSnapshot.you.role != view.you.role {
+            considerPeaks(
+                from: PeakTriggerInput(
+                    screen: .lobby,
+                    phase: previousSnapshot.phase,
+                    role: previousSnapshot.you.role
+                ),
+                to: PeakTriggerInput(screen: .lobby, phase: view.phase, role: view.you.role)
+            )
+        }
         switch view.phase {
         case .ended:
             pingPulse = nil
@@ -2378,7 +2612,14 @@ final class AppStore {
             note = nil
             alerts.reset()
             noteExpiryTask?.cancel()
+            let peakFrom = peakTriggerInput()
+            let resultsShownBeforeEndedView = screen == .results
             screen = .results
+            considerPeaks(from: peakFrom, to: peakTriggerInput())
+            // Host `endMatch` on the live service sets results before `apply` includes `result.winner`.
+            if resultsShownBeforeEndedView {
+                presentPeak(kind: .end, role: view.you.role)
+            }
             Task { await loadTimeline() }
         case .headStart:
             situation = .headStart
@@ -2390,6 +2631,8 @@ final class AppStore {
             paused = false
             if view.you.bounds.phase != "inside" {
                 situation = .outOfBounds
+            } else if view.you.floor.showsWrongFloorBanner {
+                situation = .wrongFloor
             } else if view.you.status == .signalLost {
                 situation = .signalLost
             } else if situation == .reconnecting {
@@ -2408,8 +2651,12 @@ final class AppStore {
         if screen == .lobby, view.phase == .headStart || view.phase == .active || view.phase == .paused {
             enterLive()
         }
+        syncReportedFloorIfNeeded(from: view)
         if view.you.bounds.phase != "inside", view.phase == .active || view.phase == .headStart {
             situation = .outOfBounds
+        } else if view.you.floor.showsWrongFloorBanner,
+                  view.phase == .active || view.phase == .headStart {
+            situation = .wrongFloor
         }
         // Snapshot banners render in LiveGameView only. Ephemeral toasts use
         // presentNote() with its own TTL — do not mirror banners into `note`.
@@ -2426,7 +2673,9 @@ final class AppStore {
     }
 
     private func performEnterLive() {
+        let peakFrom = peakTriggerInput()
         screen = .live
+        considerPeaks(from: peakFrom, to: peakTriggerInput())
         // FakeGameService UI tests must not touch CoreLocation; demo games use virtual movement.
         if live != nil, match?.snapshot.demo == nil {
             location.start()
@@ -2723,7 +2972,7 @@ final class AppStore {
             let token = live?.token ?? keychain.readToken() ?? ""
             session = Session(displayName: user.displayName, token: token)
             displayName = user.displayName
-            homeRoute = .families
+            homeRoute = .shortTermSubmodes
             if screen == .signedOut {
                 withAnimation(.snappy(duration: 0.35)) {
                     screen = .home
@@ -2789,15 +3038,23 @@ final class AppStore {
     private func signInRemoteApple(identityToken: String) async {
         live?.updateBaseURL(URL(string: serverURL) ?? URL(string: "http://localhost:8000")!)
         do {
+            guard let age = resolvedAgeForAuth() else {
+                note = "Enter your age as a number."
+                return
+            }
             let auth = try await service.signInWithApple(
                 identityToken: identityToken,
                 displayName: displayName,
-                nonce: UUID().uuidString
+                nonce: UUID().uuidString,
+                age: age
             )
             await finishRemoteAuth(auth)
+        } catch let error as ServiceError where error.code == .tooYoung || error.code == .nameBlocked {
+            lastError = .service(error.code)
+            note = error.message
         } catch {
             lastError = .unreachable
-            note = "Is the home server running? Could not reach \(serverURL)."
+            note = "Could not reach \(serverURL)."
         }
     }
 
@@ -2808,7 +3065,7 @@ final class AppStore {
         }
         session = Session(displayName: auth.user.displayName, token: auth.accessToken)
         displayName = auth.user.displayName
-        homeRoute = .families
+        homeRoute = .shortTermSubmodes
         note = nil
         if let loaded = try? await service.arenas() { arenas = loaded }
         withAnimation(.snappy(duration: 0.35)) {
@@ -2847,6 +3104,14 @@ final class AppStore {
             live?.connect(gameID: view.gameId)
         } catch let error as ServiceError where error.code == .arenaNotFound {
             lastError = .missingArena
+            note = "Pick an arena from your account, or create one in the arena editor."
+        } catch let error as ServiceError where error.code == .presetNotFound {
+            lastError = .service(.presetNotFound)
+            note =
+                "This server does not support the Incognito preset. Rebuild the home server (scripts/home-server.sh up)."
+        } catch let error as ServiceError {
+            lastError = .service(error.code)
+            note = Self.copy(for: error)
         } catch {
             lastError = .unreachable
             note = "Is the home server running?"
@@ -2955,11 +3220,11 @@ final class AppStore {
         }
     }
 
-    private func visualRole(_ role: PlayerRole) -> VisualRole {
+    private func visualRole(_ role: PlayerRole?) -> VisualRole {
         switch role {
         case .hider: return .hider
         case .seeker: return .seeker
-        case .unassigned: return .unassigned
+        case .unassigned, nil: return .unassigned
         }
     }
 }

@@ -3,7 +3,7 @@ import Security
 
 /// Session JWTs live in the keychain, never UserDefaults.
 struct KeychainStore {
-    var service: String = "app.manhunt.ios"
+    var service: String = "app.tagup.ios"
     var accessAccount: String = "session"
     var refreshAccount: String = "refresh"
     var installationAccount: String = "installation"

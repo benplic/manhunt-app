@@ -97,7 +97,7 @@ enum PlayerReportMail {
         components.scheme = "mailto"
         components.path = supportEmail
         components.queryItems = [
-            URLQueryItem(name: "subject", value: "Manhunt player report"),
+            URLQueryItem(name: "subject", value: "TagUp player report"),
             URLQueryItem(name: "body", value: body),
         ]
         return components.url

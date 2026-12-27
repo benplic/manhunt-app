@@ -113,6 +113,7 @@ class GameSession:
         seekers = max(0, min(seeker_count, len(shuffled)))
         for index, player_id in enumerate(shuffled):
             self.state.players[player_id].role = "seeker" if index < seekers else "hider"
+        self.state.roles_shuffle_seq += 1
         self._note_input("roles_random", {"seeker_count": seekers})
 
     def assign_hiders_random(self, hider_count: int) -> None:
@@ -125,6 +126,7 @@ class GameSession:
         hiders = max(0, min(hider_count, len(shuffled)))
         for index, player_id in enumerate(shuffled):
             self.state.players[player_id].role = "hider" if index < hiders else "seeker"
+        self.state.roles_shuffle_seq += 1
         self._note_input("roles_random", {"hider_count": hiders})
 
     def set_role(self, player_id: UUID, role: str) -> None:
@@ -189,9 +191,22 @@ class GameSession:
         for module in self.modules:
             module.on_location(self, player, reading)
 
-    def record_location(self, player_id: UUID, reading: LocationReading) -> None:
+    def record_location(
+        self,
+        player_id: UUID,
+        reading: LocationReading,
+        *,
+        floor_id: str | None = None,
+        rel_alt_m: float | None = None,
+        apply_floor_id: bool = False,
+        apply_rel_alt_m: bool = False,
+    ) -> None:
         player = self.state.players[player_id]
         self._apply_location(player, reading)
+        if apply_floor_id:
+            player.floor_id = floor_id
+        if apply_rel_alt_m:
+            player.rel_alt_m = rel_alt_m
         self.emit(
             "location",
             {
@@ -204,17 +219,19 @@ class GameSession:
             player_id=player_id,
             sensitive=True,
         )
-        self._note_input(
-            "location",
-            {
-                "player_id": str(player_id),
-                "lat": reading.lat,
-                "lon": reading.lon,
-                "accuracy_m": reading.accuracy_m,
-                "flag": reading.flag,
-                "battery": reading.battery,
-            },
-        )
+        logged: dict[str, Any] = {
+            "player_id": str(player_id),
+            "lat": reading.lat,
+            "lon": reading.lon,
+            "accuracy_m": reading.accuracy_m,
+            "flag": reading.flag,
+            "battery": reading.battery,
+        }
+        if apply_floor_id:
+            logged["floor_id"] = floor_id
+        if apply_rel_alt_m:
+            logged["rel_alt_m"] = rel_alt_m
+        self._note_input("location", logged)
         if reading.flag == "low_battery":
             self.emit(
                 "low_battery",
@@ -231,9 +248,23 @@ class GameSession:
                 hide_from_actor=True,
             )
 
-    def set_synthetic_location(self, player_id: UUID, reading: LocationReading) -> None:
+    def set_synthetic_location(
+        self,
+        player_id: UUID,
+        reading: LocationReading,
+        *,
+        floor_id: str | None = None,
+        rel_alt_m: float | None = None,
+        apply_floor_id: bool = False,
+        apply_rel_alt_m: bool = False,
+    ) -> None:
         """Update a demo bot or virtual player location without event/input log bloat."""
-        self._apply_location(self.state.players[player_id], reading)
+        player = self.state.players[player_id]
+        self._apply_location(player, reading)
+        if apply_floor_id:
+            player.floor_id = floor_id
+        if apply_rel_alt_m:
+            player.rel_alt_m = rel_alt_m
 
     def set_uwb_token(self, player_id: UUID, token: str) -> None:
         """Store a Nearby Interaction discovery token for Incognito pulse only.
@@ -442,7 +473,7 @@ class GameSession:
             # Head start has not begun (or a seeker stepped out). The match
             # clock stays put. Spawn banners, out-of-bounds, and going-dark still run.
             for module in self.modules:
-                if module.module_id in {"head_start", "zone_policy", "signal_loss"}:
+                if module.module_id in {"head_start", "zone_policy", "floors", "signal_loss"}:
                     module.on_tick(self)
             self._check_win()
             return

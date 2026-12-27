@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.text_policy import assert_label_allowed
 from app.db.models import RulePreset
 from app.errors import ApiError, ErrorCode
 from app.schemas.modules import SCHEMAS
@@ -36,9 +37,10 @@ def bind_preset_save(get_session, current_user):
 
         validate_override_keys(INCOGNITO_MODULES, modules)
         validate_overrides(modules)
+        preset_name = assert_label_allowed(str(body.get("name", "Custom")), field="Preset name")
         row = RulePreset(
             owner_id=user.id,
-            name=str(body.get("name", "Custom")),
+            name=preset_name,
             modules=modules,
         )
         session.add(row)
@@ -74,7 +76,7 @@ def bind_preset_save(get_session, current_user):
 
         validate_override_keys(INCOGNITO_MODULES, modules)
         validate_overrides(modules)
-        row.name = str(body.get("name", "Custom"))[:80]
+        row.name = assert_label_allowed(str(body.get("name", "Custom")), field="Preset name")
         row.modules = modules
         row.version += 1
         await session.commit()
