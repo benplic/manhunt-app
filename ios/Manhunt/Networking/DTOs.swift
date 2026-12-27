@@ -18,12 +18,15 @@ struct AuthOut: Codable {
     var expiresAt: String
     var user: UserDTO
     var refreshToken: String?
+    /// Present on the first Play tap and on a legacy bind. Nil on later taps.
+    var deviceSecret: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
         case expiresAt = "expires_at"
         case user
         case refreshToken = "refresh_token"
+        case deviceSecret = "device_secret"
     }
 }
 

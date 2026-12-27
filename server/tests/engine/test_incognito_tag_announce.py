@@ -45,6 +45,8 @@ def _started(preset: dict) -> tuple[GameSession, FakeClock, UUID, UUID, UUID]:
         # Pulse claims need a bubble range plus GPS pairing. QR is not a pulse.
         session.record_location(tagger, reading(meters(100, 100), clock))
         session.record_location(hider, reading(meters(100, 101), clock))
+        session.set_uwb_token(tagger, "tagger-uwb-token-01")
+        session.set_uwb_token(hider, "hider-uwb-token-01")
         session.drain_events()
         session.claim_tag(TagClaim(tagger, hider, peer_range_m=1.0))
     else:

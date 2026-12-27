@@ -78,6 +78,8 @@ def test_successful_tag_reveals_names_between_participants() -> None:
     target = host
     session.record_location(tagger, reading(meters(100, 100), session.clock))
     session.record_location(target, reading(meters(100, 101), session.clock))
+    session.set_uwb_token(tagger, "tagger-uwb-token-01")
+    session.set_uwb_token(target, "hider-uwb-token-01")
     session.claim_tag(TagClaim(tagger, target, peer_range_m=1.0))
 
     tagger_view = build_view(session, tagger)

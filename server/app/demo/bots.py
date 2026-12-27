@@ -20,6 +20,7 @@ from app.engine.modules.base import TagClaim
 from app.engine.modules.zone_shrink import zone_shrink_schedule
 from app.engine.qr import make_qr_token, token_ttl
 from app.engine.state import LocationReading, PlayerState
+from app.engine.uwb import token_ok
 from app.errors import GameRuleError
 
 if TYPE_CHECKING:
@@ -33,6 +34,16 @@ _FLEE_VISION_M = 70.0
 _HEAD_START_TAG_GRACE_S = 4
 _BOT_TAG_COOLDOWN_S = 6
 _INCOGNITO_BLEND_SPEED = 2.2
+
+
+def _ensure_pulse_demo_tokens(session: GameSession, seeker_id, hider_id) -> None:
+    """Bots do not publish Nearby Interaction tokens; demos need synthetic ones."""
+    seeker = session.state.players[seeker_id]
+    hider = session.state.players[hider_id]
+    if not token_ok(seeker.uwb_token or ""):
+        session.set_uwb_token(seeker_id, f"demo-bot-seeker-{seeker_id.hex[:16]}")
+    if not token_ok(hider.uwb_token or ""):
+        session.set_uwb_token(hider_id, f"demo-bot-hider-{hider_id.hex[:16]}")
 
 
 def _incognito_demo(session: GameSession) -> bool:
@@ -475,6 +486,7 @@ class BotDriver:
         try:
             method = str(session.module_settings("tag_policy").get("method", "qr"))
             if method == "uwb_pulse":
+                _ensure_pulse_demo_tokens(session, seeker.player_id, candidate.player_id)
                 peer = distance_m(seeker_pt, hider_pt)
                 session.claim_pulse(seeker.player_id, [(candidate.player_id, peer)])
             else:

@@ -26,6 +26,17 @@ async def create_schema(engine) -> None:
     """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # create_all does not add columns to a database that already exists.
+        # Home Postgres and a leftover SQLite file both take this path.
+        await conn.run_sync(_add_missing_user_columns)
+
+
+def _add_missing_user_columns(sync_conn) -> None:
+    from sqlalchemy import inspect, text
+
+    columns = {col["name"] for col in inspect(sync_conn).get_columns("users")}
+    if "dev_secret_hash" not in columns:
+        sync_conn.execute(text("ALTER TABLE users ADD COLUMN dev_secret_hash VARCHAR(64)"))
 
 
 def lifespan_resources(settings: Settings):

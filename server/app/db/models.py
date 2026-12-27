@@ -33,6 +33,9 @@ class User(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     apple_sub: Mapped[str | None] = mapped_column(String(255), nullable=True)
     dev_handle: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # SHA-256 of the server-issued device secret. Null only on rows created
+    # before this column existed; the next Play tap binds a new secret.
+    dev_secret_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     display_name: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

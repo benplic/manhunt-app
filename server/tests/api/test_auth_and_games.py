@@ -46,32 +46,45 @@ def _headers(token: str) -> dict[str, str]:
 
 
 def test_apple_rejects_garbage(client: TestClient) -> None:
-    response = client.post("/v1/auth/apple", json={"identity_token": "nope"})
+    response = client.post(
+        "/v1/auth/apple", json={"identity_token": "nope", "nonce": "nonce-value-1"}
+    )
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "TOKEN_INVALID"
 
 
 def test_apple_rejects_under_13_for_new_account(monkeypatch, client: TestClient) -> None:
-    async def fake_verify(_token: str, _aud: str) -> str:
+    async def fake_verify(_token: str, _aud: str, *, nonce: str) -> str:
+        _ = nonce
         return "apple-sub-under-13"
 
     monkeypatch.setattr("app.auth.routes.verify_apple_token", fake_verify)
     response = client.post(
         "/v1/auth/apple",
-        json={"identity_token": "valid-ish", "display_name": "Kid", "age": 12},
+        json={
+            "identity_token": "valid-ish",
+            "display_name": "Kid",
+            "age": 12,
+            "nonce": "nonce-value-1",
+        },
     )
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "TOO_YOUNG"
 
 
 def test_apple_rejects_missing_age_for_new_account(monkeypatch, client: TestClient) -> None:
-    async def fake_verify(_token: str, _aud: str) -> str:
+    async def fake_verify(_token: str, _aud: str, *, nonce: str) -> str:
+        _ = nonce
         return "apple-sub-new-user"
 
     monkeypatch.setattr("app.auth.routes.verify_apple_token", fake_verify)
     response = client.post(
         "/v1/auth/apple",
-        json={"identity_token": "valid-ish", "display_name": "Teen"},
+        json={
+            "identity_token": "valid-ish",
+            "display_name": "Teen",
+            "nonce": "nonce-value-2",
+        },
     )
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "TOO_YOUNG"
@@ -351,7 +364,12 @@ def test_dev_auth_same_install_renames_display_name(client: TestClient) -> None:
     )
     renamed = client.post(
         "/v1/auth/dev",
-        json={"display_name": "Casey Lee", "installation_id": "phone-rename", "age": 18},
+        json={
+            "display_name": "Casey Lee",
+            "installation_id": "phone-rename",
+            "age": 18,
+            "device_secret": first.json()["device_secret"],
+        },
     )
     assert first.status_code == 200
     assert renamed.status_code == 200

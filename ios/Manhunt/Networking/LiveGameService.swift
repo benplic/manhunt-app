@@ -62,23 +62,53 @@ final class LiveGameService: GameService {
 
     func signIn(displayName: String, installationId: String, age: Int) async throws -> AuthOut {
         client.devAuthSecret = devAuthSecret
+        let keychain = KeychainStore()
         let auth: AuthOut = try await client.post(
             "/v1/auth/dev",
-            body: DevAuthBody(displayName: displayName, installationId: installationId, age: age)
+            body: DevAuthBody(
+                displayName: displayName,
+                installationId: installationId,
+                age: age,
+                deviceSecret: keychain.readDeviceSecret()
+            )
+        )
+        if let secret = auth.deviceSecret {
+            try keychain.saveDeviceSecret(secret)
+        }
+        client.token = auth.accessToken
+        refreshToken = auth.refreshToken
+        return auth
+    }
+
+    func signInWithApple(
+        identityToken: String,
+        displayName: String?,
+        nonce: String,
+        age: Int
+    ) async throws -> AuthOut {
+        let auth: AuthOut = try await client.post(
+            "/v1/auth/apple",
+            body: AppleAuthBody(
+                identityToken: identityToken,
+                displayName: displayName,
+                nonce: nonce,
+                age: age
+            )
         )
         client.token = auth.accessToken
         refreshToken = auth.refreshToken
         return auth
     }
 
-    func signInWithApple(identityToken: String, displayName: String?, age: Int) async throws -> AuthOut {
-        let auth: AuthOut = try await client.post(
-            "/v1/auth/apple",
-            body: AppleAuthBody(identityToken: identityToken, displayName: displayName, age: age)
+    func logout(refreshToken: String?) async throws {
+        struct Body: Encodable {
+            var refreshToken: String?
+            enum CodingKeys: String, CodingKey { case refreshToken = "refresh_token" }
+        }
+        let _: EmptyBody = try await client.post(
+            "/v1/auth/logout",
+            body: Body(refreshToken: refreshToken)
         )
-        client.token = auth.accessToken
-        refreshToken = auth.refreshToken
-        return auth
     }
 
     func me() async throws -> UserDTO {

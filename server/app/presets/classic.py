@@ -15,6 +15,7 @@ CLASSIC_MODULES: dict[str, dict[str, Any]] = {
     "roles": {"mode": "random", "seeker_count": 1},
     "head_start": {"enabled": True, "duration": 60, "seeker_lock": "locked_map"},
     "reveal_fuzzy": {
+        "enabled": True,
         "location_mode": "fuzzy",
         "persistence": "timed",
         "interval": 60,
@@ -62,7 +63,12 @@ CLASSIC_MODULES: dict[str, dict[str, Any]] = {
         "seeker_penalty": "forced_reveal",
         "unknown_grace_s": 30,
     },
-    "signal_loss": {"silence": 45, "penalty_after": 180, "penalty": "none"},
+    "signal_loss": {
+        "enabled": True,
+        "silence": 45,
+        "penalty_after": 180,
+        "penalty": "none",
+    },
     "win": {"condition": "either", "time_limit": 30},
     "hot_cold": {"enabled": True, "interval": 5},
     "points": {
@@ -162,6 +168,28 @@ RANGES: dict[tuple[str, str], tuple[float, float]] = {
 }
 
 
+def validate_override_keys(
+    modules: dict[str, dict[str, Any]], overrides: dict[str, dict[str, Any]]
+) -> None:
+    """Reject unknown modules and keys so a create cannot smuggle extra rules."""
+    for module_id, fields in overrides.items():
+        defaults = modules.get(module_id)
+        if defaults is None or not isinstance(fields, dict):
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                f"Unknown module {module_id}.",
+                status_code=422,
+            )
+        for key in fields:
+            if key not in defaults:
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    f"Unknown rule {module_id}.{key}.",
+                    status_code=422,
+                    details={"field": f"{module_id}.{key}"},
+                )
+
+
 def classic_preset(
     overrides: dict[str, dict[str, Any]] | None = None,
     *,
@@ -170,6 +198,7 @@ def classic_preset(
     modules = deepcopy(CLASSIC_MODULES)
     if overrides:
         if validate:
+            validate_override_keys(modules, overrides)
             validate_overrides(overrides)
         for module_id, fields in overrides.items():
             if module_id not in modules:

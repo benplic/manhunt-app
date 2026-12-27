@@ -29,6 +29,7 @@ export type AuthOut = {
   expires_at: string
   user: UserDTO
   refresh_token: string | null
+  device_secret?: string | null
 }
 
 export type ApiErrorBody = {

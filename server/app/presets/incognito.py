@@ -6,7 +6,7 @@ from copy import deepcopy
 from typing import Any
 
 from app.errors import ApiError, ErrorCode
-from app.presets.classic import _value_allowed, validate_overrides
+from app.presets.classic import _value_allowed, validate_override_keys, validate_overrides
 
 INCOGNITO_ID = "incognito"
 INCOGNITO_BLURB = "Blend in and pulse-tag up close — best for crowded areas."
@@ -86,6 +86,7 @@ INCOGNITO_MODULES: dict[str, dict[str, Any]] = {
         "radius_m": 3,
         "pulse_cooldown_s": 20,
         "volume": "bubble",
+        "cone_half_angle_deg": 30,
         "friendly_fire": False,
         "result": "eliminate",
         "pairing_m": 30,
@@ -112,7 +113,12 @@ INCOGNITO_MODULES: dict[str, dict[str, Any]] = {
         "seeker_penalty": "forced_reveal",
         "unknown_grace_s": 30,
     },
-    "signal_loss": {"silence": 45, "penalty_after": 180, "penalty": "none"},
+    "signal_loss": {
+        "enabled": True,
+        "silence": 45,
+        "penalty_after": 180,
+        "penalty": "none",
+    },
     "win": {"condition": "either", "time_limit": 30},
     "hot_cold": {"enabled": False, "interval": 5},
     "points": {
@@ -152,6 +158,7 @@ def incognito_preset(
     modules = deepcopy(INCOGNITO_MODULES)
     if overrides:
         if validate:
+            validate_override_keys(modules, overrides)
             validate_overrides(overrides)
         if "map_mode" in overrides:
             modules.setdefault("map_mode", {}).update(overrides["map_mode"])

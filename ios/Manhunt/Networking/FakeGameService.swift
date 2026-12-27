@@ -83,7 +83,12 @@ final class FakeGameService: GameService {
         return signInSync(displayName)
     }
 
-    func signInWithApple(identityToken: String, displayName: String?, age: Int) async throws -> AuthOut {
+    func signInWithApple(
+        identityToken: String,
+        displayName: String?,
+        nonce: String,
+        age: Int
+    ) async throws -> AuthOut {
         if age < 13 {
             throw ServiceError(
                 code: .tooYoung,
@@ -92,6 +97,7 @@ final class FakeGameService: GameService {
         }
         appleSignIns += 1
         _ = identityToken
+        _ = nonce
         return signInSync(displayName ?? "")
     }
 
@@ -117,6 +123,10 @@ final class FakeGameService: GameService {
             user: user,
             refreshToken: issuedRefresh
         )
+    }
+
+    func logout(refreshToken: String?) async throws {
+        _ = refreshToken
     }
 
     func me() async throws -> UserDTO {

@@ -54,7 +54,13 @@ def _incognito_hunt(
     session.start()
     run_for(session, clock, 1)
     assert session.state.phase == "active"
+    _arm_uwb(session)
     return session, clock, seeker, hiders
+
+
+def _arm_uwb(session: GameSession) -> None:
+    for index, player_id in enumerate(session.state.players):
+        session.set_uwb_token(player_id, f"uwb-discovery-token-{index:02d}")
 
 
 def _place(

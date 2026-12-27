@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -17,7 +18,7 @@ APPLE_JWKS = "https://appleid.apple.com/auth/keys"
 JWKSClientFactory: Callable[[str], Any] = PyJWKClient
 
 
-async def verify_apple_token(identity_token: str, audience: str) -> str:
+async def verify_apple_token(identity_token: str, audience: str, nonce: str | None = None) -> str:
     if not identity_token:
         raise ApiError(ErrorCode.TOKEN_INVALID, "Missing identity token.", status_code=401)
     try:
@@ -43,6 +44,11 @@ async def verify_apple_token(identity_token: str, audience: str) -> str:
     sub = payload.get("sub")
     if not sub:
         raise ApiError(ErrorCode.TOKEN_INVALID, "Apple token missing sub.", status_code=401)
+    if nonce is not None:
+        token_nonce = str(payload.get("nonce") or "")
+        hashed = hashlib.sha256(nonce.encode()).hexdigest()
+        if token_nonce not in {nonce, hashed}:
+            raise ApiError(ErrorCode.TOKEN_INVALID, "Apple token was rejected.", status_code=401)
     return str(sub)
 
 

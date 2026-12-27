@@ -54,6 +54,9 @@ def test_incognito_timeline_hides_tag_names_from_bystander(client: TestClient) -
 
     session = client.app.state.manager.get(UUID(gid))
     assert session is not None
+    session.set_uwb_token(UUID(ids["Seeker"]), "seeker-uwb-token-01")
+    session.set_uwb_token(UUID(ids["Tagged"]), "hider-uwb-token-01")
+    session.set_uwb_token(UUID(ids["Bystander"]), "hider-uwb-token-02")
     _put(session, ids["Seeker"], meters(100, 100))
     _put(session, ids["Tagged"], meters(100, 101))
     _put(session, ids["Bystander"], meters(100, 120))

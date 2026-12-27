@@ -143,6 +143,13 @@ def resolve_pulse_target(
         target = s.state.players.get(player_id)
         if target is None or target.status != "active":
             continue
+        # A pulse without Nearby Interaction discovery is a forged range.
+        from app.engine.uwb import token_ok
+
+        if not getattr(s, "replaying", False) and (
+            not token_ok(seeker.uwb_token or "") or not token_ok(target.uwb_token or "")
+        ):
+            continue
         if volume == "cone" and not _candidate_in_cone(
             seeker, target, heading_deg, cone_half_angle
         ):
@@ -398,6 +405,12 @@ def _check_pulse(s: GameSession, claim: TagClaim, settings: dict[str, Any]) -> E
     pairing_m = float(settings.get("pairing_m", 30))
     if not gps_pairing_ok(seeker, hider, pairing_m):
         return ErrorCode.NOT_IN_PAIRING_RANGE
+    from app.engine.uwb import token_ok
+
+    if not getattr(s, "replaying", False) and (
+        not token_ok(seeker.uwb_token or "") or not token_ok(hider.uwb_token or "")
+    ):
+        return ErrorCode.NOT_IN_RANGE
     if str(settings.get("volume", "bubble")) == "cone":
         heading = claim.heading_deg
         if heading is None or not math.isfinite(heading):

@@ -1,8 +1,10 @@
+import hashlib
 import hmac
+import secrets
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.apple import verify_apple_token
@@ -19,16 +21,23 @@ class DevAuthIn(BaseModel):
     # Stable per-install id so two phones can share a display name before Apple auth.
     installation_id: str = Field(min_length=8, max_length=80)
     age: int = Field(ge=0, le=120)
+    # Server-issued on the first Play tap. Later taps must present it.
+    device_secret: str | None = Field(default=None, min_length=16, max_length=128)
 
 
 class AppleAuthIn(BaseModel):
     identity_token: str
     display_name: str | None = None
+    nonce: str = Field(min_length=8, max_length=128)
     age: int | None = Field(default=None, ge=0, le=120)
 
 
 class RefreshIn(BaseModel):
     refresh_token: str
+
+
+class LogoutIn(BaseModel):
+    refresh_token: str | None = None
 
 
 class UserOut(BaseModel):
@@ -42,6 +51,7 @@ class AuthOut(BaseModel):
     expires_at: str
     user: UserOut
     refresh_token: str | None = None
+    device_secret: str | None = None
 
 
 def _install_handle(installation_id: str) -> str:
@@ -54,7 +64,9 @@ def _user_out(user: User) -> UserOut:
     return UserOut(id=str(user.id), display_name=user.display_name, avatar_url=None)
 
 
-async def _issue(session: AsyncSession, user: User, settings) -> AuthOut:
+async def _issue(
+    session: AsyncSession, user: User, settings, *, device_secret: str | None = None
+) -> AuthOut:
     token, expires = issue_token(user.id, settings.manhunt_session_signing_key)
     refresh = mint_refresh()
     await store_refresh(session, user.id, refresh)
@@ -64,19 +76,35 @@ async def _issue(session: AsyncSession, user: User, settings) -> AuthOut:
         expires_at=expires.isoformat(),
         user=_user_out(user),
         refresh_token=refresh,
+        device_secret=device_secret,
     )
 
 
 def _dev_secret_ok(presented: str, expected: str) -> bool:
-    if not expected or len(presented) != len(expected):
+    if not expected:
         return False
-    return hmac.compare_digest(presented, expected)
+    # Hash first so compare_digest always sees equal-length values. A raw
+    # length check leaked the party-secret length.
+    left = hashlib.sha256(presented.encode()).digest()
+    right = hashlib.sha256(expected.encode()).digest()
+    return hmac.compare_digest(left, right)
+
+
+def _hash_device_secret(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _device_secret_ok(presented: str | None, stored_hash: str | None) -> bool:
+    if not presented or not stored_hash:
+        return False
+    return hmac.compare_digest(_hash_device_secret(presented), stored_hash)
 
 
 def bind_auth_routes(get_session, get_settings, current_user):
-    from app.games.join_limit import DevAuthRateLimiter
+    from app.games.join_limit import DevAuthRateLimiter, RefreshRateLimiter, request_client_ip
 
     dev_limiter = DevAuthRateLimiter()
+    refresh_limiter = RefreshRateLimiter()
     router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
     @router.post("/dev", response_model=AuthOut)
@@ -89,8 +117,7 @@ def bind_auth_routes(get_session, get_settings, current_user):
         settings = get_settings()
         if not settings.manhunt_dev_auth:
             raise ApiError(ErrorCode.FORBIDDEN, "Dev sign-in is disabled.", status_code=403)
-        client_ip = request.client.host if request.client else "unknown"
-        dev_limiter.hit(client_ip)
+        dev_limiter.hit(request_client_ip(request))
         # Home publishes this route through the tunnel. The party secret is
         # what stops a stranger who only has the URL from minting accounts.
         if settings.manhunt_env == "home" or settings.manhunt_dev_auth_secret:
@@ -104,38 +131,47 @@ def bind_auth_routes(get_session, get_settings, current_user):
             )
         assert_display_name_allowed(body.display_name)
         name = normalize_display_name(body.display_name)
-        user = None
-        if settings.manhunt_name_sign_in:
-            # Oldest dev account with this name wins, so the account that already
-            # holds the maps and presets keeps them. Case and spacing are ignored.
-            user = await session.scalar(
-                select(User)
-                .where(
-                    User.dev_handle.is_not(None),
-                    func.lower(User.display_name) == name.lower(),
-                )
-                .order_by(User.created_at, User.id)
-                .limit(1)
-            )
+        # Display name is public on the roster. Account identity is the install
+        # plus a server-issued device secret, even if an old env still sets
+        # MANHUNT_NAME_SIGN_IN.
+        _ = settings.manhunt_name_sign_in
+        handle = _install_handle(body.installation_id)
+        user = await session.scalar(select(User).where(User.dev_handle == handle))
+        issued_secret: str | None = None
         if user is None:
-            handle = _install_handle(body.installation_id)
-            user = await session.scalar(select(User).where(User.dev_handle == handle))
-            if user is None:
-                user = User(dev_handle=handle, display_name=name)
-                session.add(user)
-            else:
-                # Same install can rename between Play taps; identity stays the install id.
-                user.display_name = name
-            await session.commit()
-            await session.refresh(user)
-        return await _issue(session, user, settings)
+            issued_secret = secrets.token_urlsafe(32)
+            user = User(
+                dev_handle=handle,
+                display_name=name,
+                dev_secret_hash=_hash_device_secret(issued_secret),
+            )
+            session.add(user)
+        elif user.dev_secret_hash is None:
+            # Legacy row from before the secret existed. Bind once, then require it.
+            issued_secret = secrets.token_urlsafe(32)
+            user.dev_secret_hash = _hash_device_secret(issued_secret)
+            user.display_name = name
+        elif not _device_secret_ok(body.device_secret, user.dev_secret_hash):
+            raise ApiError(
+                ErrorCode.FORBIDDEN,
+                "This install must present its device secret.",
+                status_code=403,
+            )
+        else:
+            # Same install can rename between Play taps; identity stays the install id.
+            user.display_name = name
+        await session.commit()
+        await session.refresh(user)
+        return await _issue(session, user, settings, device_secret=issued_secret)
 
     @router.post("/apple", response_model=AuthOut)
     async def apple_auth(
         body: AppleAuthIn, session: AsyncSession = Depends(get_session)
     ) -> AuthOut:
         settings = get_settings()
-        sub = await verify_apple_token(body.identity_token, settings.manhunt_apple_audience)
+        sub = await verify_apple_token(
+            body.identity_token, settings.manhunt_apple_audience, nonce=body.nonce
+        )
         user = await session.scalar(select(User).where(User.apple_sub == sub))
         if user is None:
             if body.age is None or body.age < 13:
@@ -153,7 +189,12 @@ def bind_auth_routes(get_session, get_settings, current_user):
         return await _issue(session, user, settings)
 
     @router.post("/refresh", response_model=AuthOut)
-    async def refresh(body: RefreshIn, session: AsyncSession = Depends(get_session)) -> AuthOut:
+    async def refresh(
+        body: RefreshIn,
+        request: Request,
+        session: AsyncSession = Depends(get_session),
+    ) -> AuthOut:
+        refresh_limiter.hit(request_client_ip(request))
         settings = get_settings()
         access, new_refresh, expires = await rotate_refresh(
             session, body.refresh_token, settings.manhunt_session_signing_key
@@ -172,11 +213,23 @@ def bind_auth_routes(get_session, get_settings, current_user):
             refresh_token=new_refresh,
         )
 
+    @router.post("/logout")
+    async def logout(
+        body: LogoutIn | None = None,
+        session: AsyncSession = Depends(get_session),
+        user=Depends(current_user),
+    ) -> dict:
+        from app.auth.refresh import revoke_refresh
+
+        raw = body.refresh_token if body is not None else None
+        await revoke_refresh(session, raw, user.id)
+        return {"ok": True}
+
     return router
 
 
 class DeviceTokenIn(BaseModel):
-    token: str = Field(min_length=8, max_length=256)
+    token: str = Field(min_length=8, max_length=256, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 def bind_me_routes(get_session, current_user):

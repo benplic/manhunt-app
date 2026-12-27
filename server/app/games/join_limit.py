@@ -62,6 +62,20 @@ class JoinRateLimiter:
             )
 
 
+def request_client_ip(request) -> str:
+    """Prefer Cloudflare's client address when the tunnel set it.
+
+    Direct hits on the API can forge CF-Connecting-IP. Home Compose now
+    publishes the API on loopback, so the tunnel is the public path.
+    """
+    forwarded = (request.headers.get("CF-Connecting-IP") or "").split(",")[0].strip()
+    if forwarded:
+        return forwarded
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
 class DevAuthRateLimiter:
     """Caps POST /v1/auth/dev per client address."""
 
@@ -89,3 +103,11 @@ class DevAuthRateLimiter:
                 "Too many sign-in attempts. Wait a minute and try again.",
                 status_code=429,
             )
+
+
+class RefreshRateLimiter(DevAuthRateLimiter):
+    """Caps POST /v1/auth/refresh per client address."""
+
+    def __init__(self, **kwargs) -> None:
+        kwargs.setdefault("limit", 10)
+        super().__init__(**kwargs)

@@ -166,6 +166,10 @@ def _force_tag(session: GameSession, actor_id: UUID, hider_id: UUID | None) -> N
 
     method = str(session.module_settings("tag_policy").get("method", "qr"))
     if method == "uwb_pulse":
+        # Demo hosts do not run Nearby Interaction; synthetic tokens satisfy the
+        # same token_ok gate live pulse claims use after the security hardening.
+        session.set_uwb_token(seeker.player_id, "demo-seeker-uwb-token-01")
+        session.set_uwb_token(target.player_id, "demo-hider-uwb-token-01")
         peer = distance_m(near_pt, hider_pt)
         session.claim_pulse(seeker.player_id, [(target.player_id, peer)])
     else:

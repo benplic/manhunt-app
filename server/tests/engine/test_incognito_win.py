@@ -52,6 +52,9 @@ def _assigned_win_hunt(
     session.set_role(bench, "hider")
     session.start()
     run_for(session, clock, 1)
+    from tests.engine.test_pulse_tag import _arm_uwb
+
+    _arm_uwb(session)
     _bench_eliminated(session)
     return session, clock, ids
 
@@ -90,6 +93,9 @@ def _ffa_win_hunt(
     session.set_role(bench, "hider")
     session.start()
     run_for(session, clock, 1)
+    from tests.engine.test_pulse_tag import _arm_uwb
+
+    _arm_uwb(session)
     _bench_eliminated(session)
     return session, clock, ids
 
@@ -207,6 +213,9 @@ def test_teams_win_rules_unchanged() -> None:
     session.set_role(hider, "hider")
     session.start()
     run_for(session, clock, 1)
+    from tests.engine.test_pulse_tag import _arm_uwb
+
+    _arm_uwb(session)
     _place(session, clock, seeker, 0, 0)
     _place(session, clock, hider, 1, 0)
     session.claim_pulse(seeker, [(hider, 1.0)])

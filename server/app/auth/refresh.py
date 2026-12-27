@@ -57,3 +57,29 @@ async def rotate_refresh(
     await store_refresh(session, row.user_id, new_raw)
     await session.commit()
     return access, new_raw, expires
+
+
+async def revoke_refresh(session: AsyncSession, raw: str | None, user_id: UUID) -> None:
+    """Revoke one refresh token, or every live token for this user."""
+    if raw:
+        digest = hash_token(raw)
+        row = await session.scalar(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == digest,
+                RefreshToken.user_id == user_id,
+            )
+        )
+        if row is not None:
+            row.revoked = True
+    else:
+        rows = (
+            await session.execute(
+                select(RefreshToken).where(
+                    RefreshToken.user_id == user_id,
+                    RefreshToken.revoked.is_(False),
+                )
+            )
+        ).scalars()
+        for row in rows:
+            row.revoked = True
+    await session.commit()

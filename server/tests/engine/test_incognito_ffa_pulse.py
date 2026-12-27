@@ -53,6 +53,9 @@ def _ffa_hunt(
     session.start()
     run_for(session, clock, 1)
     assert session.state.phase == "active"
+    from tests.engine.test_pulse_tag import _arm_uwb
+
+    _arm_uwb(session)
     return session, clock, tagger, others
 
 
@@ -109,6 +112,9 @@ def test_teams_pulse_still_blocks_teammate_without_friendly_fire() -> None:
     session.set_role(hider, "hider")
     session.start()
     run_for(session, clock, 1)
+    from tests.engine.test_pulse_tag import _arm_uwb
+
+    _arm_uwb(session)
     _place(session, clock, seeker, 0, 0)
     _place(session, clock, ally, 1, 0)
     _place(session, clock, hider, 50, 50)

@@ -1,7 +1,7 @@
-"""Tonight-only name sign-in: the same display name on two installs is one account.
+"""Name sign-in used to collapse two installs into one account. That path is closed.
 
-Covers the playtest mode behind MANHUNT_NAME_SIGN_IN. Arenas and saved rule
-presets are owner-scoped, so reusing the account is what shares them.
+MANHUNT_NAME_SIGN_IN may still be set in an old env file. The server ignores it:
+a display name is public on the roster, so it cannot pick the account.
 """
 
 from __future__ import annotations
@@ -53,19 +53,19 @@ def _bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_same_name_on_two_installs_is_the_same_account(name_client: TestClient) -> None:
+def test_same_name_on_two_installs_stays_two_accounts(name_client: TestClient) -> None:
     phone = _signin(name_client, "Benny", install="install-phone-aaaa").json()
     laptop = _signin(name_client, "Benny", install="install-laptop-bbbb").json()
-    assert phone["user"]["id"] == laptop["user"]["id"]
+    assert phone["user"]["id"] != laptop["user"]["id"]
 
 
-def test_name_match_ignores_case_and_extra_spaces(name_client: TestClient) -> None:
+def test_name_match_does_not_ignore_install_identity(name_client: TestClient) -> None:
     first = _signin(name_client, "Benny Plichta", install="install-one-aaaa").json()
     second = _signin(name_client, "  benny   PLICHTA ", install="install-two-bbbb").json()
-    assert first["user"]["id"] == second["user"]["id"]
+    assert first["user"]["id"] != second["user"]["id"]
 
 
-def test_arena_from_first_install_is_listed_on_second(name_client: TestClient) -> None:
+def test_arena_from_first_install_is_not_listed_on_second(name_client: TestClient) -> None:
     phone = _signin(name_client, "Benny", install="install-phone-aaaa").json()
     created = name_client.post(
         "/v1/arenas", json=arena_to_dict(square()), headers=_bearer(phone["access_token"])
@@ -75,10 +75,12 @@ def test_arena_from_first_install_is_listed_on_second(name_client: TestClient) -
     laptop = _signin(name_client, "Benny", install="install-laptop-bbbb").json()
     listed = name_client.get("/v1/arenas", headers=_bearer(laptop["access_token"]))
     assert listed.status_code == 200
-    assert [row["id"] for row in listed.json()] == [created.json()["id"]]
+    assert listed.json() == []
 
 
-def test_saved_rule_preset_from_first_install_is_listed_on_second(name_client: TestClient) -> None:
+def test_saved_rule_preset_from_first_install_is_not_listed_on_second(
+    name_client: TestClient,
+) -> None:
     phone = _signin(name_client, "Benny", install="install-phone-aaaa").json()
     saved = name_client.post(
         "/v1/presets/saved",
@@ -90,7 +92,7 @@ def test_saved_rule_preset_from_first_install_is_listed_on_second(name_client: T
     laptop = _signin(name_client, "Benny", install="install-laptop-bbbb").json()
     listed = name_client.get("/v1/presets/saved", headers=_bearer(laptop["access_token"]))
     assert listed.status_code == 200
-    assert [row["name"] for row in listed.json()] == ["Park rules"]
+    assert listed.json() == []
 
 
 def test_different_names_stay_separate_accounts(name_client: TestClient) -> None:
