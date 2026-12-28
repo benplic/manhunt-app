@@ -23,6 +23,23 @@ def _hdr(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def test_create_rejects_invalid_enum_value(client: TestClient) -> None:
+    host = _auth(client)
+    headers = _hdr(host["access_token"])
+    arena = client.post("/v1/arenas", json=arena_to_dict(square()), headers=headers)
+    created = client.post(
+        "/v1/games",
+        json={
+            "arena_id": arena.json()["id"],
+            "preset_id": "classic",
+            "overrides": {"head_start": {"seeker_lock": "not_a_real_lock"}},
+        },
+        headers=headers,
+    )
+    assert created.status_code == 422
+    assert created.json()["error"]["code"] == "VALIDATION_FAILED"
+
+
 def test_create_rejects_unknown_rule_keys(client: TestClient) -> None:
     host = _auth(client)
     headers = _hdr(host["access_token"])
@@ -86,6 +103,44 @@ def test_logout_revokes_refresh_token(client: TestClient) -> None:
     assert out.status_code == 200, out.text
     again = client.post("/v1/auth/refresh", json={"refresh_token": host["refresh_token"]})
     assert again.status_code == 401
+
+
+def test_logout_invalidates_access_token(client: TestClient) -> None:
+    host = _auth(client)
+    token = host["access_token"]
+    out = client.post(
+        "/v1/auth/logout",
+        headers=_hdr(token),
+        json={"refresh_token": host["refresh_token"]},
+    )
+    assert out.status_code == 200, out.text
+    me = client.get("/v1/me", headers=_hdr(token))
+    assert me.status_code == 401
+
+
+def test_server_block_refuses_join(client: TestClient) -> None:
+    host = _auth(client, "Host")
+    guest = _auth(client, "Guest")
+    headers = _hdr(host["access_token"])
+    arena = client.post("/v1/arenas", json=arena_to_dict(square()), headers=headers)
+    game = client.post(
+        "/v1/games",
+        json={"arena_id": arena.json()["id"], "preset_id": "classic"},
+        headers=headers,
+    )
+    assert game.status_code == 200, game.text
+    blocked = client.post(
+        "/v1/me/blocks",
+        json={"player_id": guest["user"]["id"]},
+        headers=headers,
+    )
+    assert blocked.status_code == 200, blocked.text
+    join = client.post(
+        "/v1/games/join",
+        json={"join_code": game.json()["join_code"]},
+        headers=_hdr(guest["access_token"]),
+    )
+    assert join.status_code == 403
 
 
 def test_apple_auth_requires_nonce(client: TestClient) -> None:

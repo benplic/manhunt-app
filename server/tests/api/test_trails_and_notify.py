@@ -100,7 +100,7 @@ def test_start_and_invite_record_notifications(tmp_path) -> None:
         notifier.sent.clear()
         invite = client.get(f"/v1/games/{gid}/invite", headers=_hdr(host["access_token"]))
         assert invite.status_code == 200
-        invited = {str(n.user_id) for n in notifier.sent if n.title == "TagUp invite"}
+        invited = {str(n.user_id) for n in notifier.sent if n.title == "TagSprint invite"}
         assert hider_id in invited
         assert seeker_id in invited
         assert str(UUID(host["user"]["id"])) not in invited or host["user"]["id"] not in invited

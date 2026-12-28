@@ -467,7 +467,7 @@ final class AppStoreTests: XCTestCase {
         let store = AppStore(service: fake)
         store.displayName = "Casey"
         store.ageYears = "18"
-        store.signInWithApple(identityToken: "identity-token")
+        store.signInWithApple(identityToken: "identity-token", nonce: "nonce-value-test-1")
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(fake.appleSignIns, 1)
         XCTAssertEqual(store.screen, .home)
@@ -1037,7 +1037,7 @@ final class AppStoreTests: XCTestCase {
         let store = AppStore.makePreview()
         store.ageYears = "12"
         store.signIn()
-        XCTAssertEqual(store.note, "TagUp is not available for people under 13.")
+        XCTAssertEqual(store.note, "TagSprint is not available for people under 13.")
         XCTAssertEqual(store.screen, .signedOut)
     }
 
@@ -1285,5 +1285,9 @@ private final class CapturingLiveGameService: GameService {
     }
     func deletePreset(id: String) async throws { throw stub }
     func savedPresets() async throws -> [SavedPresetDTO] { throw stub }
+    func blockPlayer(playerID: UUID) async throws {
+        _ = playerID
+    }
+
     func refresh(refreshToken: String) async throws -> AuthOut { throw stub }
 }

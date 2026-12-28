@@ -37,6 +37,8 @@ def _add_missing_user_columns(sync_conn) -> None:
     columns = {col["name"] for col in inspect(sync_conn).get_columns("users")}
     if "dev_secret_hash" not in columns:
         sync_conn.execute(text("ALTER TABLE users ADD COLUMN dev_secret_hash VARCHAR(64)"))
+    if "session_invalid_before" not in columns:
+        sync_conn.execute(text("ALTER TABLE users ADD COLUMN session_invalid_before DATETIME"))
 
 
 def lifespan_resources(settings: Settings):

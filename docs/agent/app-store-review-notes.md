@@ -1,4 +1,4 @@
-# App Store review notes (TagUp)
+# App Store review notes (TagSprint — bundle id app.tagup.ios)
 
 Paste into App Store Connect **Notes** when submitting.
 

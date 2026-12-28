@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>TagUp</string>
+	<string>TagSprint</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -49,13 +49,13 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>TagUp uses the camera so a seeker can scan a hider's tag code, and may use the torch when you turn on the flashlight control.</string>
+	<string>TagSprint uses the camera so a seeker can scan a hider's tag code, and may use the torch when you turn on the flashlight control.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>TagUp uses your precise location during an open hunt to enforce the play area, safe zones, and tags, and to show your position to other players under the game rules (including safety alerts). Location stays active for that hunt, including when the phone is locked. TagUp does not request Always access.</string>
+	<string>TagSprint uses your precise location during an open hunt to enforce the play area, safe zones, and tags, and to show your position to other players under the game rules (including safety alerts). Location stays active for that hunt, including when the phone is locked. TagSprint does not request Always access.</string>
 	<key>NSNearbyInteractionUsageDescription</key>
-	<string>TagUp uses Ultra Wideband to confirm that an Incognito pulse tag happened within a few meters.</string>
+	<string>TagSprint uses Ultra Wideband to confirm that an Incognito pulse tag happened within a few meters.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

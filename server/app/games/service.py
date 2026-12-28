@@ -219,7 +219,7 @@ def _sample_mall_arena() -> dict:
                     ),
                     Landmark(
                         id="apple",
-                        name="Apple Store",
+                        name="Electronics store",
                         lat=40.7346,
                         lon=-73.8685,
                         kind="store",
@@ -323,7 +323,6 @@ class GameService:
             game_id=row.id,
             player_id=host.id,
             join_code=join_code,
-            host_name=host.display_name,
             preset_id=preset_id,
         )
         return row
@@ -369,6 +368,9 @@ class GameService:
         )
         if row is None:
             raise ApiError(ErrorCode.GAME_NOT_FOUND, "No game is using that code.", status_code=404)
+        from app.social.blocks import assert_can_play_together
+
+        await assert_can_play_together(session, row.host_id, user.id)
         existing = await session.get(GamePlayerRow, (row.id, user.id))
         if existing is None:
             from sqlalchemy import func
@@ -646,7 +648,7 @@ class GameService:
                     notifier.notify(
                         player.player_id,
                         "Game starting",
-                        "The hunt is starting. Open TagUp.",
+                        "The hunt is starting. Open TagSprint.",
                         {
                             "game_id": str(game_id),
                             "device_token": token_row.token if token_row else None,
@@ -1273,7 +1275,7 @@ class GameService:
             token_row = await session.get(DeviceToken, member.user_id)
             notifier.notify(
                 member.user_id,
-                "TagUp invite",
+                "TagSprint invite",
                 f"Join with code {row.join_code}.",
                 {
                     "game_id": str(game_id),

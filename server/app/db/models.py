@@ -37,6 +37,21 @@ class User(Base):
     # before this column existed; the next Play tap binds a new secret.
     dev_secret_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     display_name: Mapped[str] = mapped_column(String(80))
+    session_invalid_before: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlayerBlockRow(Base):
+    """Server-side block: either party cannot join the other's hosted games."""
+
+    __tablename__ = "player_blocks"
+    __table_args__ = (UniqueConstraint("blocker_id", "blocked_id"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    blocker_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    blocked_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

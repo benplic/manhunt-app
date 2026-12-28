@@ -249,12 +249,12 @@ final class AppStore {
     static let ageYearsKey = "manhunt.ageYears"
     /// When true, access/refresh tokens stay in the Keychain across launches until Sign out.
     static let rememberSignInKey = "manhunt.rememberSignIn"
-    static let tooYoungNote = "TagUp is not available for people under 13."
+    static let tooYoungNote = "TagSprint is not available for people under 13."
     static let nameBlockedNote = "That display name is not allowed."
     static let safetyAcknowledgedKey = "manhunt.hasAcknowledgedSafety"
     static let safetyDisclaimerCopy =
         "Play only where it is legal and safe. You are responsible for your surroundings. "
-        + "TagUp is not for reckless use on public roads or anywhere you could hurt yourself or others."
+        + "TagSprint is not for reckless use on public roads or anywhere you could hurt yourself or others."
 
     var hasAcknowledgedSafety: Bool {
         defaults.bool(forKey: Self.safetyAcknowledgedKey)
@@ -703,7 +703,7 @@ final class AppStore {
         Task { await finishSignInAfterStoreAge(kind: .dev) }
     }
 
-    func signInWithApple(identityToken: String) {
+    func signInWithApple(identityToken: String, nonce: String) {
         lastError = nil
         note = nil
         defaults.set(serverURL, forKey: Self.serverURLKey)
@@ -724,12 +724,12 @@ final class AppStore {
         if fake == nil {
             note = WakeCopy.message
         }
-        Task { await finishSignInAfterStoreAge(kind: .apple(identityToken)) }
+        Task { await finishSignInAfterStoreAge(kind: .apple(identityToken, nonce)) }
     }
 
     private enum PendingSignIn {
         case dev
-        case apple(String)
+        case apple(String, String)
     }
 
     /// Store age category wins over typed age when the App Store shares it.
@@ -740,7 +740,7 @@ final class AppStore {
                 note = Self.tooYoungNote
                 return
             case .sharingRequired:
-                note = "Share your App Store age range to play. TagUp is 13+."
+                note = "Share your App Store age range to play. TagSprint is 13+."
                 return
             case .allow, .unavailable:
                 break
@@ -760,13 +760,13 @@ final class AppStore {
             }
             note = WakeCopy.message
             await signInRemote()
-        case let .apple(identityToken):
+        case let .apple(identityToken, nonce):
             if let fake {
                 let age = Self.parseAgeYears(ageYears) ?? 0
                 _ = try? await fake.signInWithApple(
                     identityToken: identityToken,
                     displayName: displayName,
-                    nonce: UUID().uuidString,
+                    nonce: nonce,
                     age: age
                 )
                 await registerPendingDeviceTokenIfNeeded()
@@ -777,7 +777,7 @@ final class AppStore {
                 return
             }
             note = WakeCopy.message
-            await signInRemoteApple(identityToken: identityToken)
+            await signInRemoteApple(identityToken: identityToken, nonce: nonce)
         }
     }
 
@@ -2177,7 +2177,12 @@ final class AppStore {
         let fromArg = displayName.flatMap { $0.isEmpty ? nil : $0 }
         var list = blockList
         list.block(playerID, displayName: fromSnapshot ?? fromArg ?? "Player")
-        note = "Player blocked on this device."
+        if fake == nil, let playerUUID = UUID(uuidString: playerID) {
+            Task {
+                try? await service.blockPlayer(playerID: playerUUID)
+            }
+        }
+        note = "Player blocked on this device and on the server."
     }
 
     func unblockPlayer(_ playerID: String) {
@@ -3035,7 +3040,7 @@ final class AppStore {
         }
     }
 
-    private func signInRemoteApple(identityToken: String) async {
+    private func signInRemoteApple(identityToken: String, nonce: String) async {
         live?.updateBaseURL(URL(string: serverURL) ?? URL(string: "http://localhost:8000")!)
         do {
             guard let age = resolvedAgeForAuth() else {
@@ -3045,7 +3050,7 @@ final class AppStore {
             let auth = try await service.signInWithApple(
                 identityToken: identityToken,
                 displayName: displayName,
-                nonce: UUID().uuidString,
+                nonce: nonce,
                 age: age
             )
             await finishRemoteAuth(auth)

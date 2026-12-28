@@ -230,6 +230,15 @@ final class LiveGameService: GameService {
         try await client.get("/v1/games/\(gameID.uuidString)")
     }
 
+    func blockPlayer(playerID: UUID) async throws {
+        struct Body: Encodable {
+            var playerId: UUID
+            enum CodingKeys: String, CodingKey { case playerId = "player_id" }
+        }
+        struct OkReply: Decodable { let ok: Bool }
+        let _: OkReply = try await client.post("/v1/me/blocks", body: Body(playerId: playerID))
+    }
+
     func refresh(refreshToken: String) async throws -> AuthOut {
         struct Body: Encodable {
             var refreshToken: String

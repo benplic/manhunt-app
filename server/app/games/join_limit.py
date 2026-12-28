@@ -62,15 +62,15 @@ class JoinRateLimiter:
             )
 
 
-def request_client_ip(request) -> str:
-    """Prefer Cloudflare's client address when the tunnel set it.
+def request_client_ip(request, *, trust_cf_header: bool) -> str:
+    """Prefer Cloudflare's client address when the home tunnel set it.
 
-    Direct hits on the API can forge CF-Connecting-IP. Home Compose now
-    publishes the API on loopback, so the tunnel is the public path.
+    On Azure the ingress IP is authoritative; a client must not forge CF-Connecting-IP.
     """
-    forwarded = (request.headers.get("CF-Connecting-IP") or "").split(",")[0].strip()
-    if forwarded:
-        return forwarded
+    if trust_cf_header:
+        forwarded = (request.headers.get("CF-Connecting-IP") or "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
@@ -111,3 +111,15 @@ class RefreshRateLimiter(DevAuthRateLimiter):
     def __init__(self, **kwargs) -> None:
         kwargs.setdefault("limit", 10)
         super().__init__(**kwargs)
+
+
+class HostActionRateLimiter(DevAuthRateLimiter):
+    """Caps sensitive host reads and tag posts per user."""
+
+    def __init__(self, **kwargs) -> None:
+        kwargs.setdefault("limit", 30)
+        kwargs.setdefault("window_s", 60.0)
+        super().__init__(**kwargs)
+
+    def hit_user(self, user_id: UUID) -> None:
+        self.hit(str(user_id))

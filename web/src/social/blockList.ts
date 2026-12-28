@@ -60,11 +60,24 @@ export function displayNameFor(playerId: string, fallback: string): string {
   return anonymizedName(playerId) ?? fallback
 }
 
-export function blockPlayer(playerId: string, displayName: string): void {
+export function blockPlayerLocal(playerId: string, displayName: string): void {
   const trimmed = displayName.trim() || 'Player'
   const next = readEntries().filter((row) => row.playerId !== playerId)
   next.push({ playerId, displayName: trimmed })
   writeEntries(next)
+}
+
+/** Local hide plus optional server block when signed in. */
+export async function blockPlayer(
+  playerId: string,
+  displayName: string,
+  token?: string | null,
+): Promise<void> {
+  blockPlayerLocal(playerId, displayName)
+  if (token) {
+    const { blockPlayerRemote } = await import('../api/social')
+    await blockPlayerRemote(playerId, token)
+  }
 }
 
 export function unblockPlayer(playerId: string): void {
@@ -83,7 +96,7 @@ export function reportMailto(input: {
     `display_name: ${input.displayName}`,
   ].join('\n')
   const params = new URLSearchParams({
-    subject: 'TagUp player report',
+    subject: 'TagSprint player report',
     body,
   })
   return `mailto:${input.supportEmail}?${params.toString()}`

@@ -345,7 +345,7 @@ struct LiveGameView: View {
     private var locationBlock: some View {
         banner(
             title: store.locationAccuracy == .denied ? "Location is off" : "Precise location is off",
-            detail: "Allow precise location while you play. TagUp never asks for Always.",
+            detail: "Allow precise location while you play. TagSprint never asks for Always.",
             tint: HuntColor.danger,
             actionTitle: "Open Settings",
             action: { AppSettings.open() }

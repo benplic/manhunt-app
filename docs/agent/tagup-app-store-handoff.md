@@ -1,4 +1,6 @@
-# TagUp App Store MVP — human checklist
+# TagUp App Store MVP — human checklist (superseded)
+
+Use [`tagsprint-app-store-handoff.md`](./tagsprint-app-store-handoff.md). This file is kept for history.
 
 Repo work for the MVP plan is done when server/web/iOS tests pass locally. You still need to:
 

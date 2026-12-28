@@ -25,6 +25,9 @@ def _event_time(raw: object) -> datetime | None:
 
 
 async def purge_trails(session: AsyncSession, days: int = 7) -> int:
+    from app.playtest_log import get_playtest_log
+
+    get_playtest_log().purge_files_older_than(days)
     cutoff = datetime.now(UTC) - timedelta(days=days)
     result = await session.execute(
         delete(GameEventRow).where(

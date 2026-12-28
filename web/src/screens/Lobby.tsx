@@ -21,6 +21,7 @@ import { SessionExpiredError, withAuthRetry } from '../api/session'
 import type { PlayerView } from '../api/types'
 import { ConfirmDialog } from '../game/ConfirmDialog'
 import { arenaRadiusError, MAX_ARENA_RADIUS_M, MIN_ARENA_RADIUS_M } from '../geo/arenaRadius'
+import { loadSession } from '../auth/storage'
 import { blockPlayer, displayNameFor, reportMailto } from '../social/blockList'
 import './Lobby.css'
 
@@ -451,7 +452,11 @@ export function Lobby({ view, onView, onLeave, onSignedOut, socketNote }: Props)
           message="Their name is masked on this device. You can unblock them in Account."
           confirmLabel="Block"
           onConfirm={() => {
-            blockPlayer(pendingBlock.id, pendingBlock.name)
+            void blockPlayer(
+              pendingBlock.id,
+              pendingBlock.name,
+              loadSession()?.accessToken,
+            )
             setPendingBlock(null)
             setNote('Player blocked on this device.')
           }}

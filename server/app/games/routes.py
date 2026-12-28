@@ -62,6 +62,10 @@ def _view(service: GameService, game, user_id: UUID) -> dict:
 
 
 def bind_game_routes(get_session, current_user, service: GameService):
+    from app.games.join_limit import HostActionRateLimiter
+
+    pulse_limiter = HostActionRateLimiter(limit=24)
+    trail_limiter = HostActionRateLimiter(limit=20)
     router = APIRouter(prefix="/v1", tags=["games"])
 
     @router.post("/games")
@@ -88,9 +92,13 @@ def bind_game_routes(get_session, current_user, service: GameService):
         session: AsyncSession = Depends(get_session),
         user=Depends(current_user),
     ) -> dict:
+        from app.config import get_settings
         from app.games.join_limit import request_client_ip
 
-        client_ip = request_client_ip(request)
+        settings = get_settings()
+        client_ip = request_client_ip(
+            request, trust_cf_header=settings.manhunt_env == "home"
+        )
         row = await service.join(session, user, body.join_code, client_ip=client_ip)
         return {"id": str(row.id), "join_code": row.join_code, "status": row.status}
 
@@ -206,6 +214,7 @@ def bind_game_routes(get_session, current_user, service: GameService):
         session: AsyncSession = Depends(get_session),
         user=Depends(current_user),
     ) -> dict:
+        pulse_limiter.hit_user(user.id)
         candidates = [(item.player_id, item.range_m) for item in body.candidates]
         game = await service.pulse_tag(
             session,
@@ -284,6 +293,7 @@ def bind_game_routes(get_session, current_user, service: GameService):
         session: AsyncSession = Depends(get_session),
         user=Depends(current_user),
     ) -> dict:
+        trail_limiter.hit_user(user.id)
         return await service.read_trail(session, user, game_id)
 
     @router.get("/games/{game_id}/events")

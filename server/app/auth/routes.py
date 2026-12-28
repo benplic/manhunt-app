@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import secrets
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
@@ -38,6 +39,10 @@ class RefreshIn(BaseModel):
 
 class LogoutIn(BaseModel):
     refresh_token: str | None = None
+
+
+class BlockPlayerIn(BaseModel):
+    player_id: UUID
 
 
 class UserOut(BaseModel):
@@ -117,7 +122,9 @@ def bind_auth_routes(get_session, get_settings, current_user):
         settings = get_settings()
         if not settings.manhunt_dev_auth:
             raise ApiError(ErrorCode.FORBIDDEN, "Dev sign-in is disabled.", status_code=403)
-        dev_limiter.hit(request_client_ip(request))
+        dev_limiter.hit(
+            request_client_ip(request, trust_cf_header=settings.manhunt_env == "home")
+        )
         # Home publishes this route through the tunnel. The party secret is
         # what stops a stranger who only has the URL from minting accounts.
         if settings.manhunt_env == "home" or settings.manhunt_dev_auth_secret:
@@ -126,7 +133,7 @@ def bind_auth_routes(get_session, get_settings, current_user):
         if body.age < 13:
             raise ApiError(
                 ErrorCode.TOO_YOUNG,
-                "TagUp is not available for people under 13.",
+                "TagSprint is not available for people under 13.",
                 status_code=403,
             )
         assert_display_name_allowed(body.display_name)
@@ -147,7 +154,13 @@ def bind_auth_routes(get_session, get_settings, current_user):
             )
             session.add(user)
         elif user.dev_secret_hash is None:
-            # Legacy row from before the secret existed. Bind once, then require it.
+            if settings.manhunt_env in {"home", "azure", "prod"}:
+                raise ApiError(
+                    ErrorCode.FORBIDDEN,
+                    "This install must present its device secret.",
+                    status_code=403,
+                )
+            # test/local only: one-time bind for rows created before device secrets.
             issued_secret = secrets.token_urlsafe(32)
             user.dev_secret_hash = _hash_device_secret(issued_secret)
             user.display_name = name
@@ -172,12 +185,18 @@ def bind_auth_routes(get_session, get_settings, current_user):
         sub = await verify_apple_token(
             body.identity_token, settings.manhunt_apple_audience, nonce=body.nonce
         )
+        if body.age is not None and body.age < 13:
+            raise ApiError(
+                ErrorCode.TOO_YOUNG,
+                "TagSprint is not available for people under 13.",
+                status_code=403,
+            )
         user = await session.scalar(select(User).where(User.apple_sub == sub))
         if user is None:
-            if body.age is None or body.age < 13:
+            if body.age is None:
                 raise ApiError(
                     ErrorCode.TOO_YOUNG,
-                    "TagUp is not available for people under 13.",
+                    "TagSprint is not available for people under 13.",
                     status_code=403,
                 )
             name = normalize_display_name((body.display_name or "Player").strip() or "Player")
@@ -194,8 +213,10 @@ def bind_auth_routes(get_session, get_settings, current_user):
         request: Request,
         session: AsyncSession = Depends(get_session),
     ) -> AuthOut:
-        refresh_limiter.hit(request_client_ip(request))
         settings = get_settings()
+        refresh_limiter.hit(
+            request_client_ip(request, trust_cf_header=settings.manhunt_env == "home")
+        )
         access, new_refresh, expires = await rotate_refresh(
             session, body.refresh_token, settings.manhunt_session_signing_key
         )
@@ -219,9 +240,12 @@ def bind_auth_routes(get_session, get_settings, current_user):
         session: AsyncSession = Depends(get_session),
         user=Depends(current_user),
     ) -> dict:
+        from datetime import UTC, datetime
+
         from app.auth.refresh import revoke_refresh
 
         raw = body.refresh_token if body is not None else None
+        user.session_invalid_before = datetime.now(UTC)
         await revoke_refresh(session, raw, user.id)
         return {"ok": True}
 
@@ -250,6 +274,30 @@ def bind_me_routes(get_session, current_user):
             session.add(DeviceToken(user_id=user.id, token=body.token))
         else:
             row.token = body.token
+        await session.commit()
+        return {"ok": True}
+
+    @me_router.post("/me/blocks")
+    async def block_player(
+        body: BlockPlayerIn,
+        session: AsyncSession = Depends(get_session),
+        user=Depends(current_user),
+    ) -> dict:
+        from app.social.blocks import upsert_block
+
+        await upsert_block(session, user.id, body.player_id)
+        await session.commit()
+        return {"ok": True}
+
+    @me_router.delete("/me/blocks/{player_id}")
+    async def unblock_player(
+        player_id: UUID,
+        session: AsyncSession = Depends(get_session),
+        user=Depends(current_user),
+    ) -> dict:
+        from app.social.blocks import remove_block
+
+        await remove_block(session, user.id, player_id)
         await session.commit()
         return {"ok": True}
 

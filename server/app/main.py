@@ -199,7 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The public Azure ingress should not serve the interactive schema.
     public_docs = None if settings.manhunt_env in {"azure", "prod"} else "/docs"
     app = FastAPI(
-        title="TagUp",
+        title="TagSprint",
         version="0.1.0",
         lifespan=lifespan,
         docs_url=public_docs,
@@ -268,7 +268,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/.well-known/apple-app-site-association")
     @app.get("/apple-app-site-association")
     async def apple_app_site_association() -> JSONResponse:
-        """Universal-link association for TagUp invite links on the web client.
+        """Universal-link association for TagSprint invite links on the web client.
 
         The invite host must serve this file with no redirect. The app id is the
         Xcode team's id plus the bundle id the project signs.

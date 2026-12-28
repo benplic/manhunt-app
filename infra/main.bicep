@@ -21,6 +21,8 @@ param trailKey string
 @secure()
 param databaseUrl string = ''
 @secure()
+param ghcrPullToken string = ''
+@secure()
 param apnsKey string = ''
 param apnsKeyId string = ''
 param apnsTeamId string = ''
@@ -31,6 +33,7 @@ param webOrigin string = 'https://manhunt-app.pages.dev'
 var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 var composedDbUrl = 'postgresql+psycopg://${postgresAdminLogin}:${postgresAdminPassword}@${postgres.properties.fullyQualifiedDomainName}:5432/postgres?sslmode=require'
 var effectiveDbUrl = empty(databaseUrl) ? composedDbUrl : databaseUrl
+var useGhcrPull = !empty(ghcrPullToken)
 
 resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: 'kv-manhunt-${envName}'
@@ -112,15 +115,6 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview'
   ]
 }
 
-resource postgresFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-12-01-preview' = {
-  parent: postgres
-  name: 'AllowAzureServices'
-  properties: {
-    startIpAddress: '0.0.0.0'
-    endIpAddress: '0.0.0.0'
-  }
-}
-
 resource log 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: 'log-manhunt-${envName}'
   location: location
@@ -167,6 +161,12 @@ resource apnsSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   properties: { value: empty(apnsKey) ? 'unset' : apnsKey }
 }
 
+resource ghcrPullSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: kv
+  name: 'ghcr-pull-token'
+  properties: { value: empty(ghcrPullToken) ? 'unset' : ghcrPullToken }
+}
+
 resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: 'cae-manhunt-${envName}'
   location: location
@@ -192,13 +192,31 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     managedEnvironmentId: env.id
     configuration: {
       ingress: { external: true, targetPort: 8000, transport: 'http' }
-      secrets: [
-        { name: 'db-url', keyVaultUrl: '${kv.properties.vaultUri}secrets/database-url', identity: 'system' }
-        { name: 'session-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/session-signing-key', identity: 'system' }
-        { name: 'qr-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/qr-signing-key', identity: 'system' }
-        { name: 'trail-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/trail-key', identity: 'system' }
-        { name: 'apns-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/apns-key', identity: 'system' }
-      ]
+      registries: useGhcrPull ? [
+        {
+          server: 'ghcr.io'
+          username: 'ghcr'
+          passwordSecretRef: 'ghcr-pull'
+        }
+      ] : []
+      secrets: concat(
+        useGhcrPull
+          ? [
+              {
+                name: 'ghcr-pull'
+                keyVaultUrl: '${kv.properties.vaultUri}secrets/ghcr-pull-token'
+                identity: 'system'
+              }
+            ]
+          : [],
+        [
+          { name: 'db-url', keyVaultUrl: '${kv.properties.vaultUri}secrets/database-url', identity: 'system' }
+          { name: 'session-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/session-signing-key', identity: 'system' }
+          { name: 'qr-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/qr-signing-key', identity: 'system' }
+          { name: 'trail-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/trail-key', identity: 'system' }
+          { name: 'apns-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/apns-key', identity: 'system' }
+        ]
+      )
     }
     template: {
       containers: [
@@ -240,13 +258,10 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       }
     }
   }
-  dependsOn: [
-    dbSecret
-    sessionSecret
-    qrSecret
-    trailSecret
-    apnsSecret
-  ]
+  dependsOn: concat(
+    [dbSecret, sessionSecret, qrSecret, trailSecret, apnsSecret],
+    useGhcrPull ? [ghcrPullSecret] : []
+  )
 }
 
 resource kvAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {

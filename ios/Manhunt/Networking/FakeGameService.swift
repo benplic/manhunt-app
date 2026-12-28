@@ -74,7 +74,7 @@ final class FakeGameService: GameService {
         if age < 13 {
             throw ServiceError(
                 code: .tooYoung,
-                message: "TagUp is not available for people under 13."
+                message: "TagSprint is not available for people under 13."
             )
         }
         if !DisplayNameRules.isAllowed(displayName) {
@@ -92,7 +92,7 @@ final class FakeGameService: GameService {
         if age < 13 {
             throw ServiceError(
                 code: .tooYoung,
-                message: "TagUp is not available for people under 13."
+                message: "TagSprint is not available for people under 13."
             )
         }
         appleSignIns += 1
@@ -140,6 +140,8 @@ final class FakeGameService: GameService {
         deleteAccountCalls += 1
         signedIn = nil
     }
+
+    func blockPlayer(playerID: UUID) async throws {}
 
     func refresh(refreshToken: String) async throws -> AuthOut {
         refreshCalls += 1

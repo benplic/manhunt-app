@@ -69,13 +69,13 @@ Use this for TestFlight and other **Release** builds. Home sideload **Debug** st
 
 ### Cloud API URL (baked in Release)
 
-Release does not show a Server URL on sign-in. The API origin is compiled in via `MANHUNT_API_BASE_URL` → `ManhuntAPIBaseURL` in `ios/Support/Info.plist` (Release is `https://manhunt.pivotlattice.app`). Testers enter display name, age, and the home key only. Debug keeps `http://localhost:8000` and still shows the Server URL field for local work.
+Release does not show a Server URL on sign-in. The API origin is compiled in via `MANHUNT_API_BASE_URL` → `ManhuntAPIBaseURL` in `ios/Support/Info.plist`. App Store builds use **Sign in with Apple** against the public Azure Container Apps origin (set the FQDN after first deploy per [`infra/AZURE_ORIGIN.md`](infra/AZURE_ORIGIN.md); the repo ships `https://REPLACE_WITH_AZURE_API_ORIGIN` until you swap it). Debug keeps `http://localhost:8000`, **Play (dev)**, and the home key for tunnel hosts.
 
-Lobby QR codes open `https://manhunt-app.pages.dev/join/{code}`, the same site as the public web client, which talks to `https://manhunt.pivotlattice.app`. A Debug build pointed at a home tunnel is a different server; that public site will not see the tunnel’s game.
+Lobby QR codes open `https://manhunt-app.pages.dev/join/{code}`, the same site as the public web client. Point `VITE_API_BASE_URL` at the same API origin you baked into Release.
 
 ### Home key (party secret)
 
-Cloud/home beta sign-in uses **Play** with display name, age, and the **Home key**: the server’s `MANHUNT_DEV_AUTH_SECRET` from the untracked `.env` on the host (`server/.env.example`). The app stores it in the Keychain so testers are not asked on every launch. Sign in with Apple stays hidden in the repo until the paid Apple team is attached; see the Apple plan below.
+Home-tunnel sideload (**Debug**) uses **Play (dev)** with display name, age, and the **Home key** (`MANHUNT_DEV_AUTH_SECRET` in the untracked `.env`). The app stores the party key and a per-install **device secret** in the Keychain. **Release** uses Sign in with Apple only.
 
 After a one-off event, rotate the key on the home Mac so strangers cannot sign in with the old value:
 
