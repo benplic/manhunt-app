@@ -34,6 +34,8 @@ var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 var composedDbUrl = 'postgresql+psycopg://${postgresAdminLogin}:${postgresAdminPassword}@${postgres.properties.fullyQualifiedDomainName}:5432/postgres?sslmode=require'
 var effectiveDbUrl = empty(databaseUrl) ? composedDbUrl : databaseUrl
 var useGhcrPull = !empty(ghcrPullToken)
+// The Container App cannot read its own ingress FQDN while it is being declared.
+var containerAppName = 'ca-manhunt-${envName}'
 
 resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: 'kv-manhunt-${envName}'
@@ -185,7 +187,7 @@ resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
 }
 
 resource app 'Microsoft.App/containerApps@2024-03-01' = {
-  name: 'ca-manhunt-${envName}'
+  name: containerAppName
   location: location
   identity: { type: 'SystemAssigned' }
   properties: {
@@ -240,7 +242,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'MANHUNT_CORS_ORIGINS', value: corsOrigins }
             { name: 'MANHUNT_WEB_ORIGIN', value: webOrigin }
             { name: 'MANHUNT_NAME_SIGN_IN', value: 'false' }
-            { name: 'MANHUNT_SELF_PING_URL', value: 'https://${app.properties.configuration.ingress.fqdn}/v1/healthz' }
+            { name: 'MANHUNT_SELF_PING_URL', value: 'https://${containerAppName}.${env.properties.defaultDomain}/v1/healthz' }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
           ]
         }
@@ -248,7 +250,6 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: minReplicas
         maxReplicas: maxReplicas
-        cooldownPeriod: 300
         rules: [
           {
             name: 'http'
@@ -258,10 +259,14 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       }
     }
   }
-  dependsOn: concat(
-    [dbSecret, sessionSecret, qrSecret, trailSecret, apnsSecret],
-    useGhcrPull ? [ghcrPullSecret] : []
-  )
+  dependsOn: [
+    dbSecret
+    sessionSecret
+    qrSecret
+    trailSecret
+    apnsSecret
+    ghcrPullSecret
+  ]
 }
 
 resource kvAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
