@@ -16,7 +16,7 @@ import json
 import logging
 import re
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -42,6 +42,8 @@ _FORBIDDEN = frozenset(
         "password",
         "secret",
         "authorization",
+        "display_name",
+        "host_name",
     }
 )
 
@@ -209,6 +211,29 @@ class PlaytestLogger:
             join_code=join_code,
             **client_fields(client),
         )
+
+    def purge_files_older_than(self, days: int) -> int:
+        """Delete JSONL files older than retention. Returns files removed."""
+        if not self.enabled or self.root is None or days < 1:
+            return 0
+        cutoff = datetime.now(UTC) - timedelta(days=days)
+        removed = 0
+        for folder in ("games", "daily"):
+            directory = self.root / folder
+            if not directory.is_dir():
+                continue
+            for path in directory.glob("*.jsonl"):
+                try:
+                    mtime = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+                except OSError:
+                    continue
+                if mtime < cutoff:
+                    try:
+                        path.unlink()
+                        removed += 1
+                    except OSError:
+                        log.exception("playtest_log_purge_failed path=%s", path)
+        return removed
 
     def ws_disconnected(
         self,

@@ -58,6 +58,7 @@ import {
 } from '../map/floorPlan'
 import { ConfirmDialog } from '../game/ConfirmDialog'
 import { Leaderboard } from '../components/Leaderboard'
+import { loadSession } from '../auth/storage'
 import { blockPlayer, displayNameFor, reportMailto } from '../social/blockList'
 import type { ActiveEffect, ArenaZone, Banner, PlayerView } from '../api/types'
 import { EventLog } from './EventLog'
@@ -1305,7 +1306,7 @@ export function LiveMap({
           onConfirm={() => {
             const pending = pendingBlock
             setPendingBlock(null)
-            blockPlayer(pending.id, pending.name)
+            void blockPlayer(pending.id, pending.name, loadSession()?.accessToken)
             setBlockRevision((n) => n + 1)
             setToast(`${displayNameFor(pending.id, pending.name)} blocked on this device.`)
           }}

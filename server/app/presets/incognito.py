@@ -159,7 +159,7 @@ def incognito_preset(
     if overrides:
         if validate:
             validate_override_keys(modules, overrides)
-            validate_overrides(overrides)
+            validate_incognito_rule_edits(overrides)
         if "map_mode" in overrides:
             modules.setdefault("map_mode", {}).update(overrides["map_mode"])
             apply_dark_map(modules)

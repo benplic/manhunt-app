@@ -177,3 +177,6 @@ A new `ios/Manhunt/Domain/BuildInfo.swift` compiled in the app target, yet `Manh
 
 ### 2026-12-16 — Build number comes from `git rev-list --count`, so CI needs full history
 `ios/scripts/set-build-number.sh` sets `CFBundleVersion` in the built Info.plist. `actions/checkout@v4` is shallow by default and reports a count of 1; the script detects that (`git rev-parse --is-shallow-repository`) and keeps `CURRENT_PROJECT_VERSION`, and `testflight.yml` uses `fetch-depth: 0`. Verified: a Debug simulator build printed `CFBundleVersion set to 361` and the built `Info.plist` read 361; a `--depth 1` clone kept `2`. Do not turn on `ENABLE_USER_SCRIPT_SANDBOXING` without allowing the script to read `.git`.
+
+### 2026-12-28 — Playtest JSONL drops display names; update log assertions
+Compliance scrubbing removed `display_name` / `host_name` from playtest events. `tests/test_playtest_log.py` and `tests/api/test_unicode_names.py` failed until they asserted ids only (`"display_name" not in record`). Unicode names still round-trip on API roster; do not require names in JSONL. `tests/load/test_thirty_player_stress.py::test_full_lobby_ws_stress_passes` failed once in a full `pytest -q` run and passed alone — treat as timing-sensitive if it flakes again.

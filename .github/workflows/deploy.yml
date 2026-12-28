@@ -69,4 +69,20 @@ jobs:
             --parameters postgresAdminPassword="${{ secrets.MANHUNT_POSTGRES_ADMIN_PASSWORD }}" \
             --parameters apnsKey="${{ secrets.MANHUNT_APNS_KEY }}" \
             --parameters apnsKeyId="${{ secrets.MANHUNT_APNS_KEY_ID }}" \
-            --parameters apnsTeamId="${{ secrets.MANHUNT_APNS_TEAM_ID }}"
+            --parameters apnsTeamId="${{ secrets.MANHUNT_APNS_TEAM_ID }}" \
+            --parameters ghcrPullToken="${{ secrets.GHCR_PULL_TOKEN }}"
+      - name: Wait for /v1/healthz after deploy
+        run: |
+          set -euo pipefail
+          FQDN=$(az containerapp show \
+            -g "rg-manhunt-${{ inputs.environment }}" \
+            -n "ca-manhunt-${{ inputs.environment }}" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          for _ in $(seq 1 30); do
+            if curl -fsS "https://${FQDN}/v1/healthz"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for healthz on ${FQDN}"
+          exit 1

@@ -21,7 +21,7 @@ struct SignInView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Spacer(minLength: 40)
-                    Text("TagUp")
+                    Text("TagSprint")
                         .font(HuntFont.wordmark(68))
                         .foregroundStyle(HuntColor.paper)
                     Text("with friends")
@@ -95,8 +95,8 @@ struct SignInView: View {
                         .accessibilityIdentifier("sign-in")
                         #else
                         SignInWithAppleButtonView(
-                            onIdentityToken: { token in
-                                store.signInWithApple(identityToken: token)
+                            onIdentityToken: { token, nonce in
+                                store.signInWithApple(identityToken: token, nonce: nonce)
                             },
                             onFailure: { error in
                                 store.note = error.localizedDescription
@@ -135,7 +135,7 @@ struct SignInView: View {
                             .foregroundStyle(HuntColor.warning)
                     }
 
-                    Text("Precise location stays on during a game. TagUp does not ask for Always.")
+                    Text("Precise location stays on during a game. TagSprint does not ask for Always.")
                         .font(.footnote)
                         .foregroundStyle(HuntColor.muted)
                         .fixedSize(horizontal: false, vertical: true)

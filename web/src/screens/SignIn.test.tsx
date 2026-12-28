@@ -11,7 +11,7 @@ vi.mock('../api/auth', () => ({
   signInApple: (...args: unknown[]) => signInApple(...args),
   TooYoungError: class TooYoungError extends Error {
     constructor() {
-      super('TagUp is not available for people under 13.')
+      super('TagSprint is not available for people under 13.')
       this.name = 'TooYoungError'
     }
   },

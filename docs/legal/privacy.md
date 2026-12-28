@@ -1,10 +1,10 @@
-# TagUp Privacy Policy
+# TagSprint Privacy Policy
 
 *Effective date: 2026-12-27. Last updated: 2026-12-27.*
 
 ## Who we are
 
-**TagUp** is a location-based outdoor game published by **PivotLattice LLC**. This policy describes what we collect, how we use it, and your choices. Questions: **support@manhunt.pivotlattice.app**.
+**TagSprint** is a location-based outdoor game published by **PivotLattice LLC**. This policy describes what we collect, how we use it, and your choices. Questions: **support@manhunt.pivotlattice.app**.
 
 ## Data we collect
 
@@ -23,7 +23,7 @@ We do not use advertising SDKs, cross-app tracking, or third-party analytics SDK
 
 ## Age 13+
 
-TagUp is intended for users **13 and older**. Sign-in is blocked when age is under 13. The App Store listing is offered in the United States, including Texas. Contact **support@manhunt.pivotlattice.app** if you believe a child under 13 created an account.
+TagSprint is intended for users **13 and older**. Sign-in is blocked when age is under 13. The App Store listing is offered in the United States, including Texas. Contact **support@manhunt.pivotlattice.app** if you believe a child under 13 created an account.
 
 ## How location is shared
 
@@ -40,7 +40,7 @@ You can **report** players by email, **block** players on your device, and **del
 ## Your controls
 
 - **Delete account** — Home → Account → Delete account (`DELETE /v1/me`), or email support.
-- **Push** — iOS Settings → Notifications → TagUp.
+- **Push** — iOS Settings → Notifications → TagSprint.
 - **Block / report** — lobby or live menus; unblock under Account.
 
 ## Infrastructure

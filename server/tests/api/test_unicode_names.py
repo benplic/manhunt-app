@@ -72,10 +72,10 @@ def test_names_round_trip_through_create_join_view_and_log(
     # correct UTF-8 file ends up looking corrupted in a viewer.
     raw = (log_dir / "games" / f"{game_id}.jsonl").read_bytes().decode("utf-8")
     logged = [json.loads(line) for line in raw.splitlines()]
-    assert any(r.get("host_name") == HOST_NAME for r in logged if r["event"] == "game_created")
-    # The file itself must show the real characters, not \uXXXX escapes, so a human
-    # reading a playtest log sees the same name the players typed.
-    assert HOST_NAME in raw
+    created = [r for r in logged if r["event"] == "game_created"]
+    assert len(created) == 1
+    assert "host_name" not in created[0]
+    # Display names stay on the API roster; playtest JSONL keeps ids only.
     assert "\\u2019" not in raw
 
 

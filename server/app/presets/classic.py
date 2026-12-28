@@ -199,7 +199,7 @@ def classic_preset(
     if overrides:
         if validate:
             validate_override_keys(modules, overrides)
-            validate_overrides(overrides)
+            validate_rule_edits(overrides)
         for module_id, fields in overrides.items():
             if module_id not in modules:
                 raise ApiError(

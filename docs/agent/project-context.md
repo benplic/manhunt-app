@@ -281,11 +281,19 @@ Scott reported that in MERC42 tapping to assign hider/seeker left some rows blan
 
 ### 2026-12-27 — TagUp App Store MVP identity
 
-App Store product title **TagUp** (game mode id stays lowercase **manhunt**). iOS bundle id **`app.tagup.ios`**, test target **`app.tagup.ios.tests`**. Signing team **PivotLattice LLC** (`4WD39F62FH`). Sign in with Apple audience **`app.tagup.ios`**. Release ships only short-term **Classic manhunt** and **Incognito**; other modes and voice stubs are hidden. Public production host target is **Azure Container Apps** (not a home tunnel); swap `MANHUNT_API_BASE_URL` / `VITE_API_BASE_URL` after first deploy per `infra/AZURE_ORIGIN.md`. Human handoff checklist: `docs/agent/tagup-app-store-handoff.md`.
+App Store product title **TagUp** (game mode id stays lowercase **manhunt**). iOS bundle id **`app.tagup.ios`**, test target **`app.tagup.ios.tests`**. Signing team **PivotLattice LLC** (`4WD39F62FH`). Sign in with Apple audience **`app.tagup.ios`**. Release ships only short-term **Classic manhunt** and **Incognito**; other modes and voice stubs are hidden. Public production host target is **Azure Container Apps** (not a home tunnel); swap `MANHUNT_API_BASE_URL` / `VITE_API_BASE_URL` after first deploy per `infra/AZURE_ORIGIN.md`. Human handoff checklist (superseded by TagSprint): `docs/agent/tagup-app-store-handoff.md` → `docs/agent/tagsprint-app-store-handoff.md`.
 
 ### 2026-12-27 — US App Store including Texas
 
 Scott: the TagUp App Store listing will be available in all of the United States, including Texas, and probably not anywhere else yet. Texas SB 2420 therefore applies. The iOS app must request the App Store age category through Declared Age Range when that API is available, refuse under-13 store categories, and keep the typed 13+ gate for older OS versions and for web.
+
+### 2026-12-27 — TagUp App Store name is taken
+
+Scott, America/New_York, about 2:37 PM: App Store Connect rejected the name TagUp as already taken. A replacement store name is not chosen yet. Bundle id `app.tagup.ios` is a separate identifier and does not have to change just because the store title changes.
+
+### 2026-12-28 — TagSprint App Store title
+
+Scott chose **TagSprint** as the App Store product name after TagUp was taken. User-visible app title and shipping copy say TagSprint. Game mode id stays lowercase **manhunt**. iOS bundle id, Sign in with Apple audience, APNs topic, and Keychain service stay **`app.tagup.ios`**. Human handoff: `docs/agent/tagsprint-app-store-handoff.md`.
 
 ## Not settled
 

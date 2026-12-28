@@ -14,7 +14,7 @@ function persistInstallationId(installationId: string): void {
 
 export class TooYoungError extends Error {
   constructor() {
-    super('TagUp is not available for people under 13.')
+    super('TagSprint is not available for people under 13.')
     this.name = 'TooYoungError'
   }
 }
@@ -31,6 +31,7 @@ export type AppleSignInInput = {
   identityToken: string
   displayName: string
   age: number
+  nonce: string
 }
 
 export async function signInApple(input: AppleSignInInput): Promise<AuthOut> {
@@ -43,6 +44,7 @@ export async function signInApple(input: AppleSignInInput): Promise<AuthOut> {
       identity_token: input.identityToken,
       display_name: input.displayName.trim(),
       age: input.age,
+      nonce: input.nonce,
     },
   })
   saveSession({

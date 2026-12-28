@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { makeAppleNoncePair } from '../api/appleNonce'
 import { signInApple, signInDev, TooYoungError } from '../api/auth'
 import { ApiError } from '../api/client'
 import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../api/legal'
@@ -24,6 +25,7 @@ declare global {
           scope: string
           redirectURI: string
           usePopup: boolean
+          nonce?: string
         }) => void
         signIn: () => Promise<AppleAuthResponse>
       }
@@ -51,7 +53,7 @@ export function SignIn({ onSignedIn }: Props) {
       return null
     }
     if (ageYears < 13) {
-      setError('TagUp is not available for people under 13.')
+      setError('TagSprint is not available for people under 13.')
       return null
     }
     if (!displayName.trim()) {
@@ -110,11 +112,13 @@ export function SignIn({ onSignedIn }: Props) {
     }
     setBusy(true)
     try {
+      const { raw: rawNonce, hashed: hashedNonce } = await makeAppleNoncePair()
       window.AppleID.auth.init({
         clientId,
         scope: 'name',
         redirectURI: window.location.origin,
         usePopup: true,
+        nonce: hashedNonce,
       })
       const result = await window.AppleID.auth.signIn()
       const token = result.authorization?.id_token
@@ -126,6 +130,7 @@ export function SignIn({ onSignedIn }: Props) {
         identityToken: token,
         displayName: displayName.trim(),
         age: ageYears,
+        nonce: rawNonce,
       })
       onSignedIn()
     } catch (err) {
@@ -143,7 +148,7 @@ export function SignIn({ onSignedIn }: Props) {
 
   return (
     <main className="sign-in">
-      <h1>TagUp</h1>
+      <h1>TagSprint</h1>
       <p className="lede">
         {showHomeKey
           ? 'Play with friends in the browser. Home-key sign-in is for development hosts only.'

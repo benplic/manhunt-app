@@ -32,11 +32,14 @@ def bind_preset_save(get_session, current_user):
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED, "modules must be an object.", status_code=422
             )
-        from app.presets.classic import validate_override_keys, validate_overrides
-        from app.presets.incognito import INCOGNITO_MODULES
+        from app.presets.classic import CLASSIC_MODULES, validate_override_keys, validate_rule_edits
+        from app.presets.incognito import INCOGNITO_MODULES, validate_incognito_rule_edits
 
         validate_override_keys(INCOGNITO_MODULES, modules)
-        validate_overrides(modules)
+        if all(key in CLASSIC_MODULES for key in modules):
+            validate_rule_edits(modules)
+        else:
+            validate_incognito_rule_edits(modules)
         preset_name = assert_label_allowed(str(body.get("name", "Custom")), field="Preset name")
         row = RulePreset(
             owner_id=user.id,
@@ -71,11 +74,14 @@ def bind_preset_save(get_session, current_user):
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED, "modules must be an object.", status_code=422
             )
-        from app.presets.classic import validate_override_keys, validate_overrides
-        from app.presets.incognito import INCOGNITO_MODULES
+        from app.presets.classic import CLASSIC_MODULES, validate_override_keys, validate_rule_edits
+        from app.presets.incognito import INCOGNITO_MODULES, validate_incognito_rule_edits
 
         validate_override_keys(INCOGNITO_MODULES, modules)
-        validate_overrides(modules)
+        if all(key in CLASSIC_MODULES for key in modules):
+            validate_rule_edits(modules)
+        else:
+            validate_incognito_rule_edits(modules)
         row.name = assert_label_allowed(str(body.get("name", "Custom")), field="Preset name")
         row.modules = modules
         row.version += 1

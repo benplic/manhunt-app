@@ -32,7 +32,7 @@ def test_playtest_log_writes_game_and_daily_files(tmp_path: Path) -> None:
     assert record["game_id"] == str(game_id)
     assert record["player_id"] == str(player_id)
     assert record["join_code"] == "PARK99"
-    assert record["display_name"] == "Casey"
+    assert "display_name" not in record
     assert "lat" not in record
     assert "token" not in record
     assert "ts" in record
@@ -94,5 +94,5 @@ def test_lone_surrogate_name_does_not_break_the_sink(tmp_path: Path) -> None:
     logger.emit("player_joined", game_id=game_id, display_name="Ryan O\u2019Donnell")
     lines = (tmp_path / "games" / f"{game_id}.jsonl").read_bytes().decode("utf-8").splitlines()
     assert len(lines) == 2
-    assert json.loads(lines[0])["display_name"] == "Bad\ud800Name"
-    assert json.loads(lines[1])["display_name"] == "Ryan O\u2019Donnell"
+    assert "display_name" not in json.loads(lines[0])
+    assert "display_name" not in json.loads(lines[1])

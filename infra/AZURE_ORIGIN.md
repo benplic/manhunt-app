@@ -1,4 +1,6 @@
-# Azure public API origin (TagUp App Store)
+# Azure public API origin (TagSprint App Store)
+
+Bundle id stays `app.tagup.ios`; only the store title is TagSprint.
 
 After the first successful `Deploy` workflow run for **prod**, set client origins to the Container App FQDN:
 

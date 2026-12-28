@@ -15,7 +15,7 @@ enum StoreAgeRange {
         case unavailable
     }
 
-    /// Maps a Declared Age Range lower bound onto TagUp's 13+ rule.
+    /// Maps a Declared Age Range lower bound onto TagSprint's 13+ rule.
     /// A nil lower bound means the shared range is under the first gate (13).
     static func decision(lowerBound: Int?) -> Decision {
         guard let lowerBound else { return .under13 }

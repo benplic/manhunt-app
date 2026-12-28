@@ -61,6 +61,7 @@ protocol GameService: AnyObject {
     func deletePreset(id: String) async throws
     func savedPresets() async throws -> [SavedPresetDTO]
     func refresh(refreshToken: String) async throws -> AuthOut
+    func blockPlayer(playerID: UUID) async throws
 }
 
 /// Row from `GET /v1/presets` (classic, incognito, …).

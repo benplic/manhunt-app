@@ -1,12 +1,12 @@
-# TagUp Terms of Use
+# TagSprint Terms of Use
 
 *Effective date: 2026-12-27.*
 
-**PivotLattice LLC** operates **TagUp**, a location-based outdoor game. By using TagUp you agree to these terms.
+**PivotLattice LLC** operates **TagSprint**, a location-based outdoor game. By using TagSprint you agree to these terms.
 
 ## Play safely
 
-TagUp is real-world play. You are responsible for your safety, local laws, traffic, weather, and permission to use a place. Do not play where it is illegal or dangerous.
+TagSprint is real-world play. You are responsible for your safety, local laws, traffic, weather, and permission to use a place. Do not play where it is illegal or dangerous.
 
 ## User content
 
@@ -26,7 +26,7 @@ The game requires a live API. We may change or discontinue features with reasona
 
 ## Disclaimer
 
-TagUp is provided “as is” without warranties. PivotLattice LLC is not liable for injuries or disputes arising from play.
+TagSprint is provided “as is” without warranties. PivotLattice LLC is not liable for injuries or disputes arising from play.
 
 ## Contact
 
