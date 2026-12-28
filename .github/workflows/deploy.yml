@@ -54,7 +54,7 @@ jobs:
       - name: Build and push GHCR image
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker build -t ghcr.io/${{ github.repository }}/manhunt-server:${{ github.sha }} ./server
+          docker build --provenance=false --sbom=false \ -t ghcr.io/${{ github.repository }}/manhunt-server:${{ github.sha }} ./server
           docker push ghcr.io/${{ github.repository }}/manhunt-server:${{ github.sha }}
       - name: Deploy Bicep
         run: |

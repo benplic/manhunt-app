@@ -299,6 +299,10 @@ Scott chose **TagSprint** as the App Store product name after TagUp was taken. U
 
 Scott asked for App Store description, keywords, Support URL, and Marketing URL. Support URL: `https://benplic.github.io/manhunt-app/support/`. Marketing URL: `https://benplic.github.io/manhunt-app/about/`. Both sit next to the privacy policy on GitHub Pages. Listing copy: `docs/agent/tagsprint-app-store-listing.md`. The support page is static contact info plus mailto `support@manhunt.pivotlattice.app`; it does not accept a form post.
 
+### 2026-12-28 — Three-screen panoramic App Store ad
+
+Scott wants a three-screen App Store preview where one advertisement scene stretches across three phone-size canvases. Those three panels do not have to be in-app screenshots. Drafts: `docs/app-store-assets/panorama/`.
+
 ## Not settled
 
 Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** shipped approach is manual pick from the arena floor list (lobby + live). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred; they are not required for MERC42.
