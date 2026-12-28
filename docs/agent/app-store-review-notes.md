@@ -8,4 +8,4 @@ Paste into App Store Connect **Notes** when submitting.
 - **Location:** Precise location is required during an active hunt (When In Use). Purpose: play area, tags, and safety alerts.
 - **Account deletion:** Home → Account → Delete account.
 - **Live API:** Release build points at the Azure Container App origin configured in Xcode `MANHUNT_API_BASE_URL` (update after first Azure deploy per `infra/AZURE_ORIGIN.md`).
-- **Privacy / support:** Privacy policy URL from the app link; terms at `/terms/`; support **support@manhunt.pivotlattice.app**.
+- **Privacy / support:** Privacy policy URL from the app link; terms at `/terms/`; support page `https://benplic.github.io/manhunt-app/support/` (mailto **support@manhunt.pivotlattice.app**); marketing page `https://benplic.github.io/manhunt-app/about/`.

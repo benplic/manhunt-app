@@ -93,11 +93,11 @@ Sign-in requires age. The server and client reject ages under 13 (`TOO_YOUNG`). 
 ### Privacy policy and support
 
 - Policy source: [docs/legal/privacy.md](docs/legal/privacy.md) (HTML mirror at [docs/legal/privacy/index.html](docs/legal/privacy/index.html)).
-- GitHub Pages workflow: [`.github/workflows/pages.yml`](.github/workflows/pages.yml) deploys that folder to `https://benplic.github.io/manhunt-app/` (enable **Settings → Pages → GitHub Actions** once; private repos may need a public mirror or GitHub Pro).
+- GitHub Pages workflow: [`.github/workflows/pages.yml`](.github/workflows/pages.yml) deploys that folder to `https://benplic.github.io/manhunt-app/` (enable **Settings → Pages → GitHub Actions** once; private repos may need a public mirror or GitHub Pro). Terms: `/terms/`. Support: `/support/`. About: `/about/`.
 - `ManhuntPrivacyPolicyURL` in the Info plists points at that URL. The in-app Privacy policy link and Account screen use this key.
-- Support email is `support@manhunt.pivotlattice.app` (`ManhuntSupportEmail` in the Info plists and `docs/legal/privacy.md`).
+- Support email is `support@manhunt.pivotlattice.app` (`ManhuntSupportEmail` in the Info plists and `docs/legal/privacy.md`). The support page is static and uses that mailto address. It does not accept a form post.
 
-App Store Connect must list the same privacy and support URLs; that step is in the Apple plan, not in git.
+App Store Connect listing copy (description, keywords, Support URL, Marketing URL) is in [`docs/agent/tagsprint-app-store-listing.md`](docs/agent/tagsprint-app-store-listing.md).
 
 ### Account deletion
 
@@ -131,7 +131,7 @@ The iOS client shows **Waking the hunt server…** and retries the first request
 - `server/` — FastAPI game server (authoritative `GameSession`).
 - `infra/` — Azure Bicep (Phase 2).
 - `docker-compose.yml` — Postgres 16 + API + optional Cloudflare Tunnel.
-- `docs/legal/privacy/` — privacy policy on GitHub Pages (`benplic.github.io/manhunt-app`). Keep that site for legal only.
+- `docs/legal/privacy/` — privacy, terms, support, and about pages on GitHub Pages (`benplic.github.io/manhunt-app`). Do not host the game there.
 
 ## Tests
 

@@ -23,7 +23,7 @@ Playable clients today:
 - `web/` — Vite + React client for friends who cannot sideload. Hosted on Cloudflare Pages (`https://manhunt-app.pages.dev`). It is a play client, not an arena or preset editor.
 - `server/` — authoritative game server. Home host is Docker Compose plus a Cloudflare Tunnel. Azure Bicep exists and is not a finished human deploy.
 
-Privacy pages stay on GitHub Pages (`docs/legal/privacy` → `benplic.github.io/manhunt-app`). Do not host the game there.
+Privacy, terms, support, and about pages stay on GitHub Pages (`docs/legal/privacy` → `benplic.github.io/manhunt-app`). Do not host the game there. App Store Support URL is `/support/`. Marketing URL is `/about/`.
 
 ## Architecture
 
@@ -294,6 +294,10 @@ Scott, America/New_York, about 2:37 PM: App Store Connect rejected the name TagU
 ### 2026-12-28 — TagSprint App Store title
 
 Scott chose **TagSprint** as the App Store product name after TagUp was taken. User-visible app title and shipping copy say TagSprint. Game mode id stays lowercase **manhunt**. iOS bundle id, Sign in with Apple audience, APNs topic, and Keychain service stay **`app.tagup.ios`**. Human handoff: `docs/agent/tagsprint-app-store-handoff.md`.
+
+### 2026-12-28 — App Store Support and Marketing URLs
+
+Scott asked for App Store description, keywords, Support URL, and Marketing URL. Support URL: `https://benplic.github.io/manhunt-app/support/`. Marketing URL: `https://benplic.github.io/manhunt-app/about/`. Both sit next to the privacy policy on GitHub Pages. Listing copy: `docs/agent/tagsprint-app-store-listing.md`. The support page is static contact info plus mailto `support@manhunt.pivotlattice.app`; it does not accept a form post.
 
 ## Not settled
 

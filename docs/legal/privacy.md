@@ -4,7 +4,7 @@
 
 ## Who we are
 
-**TagSprint** is a location-based outdoor game published by **PivotLattice LLC**. This policy describes what we collect, how we use it, and your choices. Questions: **support@manhunt.pivotlattice.app**.
+**TagSprint** is a location-based outdoor game published by **PivotLattice LLC**. This policy describes what we collect, how we use it, and your choices. Questions: **support@manhunt.pivotlattice.app**. Support page: https://benplic.github.io/manhunt-app/support/.
 
 ## Data we collect
 
@@ -60,3 +60,5 @@ We may update this policy; the effective date above will change when we do.
 ## Contact
 
 **support@manhunt.pivotlattice.app**
+
+Support page: https://benplic.github.io/manhunt-app/support/
