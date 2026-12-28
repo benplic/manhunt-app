@@ -303,6 +303,10 @@ Scott asked for App Store description, keywords, Support URL, and Marketing URL.
 
 Scott wants a three-screen App Store preview where one advertisement scene stretches across three phone-size canvases. Those three panels do not have to be in-app screenshots. Drafts: `docs/app-store-assets/panorama/`.
 
+### 2026-12-28 — Marked App Store screenshots
+
+Scott asked to take the five best in-app screenshots and add corner and side markup, color splash, and splash text that annotate features. Marked set: `docs/app-store-assets/screenshots-marked/`.
+
 ## Not settled
 
 Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** shipped approach is manual pick from the arena floor list (lobby + live). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred; they are not required for MERC42.

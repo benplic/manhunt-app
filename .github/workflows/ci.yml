@@ -15,8 +15,10 @@ jobs:
         working-directory: server
     services:
       postgres:
-        # ubuntu-26 runners intermittently fail `docker pull postgres:16` with Hub auth errors.
-        image: public.ecr.aws/docker/library/postgres:16
+        # Docker Hub and ECR Public both fail on shared GitHub runner IPs
+        # (Hub auth errors, ECR Public "Data limit exceeded"). Use Google's
+        # Docker Hub mirror of the official postgres:16 image.
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: manhunt
           POSTGRES_PASSWORD: manhunt

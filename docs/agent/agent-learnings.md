@@ -178,6 +178,9 @@ A new `ios/Manhunt/Domain/BuildInfo.swift` compiled in the app target, yet `Manh
 ### 2026-12-16 — Build number comes from `git rev-list --count`, so CI needs full history
 `ios/scripts/set-build-number.sh` sets `CFBundleVersion` in the built Info.plist. `actions/checkout@v4` is shallow by default and reports a count of 1; the script detects that (`git rev-parse --is-shallow-repository`) and keeps `CURRENT_PROJECT_VERSION`, and `testflight.yml` uses `fetch-depth: 0`. Verified: a Debug simulator build printed `CFBundleVersion set to 361` and the built `Info.plist` read 361; a `--depth 1` clone kept `2`. Do not turn on `ENABLE_USER_SCRIPT_SANDBOXING` without allowing the script to read `.git`.
 
+### 2026-12-28 — CI Postgres pull from ECR Public hits Data limit exceeded
+The server job failed before tests: `docker pull public.ecr.aws/docker/library/postgres:16` returned `Data limit exceeded` three times. GitHub-hosted runners share IPs, and ECR Public caps anonymous pulls. `mirror.gcr.io/library/postgres:16` returned a manifest (`200`) from this machine. Point the CI service image at that mirror, not `public.ecr.aws`.
+
 ### 2026-12-28 — Container App Bicep cannot read its own ingress FQDN
 Deploy failed with BCP079 on `infra/main.bicep`: `MANHUNT_SELF_PING_URL` used `app.properties.configuration.ingress.fqdn` inside the `app` resource. Build the host from the environment instead: `https://ca-manhunt-${envName}.${env.properties.defaultDomain}/v1/healthz`. Outputs may still read `app.properties.configuration.ingress.fqdn` after the resource exists. The same file also failed `bicep build` on `dependsOn: concat(...)` (BCP036) and warned that `cooldownPeriod` is not on API `2024-03-01`. Use a plain `dependsOn` list, and leave cooldown at the platform default of 300 seconds.
 
