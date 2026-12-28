@@ -1,4 +1,4 @@
-name: Deploy privacy policy to GitHub Pages
+name: Deploy privacy, terms, support, and about pages to GitHub Pages
 
 on:
   push:
