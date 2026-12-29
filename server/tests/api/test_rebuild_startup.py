@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.db.models import GameRow, User
 from app.engine.arena import arena_to_dict
 from app.presets.classic import classic_preset
-from tests.conftest import make_test_app
+from tests.conftest import make_test_app, wait_for_startup
 from tests.engine.helpers import square
 
 
@@ -25,6 +25,7 @@ def test_restart_abandons_game_when_rebuild_fails(tmp_path) -> None:
     # Lifespan creates the schema. Seed after the first boot so restart has a row.
     with TestClient(app) as _boot:
         assert _boot.get("/v1/healthz").status_code == 200
+        wait_for_startup(app, _boot)
 
     async def seed() -> None:
         async with app.state.session_factory() as session:
@@ -59,6 +60,7 @@ def test_restart_abandons_game_when_rebuild_fails(tmp_path) -> None:
     restarted = make_test_app(tmp_path)
     with TestClient(restarted) as client:
         assert client.get("/v1/healthz").status_code == 200
+        wait_for_startup(restarted, client)
         assert game_id not in restarted.state.manager.sessions
 
     async def check() -> None:
@@ -116,6 +118,7 @@ def test_restart_restores_game_whose_log_repeats_a_tag(tmp_path) -> None:
     app = make_test_app(tmp_path)
     with TestClient(app) as _boot:
         assert _boot.get("/v1/healthz").status_code == 200
+        wait_for_startup(app, _boot)
 
     async def seed() -> None:
         async with app.state.session_factory() as db:
@@ -139,6 +142,7 @@ def test_restart_restores_game_whose_log_repeats_a_tag(tmp_path) -> None:
     restarted = make_test_app(tmp_path)
     with TestClient(restarted) as client:
         assert client.get("/v1/healthz").status_code == 200
+        wait_for_startup(restarted, client)
         rebuilt = restarted.state.manager.sessions.get(UUID(str(game_id)))
         assert rebuilt is not None
         assert rebuilt.state.players[hider_a].status == "eliminated"

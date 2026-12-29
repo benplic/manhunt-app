@@ -284,11 +284,17 @@ final class AppStore {
         }
         self.defaults = defaults
         self.torch = torch
+        #if DEBUG
         if let stored = defaults.string(forKey: Self.serverURLKey), !stored.isEmpty {
             self.serverURL = stored
         } else {
             self.serverURL = serverURL
         }
+        #else
+        // Release always uses the baked-in API origin. A Debug install can leave a tunnel
+        // URL in UserDefaults and would otherwise strand App Store builds on a dead host.
+        self.serverURL = AppStore.defaultServerURL()
+        #endif
         self.devAuthSecret = Self.loadHomeSecret(keychain: keychain, defaults: defaults)
         if let storedAge = defaults.string(forKey: Self.ageYearsKey), !storedAge.isEmpty {
             ageYears = storedAge
@@ -690,7 +696,9 @@ final class AppStore {
     func signIn() {
         lastError = nil
         note = nil
+        #if DEBUG
         defaults.set(serverURL, forKey: Self.serverURLKey)
+        #endif
         defaults.set(rememberSignIn, forKey: Self.rememberSignInKey)
         try? keychain.saveHomeSecret(devAuthSecret)
         guard let age = Self.parseAgeYears(ageYears) else {
@@ -715,7 +723,9 @@ final class AppStore {
     func signInWithApple(identityToken: String, nonce: String) {
         lastError = nil
         note = nil
+        #if DEBUG
         defaults.set(serverURL, forKey: Self.serverURLKey)
+        #endif
         defaults.set(rememberSignIn, forKey: Self.rememberSignInKey)
         guard let age = Self.parseAgeYears(ageYears) else {
             note = "Enter your age as a number."
@@ -3104,7 +3114,7 @@ final class AppStore {
             note = error.message
         } catch {
             lastError = .unreachable
-            note = "Is the home server running? Could not reach \(serverURL)."
+            note = Self.unreachableServerNote(serverURL: serverURL)
         }
     }
 
@@ -3127,8 +3137,16 @@ final class AppStore {
             note = error.message
         } catch {
             lastError = .unreachable
-            note = "Could not reach \(serverURL)."
+            note = Self.unreachableServerNote(serverURL: serverURL)
         }
+    }
+
+    private static func unreachableServerNote(serverURL: String) -> String {
+        #if DEBUG
+        return "Is the home server running? Could not reach \(serverURL)."
+        #else
+        return "Could not reach the TagSprint server. It may still be waking—wait a minute and try again."
+        #endif
     }
 
     private func finishRemoteAuth(_ auth: AuthOut) async {

@@ -315,6 +315,10 @@ Scott rejected the first marked set. He asked to pull the in-app screenshot behi
 
 Sample lobbies (`PARK42`, `MERC42`) keep **full demo controls on Azure and prod** unless an operator sets `MANHUNT_DEMO_CONTROLS=false`; `move_me` still works when controls are off. Incognito defaults to **periodic** map reveals (60 s / 10 s / 30 m fuzzy, seekers and hiders); **Dark** remains host-selectable. Classic must not list Incognito-only kit (Listen, Tripwire, Footprints, Walkie, Scope). MERC42 shed the broken `hide42_l1` floor overlay until the asset is fixed; floor UI stays hidden when the arena has no floors.
 
+### 2026-12-28 — “Waking the hunt server” on prod
+
+Scott reports the sign-in note **Waking the hunt server…** does not clear on the public build. As of this date, `curl` to the Release `MANHUNT_API_BASE_URL` FQDN (`ca-manhunt-prod…azurecontainerapps.io`) completes TLS but often returns **no HTTP body** for 60–90s—an Azure replica health problem, not only slow cold start. `manhunt.pivotlattice.app` is Cloudflare-only and was not a working API when checked (error 1033). Release now ignores a Debug-stored `manhunt.serverURL`; redeploy prod after server startup changes.
+
 ### 2026-12-28 — Invite links, web sign-in, and app banner
 
 Opening an invite link with the iPhone app installed opens the app and fills in the join code. Without the app, the link opens the browser client and fills in the code there. On either client, a signed-out player's code is remembered and filled in after sign-in. Browser sign-in is Sign in with Apple only for now. Scott said the web client could instead be paused or left unverified if that proved too complicated. He also asked for an "install app or open app" banner in the browser. Setup steps are in `web/README.md`.
