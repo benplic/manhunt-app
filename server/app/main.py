@@ -145,7 +145,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 # must not keep the home server from booting. Abandoning it
                                 # also stops it from failing again on every later restart.
                                 log.exception(
-                                    "game_rebuild_failed game_id=%s join_code=%s previous_status=%s "
+                                    "game_rebuild_failed game_id=%s join_code=%s status=%s "
                                     "action=marked_abandoned",
                                     row.id,
                                     row.join_code,
