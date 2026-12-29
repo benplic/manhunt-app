@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct LobbyView: View {
     @Environment(AppStore.self) private var store
@@ -36,10 +37,9 @@ struct LobbyView: View {
                             .foregroundStyle(HuntColor.muted)
                         QRCodeView(token: inviteURL.absoluteString)
                             .frame(width: 180, height: 180)
-                        Text(inviteURL.absoluteString)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(HuntColor.paper)
-                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity)
+                        LobbyInviteLinkRow(url: inviteURL) { store.presentNote($0) }
+                            .accessibilityIdentifier("lobby-invite-link-row")
                     }
                 }
 
@@ -518,6 +518,114 @@ private struct LobbyFloorPicker: View {
             get: { selection ?? floors.first?.id ?? "" },
             set: { onPick($0) }
         )
+    }
+}
+
+/// Invite URL under the lobby QR: readable capsule plus copy and share with quick press feedback.
+private struct LobbyInviteLinkRow: View {
+    let url: URL
+    var onNote: (String) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var copyPulse = 0
+    @State private var sharePulse = 0
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Text(url.absoluteString)
+                .font(.caption.monospaced())
+                .foregroundStyle(HuntColor.paper.opacity(0.94))
+                .lineLimit(2)
+                .minimumScaleFactor(0.82)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(HuntColor.paper.opacity(0.14))
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(HuntColor.paper.opacity(0.12), lineWidth: 1)
+                        )
+                )
+                .textSelection(.enabled)
+
+            inviteActionButton(
+                systemName: "doc.on.doc.fill",
+                label: "Copy invite link",
+                pulse: copyPulse,
+                accessibilityIdentifier: "lobby-invite-copy"
+            ) {
+                UIPasteboard.general.string = url.absoluteString
+                onNote("Invite link copied.")
+                pulseCopy()
+            }
+
+            ShareLink(
+                item: url,
+                subject: Text("Join my hunt"),
+                message: Text("Open this link to join my hunt.")
+            ) {
+                inviteActionLabel(
+                    systemName: "square.and.arrow.up",
+                    pulse: sharePulse
+                )
+            }
+            .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture().onEnded { pulseShare() })
+            .accessibilityLabel("Share invite link")
+            .accessibilityIdentifier("lobby-invite-share")
+        }
+        .sensoryFeedback(.success, trigger: copyPulse)
+    }
+
+    private func inviteActionButton(
+        systemName: String,
+        label: String,
+        pulse: Int,
+        accessibilityIdentifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            inviteActionLabel(systemName: systemName, pulse: pulse)
+        }
+        .buttonStyle(.huntPress(.light))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+
+    private func inviteActionLabel(systemName: String, pulse: Int) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 15, weight: .semibold))
+            .frame(width: 40, height: 40)
+            .background(HuntColor.paper.opacity(0.12), in: Circle())
+            .overlay(Circle().strokeBorder(HuntColor.paper.opacity(0.14), lineWidth: 1))
+            .foregroundStyle(HuntColor.paper)
+            .scaleEffect(pulseScale(for: pulse))
+            .animation(reduceMotion ? nil : HuntMotion.press, value: pulse)
+    }
+
+    private func pulseScale(for pulse: Int) -> CGFloat {
+        guard !reduceMotion, pulse > 0 else { return 1 }
+        return 0.94
+    }
+
+    private func pulseCopy() {
+        guard !reduceMotion else { return }
+        copyPulse += 1
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            copyPulse += 1
+        }
+    }
+
+    private func pulseShare() {
+        guard !reduceMotion else { return }
+        sharePulse += 1
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            sharePulse += 1
+        }
     }
 }
 
