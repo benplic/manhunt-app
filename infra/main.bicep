@@ -22,6 +22,7 @@ param trailKey string
 param databaseUrl string = ''
 @secure()
 param ghcrPullToken string = ''
+param ghcrUsername string = 'ghcr'
 @secure()
 param apnsKey string = ''
 param apnsKeyId string = ''
@@ -31,7 +32,8 @@ param corsOrigins string = 'https://manhunt-app.pages.dev'
 param webOrigin string = 'https://manhunt-app.pages.dev'
 
 var kvSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
-var composedDbUrl = 'postgresql+psycopg://${postgresAdminLogin}:${postgresAdminPassword}@${postgres.properties.fullyQualifiedDomainName}:5432/postgres?sslmode=require'
+// Encoded so characters such as '@', '#', '%' or '/' cannot break the URL.
+var composedDbUrl = 'postgresql+psycopg://${postgresAdminLogin}:${uriComponent(postgresAdminPassword)}@${postgres.properties.fullyQualifiedDomainName}:5432/postgres?sslmode=require'
 var effectiveDbUrl = empty(databaseUrl) ? composedDbUrl : databaseUrl
 var useGhcrPull = !empty(ghcrPullToken)
 // The Container App cannot read its own ingress FQDN while it is being declared.
@@ -69,6 +71,9 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
         name: 'snet-postgres'
         properties: {
           addressPrefix: '10.20.2.0/24'
+          // Postgres adds this endpoint itself for WAL uploads. Declare it, or a
+          // redeploy of the VNet strips it again.
+          serviceEndpoints: [{ service: 'Microsoft.Storage' }]
           delegations: [
             {
               name: 'postgres'
@@ -186,10 +191,32 @@ resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
+// Container Apps reads Key Vault secrets while it creates the app, so read access
+// must exist first. A system-assigned identity only exists afterwards; a
+// user-assigned one can be granted the role up front.
+resource appIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-manhunt-${envName}'
+  location: location
+}
+
+resource kvAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(kv.id, appIdentity.id, kvSecretsUserRoleId)
+  scope: kv
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', kvSecretsUserRoleId)
+    principalId: appIdentity.properties.principalId
+    // Skips the directory lookup that can fail for a freshly created identity.
+    principalType: 'ServicePrincipal'
+  }
+}
+
 resource app 'Microsoft.App/containerApps@2024-03-01' = {
   name: containerAppName
   location: location
-  identity: { type: 'SystemAssigned' }
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${appIdentity.id}': {} }
+  }
   properties: {
     managedEnvironmentId: env.id
     configuration: {
@@ -197,7 +224,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       registries: useGhcrPull ? [
         {
           server: 'ghcr.io'
-          username: 'ghcr'
+          username: ghcrUsername
           passwordSecretRef: 'ghcr-pull'
         }
       ] : []
@@ -207,16 +234,16 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'ghcr-pull'
                 keyVaultUrl: '${kv.properties.vaultUri}secrets/ghcr-pull-token'
-                identity: 'system'
+                identity: appIdentity.id
               }
             ]
           : [],
         [
-          { name: 'db-url', keyVaultUrl: '${kv.properties.vaultUri}secrets/database-url', identity: 'system' }
-          { name: 'session-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/session-signing-key', identity: 'system' }
-          { name: 'qr-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/qr-signing-key', identity: 'system' }
-          { name: 'trail-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/trail-key', identity: 'system' }
-          { name: 'apns-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/apns-key', identity: 'system' }
+          { name: 'db-url', keyVaultUrl: '${kv.properties.vaultUri}secrets/database-url', identity: appIdentity.id }
+          { name: 'session-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/session-signing-key', identity: appIdentity.id }
+          { name: 'qr-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/qr-signing-key', identity: appIdentity.id }
+          { name: 'trail-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/trail-key', identity: appIdentity.id }
+          { name: 'apns-key', keyVaultUrl: '${kv.properties.vaultUri}secrets/apns-key', identity: appIdentity.id }
         ]
       )
     }
@@ -230,6 +257,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'MANHUNT_ENV', value: 'azure' }
             { name: 'MANHUNT_DEV_AUTH', value: 'false' }
             { name: 'MANHUNT_TICK_LOOP', value: 'true' }
+            { name: 'PYTHONUNBUFFERED', value: '1' }
             { name: 'MANHUNT_DATABASE_URL', secretRef: 'db-url' }
             { name: 'MANHUNT_SESSION_SIGNING_KEY', secretRef: 'session-key' }
             { name: 'MANHUNT_QR_SIGNING_KEY', secretRef: 'qr-key' }
@@ -260,6 +288,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     }
   }
   dependsOn: [
+    kvAccess
     dbSecret
     sessionSecret
     qrSecret
@@ -267,16 +296,6 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     apnsSecret
     ghcrPullSecret
   ]
-}
-
-resource kvAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(kv.id, app.id, kvSecretsUserRoleId)
-  scope: kv
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', kvSecretsUserRoleId)
-    principalId: app.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
 }
 
 output fqdn string = app.properties.configuration.ingress.fqdn

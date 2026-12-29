@@ -49,6 +49,21 @@ jobs:
           uv run ruff check .
           uv run pytest -q
 
+  # Deploy only runs by hand, so a template that does not compile used to surface
+  # there. This compiles it; Azure still has the final say at deploy time.
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Bicep
+        run: |
+          set -euo pipefail
+          az bicep install
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          for params in infra/env/*.bicepparam; do
+            az bicep build-params --file "$params" --stdout > /dev/null
+          done
+
   web:
     runs-on: ubuntu-latest
     defaults:

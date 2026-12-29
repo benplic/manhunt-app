@@ -9,6 +9,8 @@ COPY pyproject.toml uv.lock /app/
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app /app/app
+# app/main.py mounts /static from here. Without it the demo floor plan is a 404.
+COPY assets /app/assets
 RUN uv sync --frozen --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH"

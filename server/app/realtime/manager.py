@@ -117,11 +117,33 @@ class SessionManager:
     def get(self, game_id: UUID) -> GameSession | None:
         return self.sessions.get(game_id)
 
+    def _is_idle_lobby(self, session: GameSession) -> bool:
+        """A lobby nobody has touched for the idle window.
+
+        Lobbies never freeze, end, or expire, and restarts restore them. Counting
+        them forever would hold `/v1/readyz` above zero and block every later deploy.
+        The lobby itself stays open and is restored after a restart.
+        """
+        if session.state.phase != "lobby" or not self.idle_freeze_s:
+            return False
+        game_id = session.state.game_id
+        now = self._monotonic()
+        if self.sockets.get(game_id):
+            return False
+        # Sessions rebuilt after a restart get a full window from the first look.
+        last = self._last_activity.setdefault(game_id, now)
+        return now - last >= self.idle_freeze_s
+
+    def active_game_count(self) -> int:
+        return sum(
+            1
+            for s in self.sessions.values()
+            if s.state.phase in LIVE_PHASES and not s.idle_frozen and not self._is_idle_lobby(s)
+        )
+
     def has_live_games(self) -> bool:
         """A frozen hunt is not live: nobody is in it, so it must not hold a replica awake."""
-        return any(
-            s.state.phase in LIVE_PHASES and not s.idle_frozen for s in self.sessions.values()
-        )
+        return self.active_game_count() > 0
 
     async def keep_replica_awake(self, ping: Callable[[], Awaitable[None]]) -> bool:
         """HTTP ping while a hunt is live so ACA does not treat a quiet WS as idle.

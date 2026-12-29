@@ -12,16 +12,33 @@ on:
           - dev
           - prod
 
+# Two overlapping runs collide on the same ARM deployment name.
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     environment: ${{ inputs.environment }}
     permissions:
       id-token: write
       contents: read
       packages: write
+    env:
+      ENV_NAME: ${{ inputs.environment }}
+      RESOURCE_GROUP: rg-manhunt-${{ inputs.environment }}
+      APP_NAME: ca-manhunt-${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check required secrets
+        env:
+          MANHUNT_SESSION_SIGNING_KEY: ${{ secrets.MANHUNT_SESSION_SIGNING_KEY }}
+          MANHUNT_QR_SIGNING_KEY: ${{ secrets.MANHUNT_QR_SIGNING_KEY }}
+          MANHUNT_TRAIL_KEY: ${{ secrets.MANHUNT_TRAIL_KEY }}
+          MANHUNT_POSTGRES_ADMIN_PASSWORD: ${{ secrets.MANHUNT_POSTGRES_ADMIN_PASSWORD }}
+        run: python3 server/scripts/deploy_preflight.py secrets
       - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -30,16 +47,26 @@ jobs:
       - name: Wait until /v1/readyz reports no active games
         run: |
           set -euo pipefail
-          FQDN=$(az containerapp show \
-            -g "rg-manhunt-${{ inputs.environment }}" \
-            -n "ca-manhunt-${{ inputs.environment }}" \
-            --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null || true)
+          app_field() {
+            az containerapp show -g "$RESOURCE_GROUP" -n "$APP_NAME" --query "$1" -o tsv
+          }
+          FQDN=$(app_field properties.configuration.ingress.fqdn 2>/dev/null || true)
           if [ -z "${FQDN}" ]; then
             echo "No existing Container App; first deploy."
             exit 0
           fi
-          for _ in $(seq 1 60); do
-            if body=$(curl -fsS "https://${FQDN}/v1/readyz"); then
+          STATE=$(app_field properties.provisioningState)
+          READY=$(app_field properties.latestReadyRevisionName)
+          # A first create that failed leaves an app no revision ever served from.
+          # There are no games to protect, and waiting would only block the repair.
+          if [ "$STATE" = "Failed" ] && [ -z "$READY" ]; then
+            echo "::warning::The existing Container App never became ready; deploying over it."
+            exit 0
+          fi
+          # Longer than the server's 10-minute idle window, so a game abandoned
+          # moments ago drops out of the count before this gives up.
+          for _ in $(seq 1 90); do
+            if body=$(curl -fsS --max-time 60 "https://${FQDN}/v1/readyz"); then
               echo "${body}"
               active=$(printf '%s' "${body}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('active_games', 1))")
               if [ "${active}" = "0" ]; then
@@ -57,33 +84,105 @@ jobs:
           # GHCR rejects BuildKit attestation manifests on a first push.
           docker build --provenance=false --sbom=false -t "ghcr.io/${{ github.repository }}/manhunt-server:${{ github.sha }}" ./server
           docker push ghcr.io/${{ github.repository }}/manhunt-server:${{ github.sha }}
-      - name: Deploy Bicep
+      - name: Check that Azure can pull the image
+        id: pull
+        env:
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
-          az deployment group create \
-            --resource-group rg-manhunt-${{ inputs.environment }} \
-            --template-file infra/main.bicep \
-            --parameters infra/env/${{ inputs.environment }}.bicepparam \
-            --parameters containerImage=ghcr.io/${{ github.repository }}/manhunt-server:${{ github.sha }} \
-            --parameters sessionSigningKey="${{ secrets.MANHUNT_SESSION_SIGNING_KEY }}" \
-            --parameters qrSigningKey="${{ secrets.MANHUNT_QR_SIGNING_KEY }}" \
-            --parameters trailKey="${{ secrets.MANHUNT_TRAIL_KEY }}" \
-            --parameters postgresAdminPassword="${{ secrets.MANHUNT_POSTGRES_ADMIN_PASSWORD }}" \
-            --parameters apnsKey="${{ secrets.MANHUNT_APNS_KEY }}" \
-            --parameters apnsKeyId="${{ secrets.MANHUNT_APNS_KEY_ID }}" \
-            --parameters apnsTeamId="${{ secrets.MANHUNT_APNS_TEAM_ID }}" \
-            --parameters ghcrPullToken="${{ secrets.GHCR_PULL_TOKEN }}"
+          set -euo pipefail
+          mode=$(python3 server/scripts/deploy_preflight.py pull-mode "${GITHUB_REPOSITORY}/manhunt-server" "${GITHUB_SHA}")
+          echo "Registry pull mode: ${mode}"
+          echo "mode=${mode}" >> "$GITHUB_OUTPUT"
+      # The OIDC assertion from the first login is short-lived. A long wait above
+      # plus a long deployment could otherwise outlast it.
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy Bicep
+        env:
+          PULL_MODE: ${{ steps.pull.outputs.mode }}
+          SESSION_KEY: ${{ secrets.MANHUNT_SESSION_SIGNING_KEY }}
+          QR_KEY: ${{ secrets.MANHUNT_QR_SIGNING_KEY }}
+          TRAIL_KEY: ${{ secrets.MANHUNT_TRAIL_KEY }}
+          PG_PASSWORD: ${{ secrets.MANHUNT_POSTGRES_ADMIN_PASSWORD }}
+          APNS_KEY: ${{ secrets.MANHUNT_APNS_KEY }}
+          APNS_KEY_ID: ${{ secrets.MANHUNT_APNS_KEY_ID }}
+          APNS_TEAM_ID: ${{ secrets.MANHUNT_APNS_TEAM_ID }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ "$PULL_MODE" != "token" ]; then
+            GHCR_PULL_TOKEN=""
+          fi
+          log="$RUNNER_TEMP/deploy.log"
+          # A new Key Vault role assignment can take several minutes to apply
+          # (Microsoft says up to 10). Only that failure is retried.
+          for attempt in 1 2 3 4 5 6; do
+            if az deployment group create \
+              --resource-group "$RESOURCE_GROUP" \
+              --template-file infra/main.bicep \
+              --parameters "infra/env/${ENV_NAME}.bicepparam" \
+              --parameters containerImage=ghcr.io/${{ github.repository }}/manhunt-server:${{ github.sha }} \
+              --parameters sessionSigningKey="$SESSION_KEY" \
+              --parameters qrSigningKey="$QR_KEY" \
+              --parameters trailKey="$TRAIL_KEY" \
+              --parameters postgresAdminPassword="$PG_PASSWORD" \
+              --parameters apnsKey="$APNS_KEY" \
+              --parameters apnsKeyId="$APNS_KEY_ID" \
+              --parameters apnsTeamId="$APNS_TEAM_ID" \
+              --parameters ghcrPullToken="$GHCR_PULL_TOKEN" 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 6 ] && grep -qiE 'unable to (get value|fetch secret).*managed identity|PrincipalNotFound' "$log"; then
+              echo "::warning::Key Vault access may still be propagating. Retrying in 2 minutes (attempt ${attempt} of 6)."
+              sleep 120
+              continue
+            fi
+            if grep -q 'MissingSubscriptionRegistration' "$log"; then
+              echo "::error::Register that resource provider in the Azure portal under Subscriptions > Resource providers, then rerun."
+            elif grep -q 'VaultAlreadyExists' "$log"; then
+              echo "::error::Purge the old vault in the Azure portal under Key vaults > Manage deleted vaults, then rerun."
+            fi
+            exit 1
+          done
+          exit 1
       - name: Wait for /v1/healthz after deploy
         run: |
           set -euo pipefail
-          FQDN=$(az containerapp show \
-            -g "rg-manhunt-${{ inputs.environment }}" \
-            -n "ca-manhunt-${{ inputs.environment }}" \
-            --query properties.configuration.ingress.fqdn -o tsv)
+          app_field() {
+            az containerapp show -g "$RESOURCE_GROUP" -n "$APP_NAME" --query "$1" -o tsv
+          }
+          FQDN=$(app_field properties.configuration.ingress.fqdn)
+          LATEST=$(app_field properties.latestRevisionName)
           for _ in $(seq 1 30); do
-            if curl -fsS "https://${FQDN}/v1/healthz"; then
-              exit 0
+            if curl -fsS --max-time 60 "https://${FQDN}/v1/healthz"; then
+              # On an update the previous revision keeps answering until the new one
+              # is ready. Prod always runs a replica, so its ready revision must match.
+              READY=$(app_field properties.latestReadyRevisionName || true)
+              if [ "$ENV_NAME" != "prod" ] || [ -z "$READY" ] || [ "$READY" = "$LATEST" ]; then
+                echo
+                echo "API origin: https://${FQDN}"
+                echo "### API origin: https://${FQDN}" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              echo " ${READY} is still answering; waiting for ${LATEST}."
             fi
             sleep 10
           done
           echo "Timed out waiting for healthz on ${FQDN}"
           exit 1
+      - name: Show Container App status
+        if: failure()
+        run: |
+          # Platform status and system logs only. This repo's Actions logs are public,
+          # and console logs carry client addresses, so read those in the Azure portal
+          # under the Container App > Log stream.
+          if ! az containerapp revision list -g "$RESOURCE_GROUP" -n "$APP_NAME" \
+            --query "[].{name:name, provisioning:properties.provisioningState, running:properties.runningState, health:properties.healthState, error:properties.provisioningError}" -o table; then
+            echo "No Container App status is available."
+            exit 0
+          fi
+          az containerapp logs show -g "$RESOURCE_GROUP" -n "$APP_NAME" --type system --tail 40 \
+            || echo "System logs are unavailable. Check the Container App's Log stream in the Azure portal."

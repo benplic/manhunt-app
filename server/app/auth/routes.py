@@ -215,7 +215,11 @@ def bind_auth_routes(get_session, get_settings, current_user):
     ) -> AuthOut:
         settings = get_settings()
         refresh_limiter.hit(
-            request_client_ip(request, trust_cf_header=settings.manhunt_env == "home")
+            request_client_ip(
+                request,
+                trust_cf_header=settings.manhunt_env == "home",
+                trust_azure_ingress=settings.manhunt_env == "azure",
+            )
         )
         access, new_refresh, expires = await rotate_refresh(
             session, body.refresh_token, settings.manhunt_session_signing_key

@@ -300,12 +300,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/readyz")
     @app.get("/v1/readyz")
     async def readyz() -> dict[str, str | int]:
-        active = sum(
-            1
-            for s in manager.sessions.values()
-            if s.state.phase in {"lobby", "head_start", "active", "paused"} and not s.idle_frozen
-        )
-        return {"status": "ok", "active_games": active}
+        return {"status": "ok", "active_games": manager.active_game_count()}
 
     app.include_router(bind_auth_routes(get_session, settings_dep, current_user))
     app.include_router(bind_me_routes(get_session, current_user))

@@ -20,7 +20,8 @@ In addition to existing signing keys for TestFlight:
 - `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
 - `MANHUNT_SESSION_SIGNING_KEY`, `MANHUNT_QR_SIGNING_KEY`, `MANHUNT_TRAIL_KEY`, `MANHUNT_POSTGRES_ADMIN_PASSWORD`
 - Optional: `MANHUNT_APNS_KEY`, `MANHUNT_APNS_KEY_ID`, `MANHUNT_APNS_TEAM_ID`
-- **`GHCR_PULL_TOKEN`** — GitHub PAT with `read:packages` so Container Apps can pull `ghcr.io/<repo>/manhunt-server` (stored in Key Vault as `ghcr-pull-token`)
+- `MANHUNT_TRAIL_KEY` must be 64 hex characters (`openssl rand -hex 32`).
+- **`GHCR_PULL_TOKEN`** — classic GitHub PAT with `read:packages` so Container Apps can pull `ghcr.io/<repo>/manhunt-server` (stored in Key Vault as `ghcr-pull-token`). Required only while that package is private.
 
 ## Home dev auth (not App Store)
 

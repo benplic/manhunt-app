@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import time
 from collections import defaultdict
@@ -62,15 +63,27 @@ class JoinRateLimiter:
             )
 
 
-def request_client_ip(request, *, trust_cf_header: bool) -> str:
+def request_client_ip(
+    request, *, trust_cf_header: bool, trust_azure_ingress: bool = False
+) -> str:
     """Prefer Cloudflare's client address when the home tunnel set it.
 
-    On Azure the ingress IP is authoritative; a client must not forge CF-Connecting-IP.
+    On Azure the ingress is authoritative; a client must not forge CF-Connecting-IP.
     """
     if trust_cf_header:
         forwarded = (request.headers.get("CF-Connecting-IP") or "").split(",")[0].strip()
         if forwarded:
             return forwarded
+    if trust_azure_ingress:
+        # The socket peer is the Container Apps proxy, which would put every player in
+        # one bucket. Ingress appends the caller's address, so only the rightmost entry
+        # is trustworthy. Enable this only where nothing but that ingress reaches the port.
+        appended = (request.headers.get("X-Forwarded-For") or "").rsplit(",", 1)[-1].strip()
+        if appended:
+            try:
+                return str(ipaddress.ip_address(appended))
+            except ValueError:
+                log.warning("forwarded_for_unparsable")
     if request.client and request.client.host:
         return request.client.host
     return "unknown"

@@ -97,7 +97,9 @@ def bind_game_routes(get_session, current_user, service: GameService):
 
         settings = get_settings()
         client_ip = request_client_ip(
-            request, trust_cf_header=settings.manhunt_env == "home"
+            request,
+            trust_cf_header=settings.manhunt_env == "home",
+            trust_azure_ingress=settings.manhunt_env == "azure",
         )
         row = await service.join(session, user, body.join_code, client_ip=client_ip)
         return {"id": str(row.id), "join_code": row.join_code, "status": row.status}
