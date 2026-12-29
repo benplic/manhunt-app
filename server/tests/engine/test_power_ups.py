@@ -387,6 +387,34 @@ def test_create_safe_adds_zone_and_rejects_wrong_role_or_outside() -> None:
     assert exc.value.code == ErrorCode.TARGET_OUTSIDE
 
 
+def test_purchase_toast_uses_power_title_not_id() -> None:
+    session, clock, hider, seeker = two_player_hunt()
+    session.record_location(hider, reading(meters(100, 100), clock))
+    session.state.players[hider].points = 200
+    session.purchase(hider, "shield")
+    purchases = [e for e in session.drain_events() if e.type == "purchase"]
+    assert purchases
+    assert "Shield" in purchases[-1].payload["text"]
+    assert "shield" not in purchases[-1].payload["text"]
+
+
+def test_create_safe_zone_expires_from_arena() -> None:
+    session, clock, hider, seeker = two_player_hunt(
+        {"power_ups": {"create_safe_radius_m": 20}}
+    )
+    session.record_location(hider, reading(meters(100, 100), clock))
+    session.state.players[hider].points = 200
+    point = meters(80, 80)
+    session.purchase(hider, "create_safe", lat=point.lat, lon=point.lon)
+    created = [z for z in session.state.arena.zones if z.kind.value == "safe"][-1]
+    assert created.id in session.state.created_safe_expires_at
+    run_for(session, clock, 61)
+    ids = {z.id for z in session.state.arena.zones}
+    assert created.id not in ids
+    assert created.id not in session.state.created_safe_expires_at
+    assert "safe_expired" in [e.type for e in session.drain_events()]
+
+
 def test_create_safe_numbers_zone_names() -> None:
     session, clock, hider, seeker = two_player_hunt(
         {"power_ups": {"create_safe_radius_m": 20}}

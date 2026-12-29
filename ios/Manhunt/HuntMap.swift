@@ -25,6 +25,7 @@ struct HuntMap: View {
     var emphasizeSpawn: Bool = false
     var glidePeople: Bool = false
     var zoneShrink: ZoneShrinkClock? = nil
+    var scopeAim: ScopeAimOverlay? = nil
     /// When true, safe zones fade so lockdown reads on the map.
     var lockdownActive: Bool = false
     /// Reveal/ping interval for stale pin dimming (same clock as fix bars).
@@ -47,7 +48,9 @@ struct HuntMap: View {
     @State private var glideAnimating = false
     @State private var settleTask: Task<Void, Never>?
 
-    private var animates: Bool { glideAnimating || zoneShrink != nil || safeDim > 0 || lockdownActive }
+    private var animates: Bool {
+        glideAnimating || zoneShrink != nil || safeDim > 0 || lockdownActive || scopeAim != nil
+    }
     /// Keep the timeline running while people are on the map so stale pins dim over time.
     private var needsClock: Bool { animates || !people.isEmpty }
 
@@ -214,6 +217,16 @@ struct HuntMap: View {
                 }
                 ForEach(zones.filter { $0.kind == .outOfBounds }) { zone in
                     zoneContent(zone)
+                }
+                if let scopeAim {
+                    MapCircle(center: scopeAim.center.coordinate, radius: scopeAim.radiusM)
+                        .foregroundStyle(HuntColor.seeker.opacity(0.12))
+                        .stroke(HuntColor.seeker.opacity(0.55), lineWidth: 2)
+                    if let wedge = scopeAim.wedgeCoordinates() {
+                        MapPolygon(coordinates: wedge)
+                            .foregroundStyle(HuntColor.seeker.opacity(0.2))
+                            .stroke(HuntColor.seeker.opacity(0.7), lineWidth: 2)
+                    }
                 }
                 ForEach(visibleReveals) { reveal in
                     revealContent(reveal)

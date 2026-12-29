@@ -319,6 +319,10 @@ Sample lobbies (`PARK42`, `MERC42`) keep **full demo controls on Azure and prod*
 
 Scott reports the sign-in note **Waking the hunt server…** does not clear on the public build. As of this date, `curl` to the Release `MANHUNT_API_BASE_URL` FQDN (`ca-manhunt-prod…azurecontainerapps.io`) completes TLS but often returns **no HTTP body** for 60–90s—an Azure replica health problem, not only slow cold start. `manhunt.pivotlattice.app` is Cloudflare-only and was not a working API when checked (error 1033). Release now ignores a Debug-stored `manhunt.serverURL`; redeploy prod after server startup changes.
 
+### 2026-12-29 — Playtest 2 fixes
+
+Scott playtest follow-up on branch `cursor/playtest-2-fixes-2a9d`: create/lobby must not POST the other pack’s rule keys (Classic vs Incognito); server strips cross-pack fields but still 422s on truly unknown keys. PARK42 demo hides **Blow cover** (Incognito/MERC42 only). **Create safe** drops a temporary safe circle that leaves the map after about **60 s**. Purchase toasts use power-up titles (e.g. “Create safe”), not ids. Lobby invite copy/share icons flash a **checkmark** ~1 s. Zone-shrink map ring should sit on the new `radius_m` through the next interval (clock-lead must not keep it contracted). While **Scope** is active, seekers get a heading wedge overlay at `scope_radius_m`; hold-to-pulse shows a left-to-right progress fill with ramping haptics and a strong haptic on fire.
+
 ### 2026-12-28 — Invite links, web sign-in, and app banner
 
 Opening an invite link with the iPhone app installed opens the app and fills in the join code. Without the app, the link opens the browser client and fills in the code there. On either client, a signed-out player's code is remembered and filled in after sign-in. Browser sign-in is Sign in with Apple only for now. Scott said the web client could instead be paused or left unverified if that proved too complicated. He also asked for an "install app or open app" banner in the browser. Setup steps are in `web/README.md`.

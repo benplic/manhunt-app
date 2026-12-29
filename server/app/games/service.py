@@ -58,6 +58,7 @@ from app.games.join_limit import JoinRateLimiter
 from app.limits import MAX_GAME_PLAYERS
 from app.playtest_log import get_playtest_log
 from app.presets.classic import classic_preset, validate_rule_edits
+from app.presets.filter import filter_preset_overrides
 from app.presets.incognito import (
     INCOGNITO_ID,
     apply_dark_map,
@@ -233,6 +234,7 @@ class GameService:
             raise ApiError(ErrorCode.ARENA_NOT_FOUND, "Arena not found.", status_code=404)
         if arena_row.owner_id != host.id:
             raise ApiError(ErrorCode.FORBIDDEN, "Not your arena.", status_code=403)
+        overrides = filter_preset_overrides(preset_id, overrides)
         preset = resolve_preset(preset_id, overrides, validate=True)
         arena = arena_from_dict(arena_row.data)
         issues = validate_arena(arena)

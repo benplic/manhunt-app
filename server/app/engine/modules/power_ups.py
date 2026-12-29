@@ -41,6 +41,26 @@ def _power_enabled_in_pack(s: GameSession, settings: dict[str, Any], power_id: s
         return False
     return True
 
+_POWER_TITLES: dict[str, str] = {
+    "ghost": "Ghost",
+    "decoy": "Decoy",
+    "radar": "Radar",
+    "jammer": "Jammer",
+    "shield": "Shield",
+    "rescue": "Rescue",
+    "create_safe": "Create safe",
+    "scan": "Scan",
+    "tracker": "Tracker",
+    "lockdown": "Lockdown",
+    "move_safe": "Move safe",
+    "shrink_now": "Shrink now",
+    "scope": "Scope",
+    "listen": "Listen",
+    "tripwire": "Tripwire",
+    "footprints": "Footprints",
+    "walkie": "Walkie-Talkie",
+}
+
 CATALOG: dict[str, dict[str, Any]] = {
     "ghost": {"role": "hider", "cost": 20, "duration": None, "cooldown": 20, "needs_target": False},
     "decoy": {
@@ -65,7 +85,7 @@ CATALOG: dict[str, dict[str, Any]] = {
     "create_safe": {
         "role": "hider",
         "cost": 110,
-        "duration": None,
+        "duration": 60,
         "cooldown": 90,
         "needs_target": True,
         "target": "point",
@@ -175,7 +195,7 @@ def resolve_power(s: GameSession, power_id: str) -> dict[str, Any]:
     if not bool(settings.get("enabled", True)):
         raise GameRuleError(ErrorCode.WRONG_PHASE, "Power-ups are off.")
     if not _power_enabled_in_pack(s, settings, power_id):
-        raise GameRuleError(ErrorCode.WRONG_PHASE, "That power-up is off.")
+        raise GameRuleError(ErrorCode.WRONG_PHASE, "That power-up is not in this game.")
     if power_id == "tracker" and not tracker_allowed(session=s):
         raise GameRuleError(
             ErrorCode.WRONG_PHASE,
@@ -194,6 +214,7 @@ class PowerUpsModule(BaseModule):
     module_id: ClassVar[str] = "power_ups"
 
     def on_tick(self, s: GameSession) -> None:
+        _expire_created_safe_zones(s)
         _refresh_listen_bands(s)
         _tick_tripwires(s)
         _tick_footprints(s)
@@ -286,7 +307,8 @@ def apply_purchase(s: GameSession, player_id, power_id: str, **kwargs: Any) -> N
         _start_footprints(s, player_id, kwargs)
     elif power_id == "walkie":
         _activate_walkie(s, player_id, kwargs)
-    s.emit("purchase", {"power": power_id, "text": f"{player.display_name} armed {power_id}."})
+    title = _POWER_TITLES.get(power_id, power_id.replace("_", " ").title())
+    s.emit("purchase", {"power": power_id, "text": f"{player.display_name} armed {title}."})
     s._note_input("purchase", {"player_id": str(player_id), "power_id": power_id, **kwargs})
 
 
@@ -380,6 +402,9 @@ def _create_safe(s: GameSession, kwargs: dict[str, Any]) -> None:
     kept = next((z for z in s.state.arena.zones if z.id == zone.id), None)
     if kept is None:
         raise GameRuleError(ErrorCode.TARGET_OUTSIDE, "Safe zone could not fit in the play area.")
+    spec = resolve_power(s, "create_safe")
+    duration_s = int(spec.get("duration") or 60)
+    s.state.created_safe_expires_at[zone.id] = s.state.game_elapsed_s + duration_s
     s.emit(
         "safe_created",
         {
@@ -391,6 +416,24 @@ def _create_safe(s: GameSession, kwargs: dict[str, Any]) -> None:
         },
         tone="info",
     )
+
+
+def _expire_created_safe_zones(s: GameSession) -> None:
+    now = s.state.game_elapsed_s
+    expired_ids = [
+        zone_id for zone_id, ends_at in s.state.created_safe_expires_at.items() if ends_at <= now
+    ]
+    if not expired_ids:
+        return
+    expired_set = set(expired_ids)
+    for zone_id in expired_ids:
+        s.state.created_safe_expires_at.pop(zone_id, None)
+    arena = s.state.arena
+    before = len(arena.zones)
+    arena.zones = [zone for zone in arena.zones if zone.id not in expired_set]
+    if len(arena.zones) < before:
+        s.state.arena = arena
+        s.emit("safe_expired", {"text": "A temporary safe zone faded."}, tone="info")
 
 
 def _move_safe(s: GameSession, kwargs: dict[str, Any]) -> None:

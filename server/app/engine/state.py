@@ -210,3 +210,5 @@ class GameState:
     last_zone_warned_step: int = 0
     # Extra seconds added to zone_shrink_schedule elapsed (Shrink Now).
     zone_shrink_ahead_s: int = 0
+    # create_safe zones: game second when each temporary safe circle is removed from the arena.
+    created_safe_expires_at: dict[UUID, int] = field(default_factory=dict)
