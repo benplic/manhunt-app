@@ -529,6 +529,8 @@ private struct LobbyInviteLinkRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copyPulse = 0
     @State private var sharePulse = 0
+    @State private var copyConfirmed = false
+    @State private var shareConfirmed = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -551,14 +553,14 @@ private struct LobbyInviteLinkRow: View {
                 .textSelection(.enabled)
 
             inviteActionButton(
-                systemName: "doc.on.doc.fill",
+                systemName: copyConfirmed ? "checkmark" : "doc.on.doc.fill",
                 label: "Copy invite link",
                 pulse: copyPulse,
                 accessibilityIdentifier: "lobby-invite-copy"
             ) {
                 UIPasteboard.general.string = url.absoluteString
                 onNote("Invite link copied.")
-                pulseCopy()
+                confirmCopy()
             }
 
             ShareLink(
@@ -567,12 +569,12 @@ private struct LobbyInviteLinkRow: View {
                 message: Text("Open this link to join my hunt.")
             ) {
                 inviteActionLabel(
-                    systemName: "square.and.arrow.up",
+                    systemName: shareConfirmed ? "checkmark" : "square.and.arrow.up",
                     pulse: sharePulse
                 )
             }
             .buttonStyle(.plain)
-            .simultaneousGesture(TapGesture().onEnded { pulseShare() })
+            .simultaneousGesture(TapGesture().onEnded { confirmShare() })
             .accessibilityLabel("Share invite link")
             .accessibilityIdentifier("lobby-invite-share")
         }
@@ -610,21 +612,39 @@ private struct LobbyInviteLinkRow: View {
         return 0.94
     }
 
-    private func pulseCopy() {
-        guard !reduceMotion else { return }
+    private func confirmCopy() {
+        copyConfirmed = true
+        if reduceMotion {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                copyConfirmed = false
+            }
+            return
+        }
         copyPulse += 1
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(180))
             copyPulse += 1
+            try? await Task.sleep(for: .milliseconds(820))
+            copyConfirmed = false
         }
     }
 
-    private func pulseShare() {
-        guard !reduceMotion else { return }
+    private func confirmShare() {
+        shareConfirmed = true
+        if reduceMotion {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                shareConfirmed = false
+            }
+            return
+        }
         sharePulse += 1
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(180))
             sharePulse += 1
+            try? await Task.sleep(for: .milliseconds(820))
+            shareConfirmed = false
         }
     }
 }

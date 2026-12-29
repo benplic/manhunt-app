@@ -153,7 +153,7 @@ struct DemoPanelView: View {
                                             store.demoGoToBot(botID: bot.playerId)
                                         }
 
-                                        if bot.role == .hider {
+                                        if bot.role == .hider, store.demoBlownCoverAvailable {
                                             botCircleButton(
                                                 systemImage: "hare.fill",
                                                 tint: HuntColor.warning,

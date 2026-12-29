@@ -52,6 +52,7 @@ struct LiveGameView: View {
                 emphasizeSpawn: emphasizeSpawn,
                 glidePeople: true,
                 zoneShrink: store.zoneShrinkClock,
+                scopeAim: store.scopeAimOverlay,
                 lockdownActive: lockdownActive,
                 pingIntervalS: FixFreshness.pingInterval(timers: snapshot?.timers),
                 floors: store.mapArena.floors,
@@ -538,12 +539,21 @@ struct LiveGameView: View {
                     store.pulseTag()
                 }
             } label: {
-                Text(TagChrome.seekerTagLabel(tagMethod: store.match?.snapshot.tagMethod))
-                    .font(.title3.weight(.bold))
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 52)
-                    .background(HuntColor.seeker, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .foregroundStyle(HuntColor.paper)
+                ZStack(alignment: .leading) {
+                    GeometryReader { geo in
+                        if store.scopePulseHoldProgress > 0 {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(HuntColor.paper.opacity(0.35))
+                                .frame(width: geo.size.width * store.scopePulseHoldProgress)
+                        }
+                    }
+                    Text(TagChrome.seekerTagLabel(tagMethod: store.match?.snapshot.tagMethod))
+                        .font(.title3.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 52)
+                }
+                .background(HuntColor.seeker, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .foregroundStyle(HuntColor.paper)
             }
             .buttonStyle(.huntPress(.medium))
             .disabled(!store.pulseTagEnabled)

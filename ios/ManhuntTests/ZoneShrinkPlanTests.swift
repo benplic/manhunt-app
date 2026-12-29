@@ -40,6 +40,24 @@ final class ZoneShrinkPlanTests: XCTestCase {
     XCTAssertLessThan(visual(shrinksIn: 3).radiusM, visual(shrinksIn: 9).radiusM)
   }
 
+  func testAfterShrinkNewIntervalSitsOnCurrentRadiusNotEarlyContraction() {
+    let midInterval = ZoneShrinkPlan.visual(
+      radiusM: 150,
+      nextRadiusM: 112.5,
+      shrinksInS: 45,
+      intervalS: 60
+    )
+    XCTAssertEqual(midInterval.radiusM, 150, accuracy: 1e-9)
+    XCTAssertNil(midInterval.nextRadiusM)
+  }
+
+  func testClockLeadDoesNotSnapContractBeforePreviewWindow() {
+    let zone = ZoneTimerDTO(radiusM: 150, nextRadiusM: 112.5, shrinksInS: 60, intervalS: 60)
+    let running = ZoneShrinkClock(zone: zone, anchoredAt: t0, rate: 1)
+    let visual = running.visual(at: t0.addingTimeInterval(120))
+    XCTAssertEqual(visual.radiusM, 150, accuracy: 1e-9)
+  }
+
   func testNothingToPreviewAtFinalSizeOrWithoutAnInterval() {
     XCTAssertEqual(visual(shrinksIn: nil, next: nil).previewOpacity, 0)
     XCTAssertEqual(visual(shrinksIn: 5, next: nil).radiusM, 200)

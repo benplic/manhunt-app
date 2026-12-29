@@ -212,6 +212,8 @@ final class AppStore {
     var uwbPeers: [UWBPeer] = []
     var uwbDistance: [UUID: Double] = [:]
     private var scopePulseWindupTask: Task<Void, Never>?
+    /// 0…1 while the seeker holds Pulse with Scope active.
+    private(set) var scopePulseHoldProgress: Double = 0
     private var tagAnnouncementExpiryTask: Task<Void, Never>?
     private var tagAnnouncementStartedAt: Date?
     private var seenTagAnnouncementSequences: Set<Int> = []
@@ -1254,7 +1256,7 @@ final class AppStore {
             }
             overrides[moduleID] = merged
         }
-        return overrides
+        return PresetPackFilter.filter(overrides, presetID: presetID)
     }
 
     func savePreset() async {
@@ -2420,6 +2422,42 @@ final class AppStore {
         match?.snapshot.you.effects?.contains("scope") == true
     }
 
+    /// Incognito demo only: blown cover is not part of Classic/PARK42.
+    var demoBlownCoverAvailable: Bool {
+        TagChrome.usesPulseTagging(tagMethod: match?.snapshot.tagMethod)
+    }
+
+    /// Seeker cone overlay while Scope is armed.
+    var scopeAimOverlay: ScopeAimOverlay? {
+        guard scopeEffectActive,
+              match?.snapshot.you.role == .seeker,
+              let you = livePeople.first(where: \.isYou)
+        else { return nil }
+        let radius = scopePulseRadiusM()
+        let halfAngle = scopeConeHalfAngleDeg()
+        let heading = pulseHeadingForClaim()
+        return ScopeAimOverlay(
+            center: you.point,
+            headingDeg: heading,
+            radiusM: radius,
+            halfAngleDeg: halfAngle
+        )
+    }
+
+    private func scopePulseRadiusM() -> Double {
+        if let value = hostLobbyOverrides["power_ups"]?["scope_radius_m"], case .int(let meters) = value {
+            return Double(meters)
+        }
+        return PulseTagRules.scopeBubbleRadiusM
+    }
+
+    private func scopeConeHalfAngleDeg() -> Double {
+        if let value = hostLobbyOverrides["tag_policy"]?["cone_half_angle_deg"], case .int(let deg) = value {
+            return Double(deg)
+        }
+        return 30
+    }
+
     private func pulseBubbleRadiusM() -> Double {
         PulseTagRules.bubbleRadiusM(scopeActive: scopeEffectActive)
     }
@@ -2476,17 +2514,30 @@ final class AppStore {
                 $0.course >= 0 ? $0.course : nil
             }
         }
-        scopePulseWindupTask = Task {
-            let deadline = ContinuousClock.now + .seconds(PulseTagRules.scopeWindupMinimumS)
+        scopePulseHoldProgress = 0
+        scopePulseWindupTask = Task { @MainActor in
+            let windup = PulseTagRules.scopeWindupMinimumS
+            let started = Date()
+            var lastHapticStep = -1
             while !Task.isCancelled {
                 if !pulseTagEnabled {
                     cancelScopePulseHold()
                     return
                 }
-                if ContinuousClock.now >= deadline {
+                let elapsed = Date().timeIntervalSince(started)
+                scopePulseHoldProgress = min(1, elapsed / windup)
+                let step = Int(scopePulseHoldProgress * 10)
+                if step > lastHapticStep {
+                    lastHapticStep = step
+                    let generator = UIImpactFeedbackGenerator(style: .light)
+                    generator.prepare()
+                    generator.impactOccurred(intensity: CGFloat(0.25 + 0.75 * scopePulseHoldProgress))
+                }
+                if elapsed >= windup {
                     scopePulseWindupTask = nil
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    pulseTag(windupS: PulseTagRules.scopeWindupMinimumS)
+                    scopePulseHoldProgress = 0
+                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                    pulseTag(windupS: windup)
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(50))
@@ -2498,6 +2549,7 @@ final class AppStore {
         scopePulseWindupTask?.cancel()
         scopePulseWindupTask = nil
         scopePulseFrozenHeading = nil
+        scopePulseHoldProgress = 0
     }
 
     func noteUWBDistance(id: UUID, meters: Double) {

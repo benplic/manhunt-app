@@ -28,6 +28,9 @@ enum ZoneShrinkPlan {
               let shrinksIn = shrinksInS,
               let interval = intervalS, interval > 0
         else { return plain }
+        if shrinksIn <= 0 {
+            return ZoneShrinkVisual(radiusM: next, nextRadiusM: nil, previewOpacity: 0)
+        }
         let left = shrinksIn / interval
         guard left <= previewStart else { return plain }
         let opacity = min(1, max(0, (previewStart - left) / fadeShare))
@@ -49,11 +52,24 @@ struct ZoneShrinkClock: Equatable {
 
     func visual(at now: Date) -> ZoneShrinkVisual {
         let lead = ClockLead.seconds(rate: rate, anchoredAt: anchoredAt, now: now)
+        let interval = zone.intervalS.map(Double.init)
+        let shrinksIn: Double? = zone.shrinksInS.map { raw in
+            let adjusted = Double(raw) - lead
+            guard let interval, interval > 0, adjusted <= 0 else {
+                return max(0, adjusted)
+            }
+            let leftAtAnchor = Double(raw) / interval
+            if leftAtAnchor > ZoneShrinkPlan.previewStart {
+                // Clock lead ran past zero before the contraction window: keep the solid ring at radius_m.
+                return interval
+            }
+            return 0
+        }
         return ZoneShrinkPlan.visual(
             radiusM: zone.radiusM,
             nextRadiusM: zone.nextRadiusM,
-            shrinksInS: zone.shrinksInS.map { max(0, Double($0) - lead) },
-            intervalS: zone.intervalS.map(Double.init)
+            shrinksInS: shrinksIn,
+            intervalS: interval
         )
     }
 }
