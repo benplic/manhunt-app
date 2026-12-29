@@ -233,4 +233,12 @@ def validate_incognito_rule_edits(overrides: dict[str, dict[str, Any]]) -> None:
                     status_code=422,
                     details={"field": f"{module_id}.{key}"},
                 )
+            # Incognito create ships method uwb_pulse from the iOS built-in overlay.
+            if module_id == "tag_policy" and key == "method" and value != "uwb_pulse":
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    "tag_policy.method has an invalid value.",
+                    status_code=422,
+                    details={"field": "tag_policy.method"},
+                )
     validate_overrides(overrides)

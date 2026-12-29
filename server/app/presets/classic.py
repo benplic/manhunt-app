@@ -247,6 +247,14 @@ def validate_rule_edits(overrides: dict[str, dict[str, Any]]) -> None:
                     status_code=422,
                     details={"field": f"{module_id}.{key}"},
                 )
+            # Schema lists both packs' methods; Classic create/edit stays QR-only.
+            if module_id == "tag_policy" and key == "method" and value != "qr":
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    "tag_policy.method has an invalid value.",
+                    status_code=422,
+                    details={"field": "tag_policy.method"},
+                )
     validate_overrides(overrides)
 
 

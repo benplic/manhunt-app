@@ -6,10 +6,10 @@ from app.schemas.modules import SCHEMAS
 from tests.engine.helpers import meters, reading, two_player_hunt
 
 
-def test_tag_policy_schema_has_no_uwb_method() -> None:
+def test_tag_policy_schema_lists_qr_and_uwb_pulse() -> None:
     method = SCHEMAS["tag_policy"]["fields"]["method"]
-    assert method["values"] == ["qr"]
-    assert "uwb" not in method["values"]
+    assert method["values"] == ["qr", "uwb_pulse"]
+    assert method["default"] == "qr"
 
 
 def test_claim_without_qr_token_is_rejected_even_with_ranges() -> None:

@@ -359,7 +359,12 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "friendly_fire",
         ],
         "fields": {
-            "method": _enum("Method", ["qr"], "qr", ["QR code"]),
+            "method": _enum(
+                "Method",
+                ["qr", "uwb_pulse"],
+                "qr",
+                ["QR code", "UWB pulse"],
+            ),
             "radius_m": _number("Radius", 1, 5, 2, step=0.5, suffix="m"),
             "volume": _enum(
                 "Pulse volume",

@@ -193,6 +193,9 @@ Compliance scrubbing removed `display_name` / `host_name` from playtest events. 
 ### 2026-12-28 — Gold kicker on a yellow splash disappears
 The first 1179×2556 marked App Store frames drew a gold `LIVE HUNT` kicker over a yellow corner splash, so the label vanished. Keep corner splashes off the type block, and keep callout pills off the control they name. Rebuild with `swiftc -O docs/app-store-assets/mark_screenshots.swift`. `sips -g pixelWidth -g pixelHeight -g hasAlpha` should report 1179×2556 and `hasAlpha: no`.
 
+### 2026-12-29 — Incognito create posts tag_policy.method uwb_pulse
+iOS `AppStore.createOverrides` overlays BuiltInPreset, which ships `tag_policy.method: uwb_pulse`. Server create tests that POST `overrides: {}` never hit schema validation. `GET /v1/modules` used to list method values `["qr"]` only, so a real Incognito create returned 422 `tag_policy.method has an invalid value`. Cover the iOS payload: `tests/presets/test_filter_overrides.py::test_create_incognito_accepts_ios_uwb_pulse_method` and `PresetPackFilterTests.testIncognitoCreateOverridesKeepUWBPulseMethod`. Classic must still reject `uwb_pulse`.
+
 ### 2026-12-28 — Demo controls were off on Azure by default
 `Settings.demo_controls_enabled` used to be false for `azure`/`prod`, so `POST /v1/games/{id}/demo` returned 404 and iOS showed only Walk. Default is now on everywhere; set `MANHUNT_DEMO_CONTROLS=false` to opt out. `move_me` still works for sample-lobby members when opt-out is on. `tests/demo/test_demo_controls.py` covers the gate.
 

@@ -535,28 +535,26 @@ struct LiveGameView: View {
     private var pulseTagButton: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
-                if !store.scopeEffectActive {
-                    store.pulseTag()
-                }
+                store.pulseTag()
             } label: {
-                ZStack(alignment: .leading) {
-                    GeometryReader { geo in
-                        if store.scopePulseHoldProgress > 0 {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(HuntColor.paper.opacity(0.35))
-                                .frame(width: geo.size.width * store.scopePulseHoldProgress)
+                Text(TagChrome.seekerTagLabel(tagMethod: store.match?.snapshot.tagMethod))
+                    .font(.title3.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(alignment: .leading) {
+                        GeometryReader { geo in
+                            if store.scopePulseHoldProgress > 0 {
+                                Rectangle()
+                                    .fill(HuntColor.paper.opacity(0.35))
+                                    .frame(width: geo.size.width * store.scopePulseHoldProgress)
+                            }
                         }
                     }
-                    Text(TagChrome.seekerTagLabel(tagMethod: store.match?.snapshot.tagMethod))
-                        .font(.title3.weight(.bold))
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 52)
-                }
-                .background(HuntColor.seeker, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .foregroundStyle(HuntColor.paper)
+                    .background(HuntColor.seeker)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .foregroundStyle(HuntColor.paper)
             }
             .buttonStyle(.huntPress(.medium))
-            .disabled(!store.pulseTagEnabled)
             .accessibilityIdentifier("tag")
             .simultaneousGesture(scopePulseHoldGesture)
             Text(pulseTagHelp)
