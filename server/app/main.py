@@ -73,128 +73,152 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     current_user = bind_current_user(get_session, settings_dep)
 
+    async def persist_one(game: GameSession) -> None:
+        # The tick loop runs this detached, one at a time per game, so a slow
+        # database cannot stretch game time. One session/commit per game so a
+        # single failure cannot dirty the rest. Errors propagate on purpose: the
+        # session context rolls back, and the manager logs the failure and retries
+        # (it only marks an ended game as saved after this returns cleanly).
+        async with factory() as session:
+            await service.persist_game(session, game, commit=True)
+
+    async def keep_alive() -> None:
+        # Loopback HTTP so ACA request concurrency stays above zero.
+        # A down ping must not abort the tick loop during a live hunt.
+        try:
+            async with httpx.AsyncClient() as client:
+                await client.get(settings.manhunt_self_ping_url, timeout=5.0)
+        except httpx.HTTPError:
+            log.warning("keep_alive_ping_failed url=%s", settings.manhunt_self_ping_url)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        await create_schema(engine)
-        async with factory() as session:
-            from app.crypto import TrailKeyError, load_trail_key, open_inputs
-            from app.engine.arena import arena_from_dict
-            from app.engine.recovery import rebuild_session
+        # Yield before Postgres recovery so /v1/healthz can answer while a cold
+        # Azure replica is still replaying games. Other routes wait on startup_done.
+        startup_done = asyncio.Event()
+        _app.state.startup_done = startup_done
+        tick_task: asyncio.Task[None] | None = None
+        purge_task: asyncio.Task[None] | None = None
 
+        async def startup() -> None:
+            nonlocal tick_task, purge_task
             try:
-                trail_key = load_trail_key(settings.manhunt_trail_key)
-            except TrailKeyError:
-                trail_key = None
+                await create_schema(engine)
+                async with factory() as session:
+                    from app.crypto import TrailKeyError, load_trail_key, open_inputs
+                    from app.engine.arena import arena_from_dict
+                    from app.engine.recovery import rebuild_session
 
-            rows = (
-                await session.execute(
-                    select(GameRow).where(
-                        GameRow.status.in_(["head_start", "active", "paused", "lobby"])
-                    )
-                )
-            ).scalars()
-            restored = 0
-            for row in rows:
-                if is_reserved_sample(row.join_code):
-                    # TODO: persist demo snapshot if sample lobbies ever need crash
-                    # recovery across restarts.
-                    row.status = "abandoned"
-                    continue
-                if row.inputs:
                     try:
-                        logged = open_inputs(trail_key, row.inputs)
-                        game = rebuild_session(
-                            game_id=row.id,
-                            arena=arena_from_dict(row.arena_snapshot),
-                            preset=row.preset_snapshot,
-                            seed=row.seed,
-                            join_code=row.join_code,
-                            inputs=logged,
-                            qr_key=settings.manhunt_qr_signing_key,
+                        trail_key = load_trail_key(settings.manhunt_trail_key)
+                    except TrailKeyError:
+                        trail_key = None
+
+                    rows = (
+                        await session.execute(
+                            select(GameRow).where(
+                                GameRow.status.in_(["head_start", "active", "paused", "lobby"])
+                            )
                         )
-                    except Exception:
-                        # A single broken trail (e.g. move_safe to a missing zone)
-                        # must not keep the home server from booting. Abandoning it
-                        # also stops it from failing again on every later restart.
-                        log.exception(
-                            "game_rebuild_failed game_id=%s join_code=%s previous_status=%s "
-                            "action=marked_abandoned",
-                            row.id,
-                            row.join_code,
-                            row.status,
-                        )
-                        get_playtest_log().emit(
-                            "game_rebuild_failed",
-                            game_id=row.id,
-                            join_code=row.join_code,
-                            previous_status=row.status,
-                            action="marked_abandoned",
-                        )
-                        row.status = "abandoned"
-                        continue
-                    manager.sessions[row.id] = game
-                    restored += 1
-                elif row.status in {"head_start", "active", "paused"}:
-                    # No inputs to replay; mark abandoned so we never silently invent state.
-                    row.status = "abandoned"
-            await session.commit()
-            _ = restored
-        async with factory() as session:
-            try:
-                await purge_trails(session, settings.manhunt_trail_retention_days)
-            except Exception:
-                log.exception("trail_purge_failed")
-
-        async def persist_one(game: GameSession) -> None:
-            # The tick loop runs this detached, one at a time per game, so a slow
-            # database cannot stretch game time. One session/commit per game so a
-            # single failure cannot dirty the rest. Errors propagate on purpose: the
-            # session context rolls back, and the manager logs the failure and retries
-            # (it only marks an ended game as saved after this returns cleanly).
-            async with factory() as session:
-                await service.persist_game(session, game, commit=True)
-
-        async def keep_alive() -> None:
-            # Loopback HTTP so ACA request concurrency stays above zero.
-            # A down ping must not abort the tick loop during a live hunt.
-            try:
-                async with httpx.AsyncClient() as client:
-                    await client.get(settings.manhunt_self_ping_url, timeout=5.0)
-            except httpx.HTTPError:
-                log.warning("keep_alive_ping_failed url=%s", settings.manhunt_self_ping_url)
-
-        task = None
-        purge_task = None
-        if settings.manhunt_tick_loop:
-            task = asyncio.create_task(
-                manager.tick_loop(True, keep_alive=keep_alive, persist=persist_one)
-            )
-
-            async def daily_purge() -> None:
-                while True:
-                    await asyncio.sleep(24 * 3600)
+                    ).scalars()
+                    restored = 0
+                    for row in rows:
+                        if is_reserved_sample(row.join_code):
+                            # TODO: persist demo snapshot if sample lobbies ever need crash
+                            # recovery across restarts.
+                            row.status = "abandoned"
+                            continue
+                        if row.inputs:
+                            try:
+                                logged = open_inputs(trail_key, row.inputs)
+                                game = rebuild_session(
+                                    game_id=row.id,
+                                    arena=arena_from_dict(row.arena_snapshot),
+                                    preset=row.preset_snapshot,
+                                    seed=row.seed,
+                                    join_code=row.join_code,
+                                    inputs=logged,
+                                    qr_key=settings.manhunt_qr_signing_key,
+                                )
+                            except Exception:
+                                # A single broken trail (e.g. move_safe to a missing zone)
+                                # must not keep the home server from booting. Abandoning it
+                                # also stops it from failing again on every later restart.
+                                log.exception(
+                                    "game_rebuild_failed game_id=%s join_code=%s status=%s "
+                                    "action=marked_abandoned",
+                                    row.id,
+                                    row.join_code,
+                                    row.status,
+                                )
+                                get_playtest_log().emit(
+                                    "game_rebuild_failed",
+                                    game_id=row.id,
+                                    join_code=row.join_code,
+                                    previous_status=row.status,
+                                    action="marked_abandoned",
+                                )
+                                row.status = "abandoned"
+                                continue
+                            manager.sessions[row.id] = game
+                            restored += 1
+                        elif row.status in {"head_start", "active", "paused"}:
+                            # No inputs to replay; mark abandoned so we never silently invent state.
+                            row.status = "abandoned"
+                    await session.commit()
+                    _ = restored
+                async with factory() as session:
                     try:
-                        async with factory() as session:
-                            await purge_trails(session, settings.manhunt_trail_retention_days)
+                        await purge_trails(session, settings.manhunt_trail_retention_days)
                     except Exception:
                         log.exception("trail_purge_failed")
 
-            purge_task = asyncio.create_task(daily_purge())
-        yield
-        for background in (task, purge_task):
-            if background:
-                background.cancel()
-        for background in (task, purge_task):
-            if background:
-                # Wait for the loop to stop so it cannot start new work, then for the
-                # detached persist/broadcast it left behind, before the engine goes away.
+                if settings.manhunt_tick_loop:
+                    tick_task = asyncio.create_task(
+                        manager.tick_loop(True, keep_alive=keep_alive, persist=persist_one)
+                    )
+
+                    async def daily_purge() -> None:
+                        while True:
+                            await asyncio.sleep(24 * 3600)
+                            try:
+                                async with factory() as session:
+                                    await purge_trails(
+                                        session, settings.manhunt_trail_retention_days
+                                    )
+                            except Exception:
+                                log.exception("trail_purge_failed")
+
+                    purge_task = asyncio.create_task(daily_purge())
+            except Exception:
+                log.exception("startup_failed")
+                raise
+            finally:
+                startup_done.set()
+
+        startup_task: asyncio.Task[None] | None = None
+        if settings.manhunt_env == "test":
+            # Unit tests use TestClient; they expect schema + recovery before the first API call.
+            await startup()
+        else:
+            startup_task = asyncio.create_task(startup())
+        try:
+            yield
+        finally:
+            if startup_task is not None:
+                startup_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
-                    await background
-        await manager.drain_io()
-        # In-flight persists were cancelled above and location fixes are no longer committed
-        # per message, so write each game once more before the engine goes away.
-        await manager.flush_all(persist_one)
-        await engine.dispose()
+                    await startup_task
+            for background in (tick_task, purge_task):
+                if background:
+                    background.cancel()
+            for background in (tick_task, purge_task):
+                if background:
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await background
+            await manager.drain_io()
+            await manager.flush_all(persist_one)
+            await engine.dispose()
 
     # The public Azure ingress should not serve the interactive schema.
     public_docs = None if settings.manhunt_env in {"azure", "prod"} else "/docs"
@@ -221,6 +245,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "X-Manhunt-Dev-Secret"],
         )
+
+    @app.middleware("http")
+    async def wait_for_startup(request: Request, call_next):
+        path = request.url.path
+        if path not in {"/healthz", "/v1/healthz", "/readyz", "/v1/readyz"}:
+            event: asyncio.Event | None = getattr(request.app.state, "startup_done", None)
+            if event is not None and not event.is_set():
+                try:
+                    await asyncio.wait_for(event.wait(), timeout=55.0)
+                except TimeoutError:
+                    return _error_json(
+                        503,
+                        code=ErrorCode.INTERNAL.value,
+                        message="Server is still starting. Try again shortly.",
+                        details={},
+                    )
+        return await call_next(request)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -299,7 +340,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/readyz")
     @app.get("/v1/readyz")
-    async def readyz() -> dict[str, str | int]:
+    async def readyz(request: Request) -> dict[str, str | int]:
+        event: asyncio.Event = request.app.state.startup_done
+        if not event.is_set():
+            return {"status": "starting", "active_games": manager.active_game_count()}
         return {"status": "ok", "active_games": manager.active_game_count()}
 
     app.include_router(bind_auth_routes(get_session, settings_dep, current_user))
