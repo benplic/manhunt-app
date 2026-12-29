@@ -311,10 +311,14 @@ Scott asked to take the five best in-app screenshots and add corner and side mar
 
 Scott rejected the first marked set. He asked to pull the in-app screenshot behind the callout dots, make the type bigger with clearer typography, and make the callouts larger and easier to read. Output size is **1179 × 2556 px**.
 
+### 2026-12-28 — PARK42 / MERC42 playtest fixes
+
+Sample lobbies (`PARK42`, `MERC42`) keep **full demo controls on Azure and prod** unless an operator sets `MANHUNT_DEMO_CONTROLS=false`; `move_me` still works when controls are off. Incognito defaults to **periodic** map reveals (60 s / 10 s / 30 m fuzzy, seekers and hiders); **Dark** remains host-selectable. Classic must not list Incognito-only kit (Listen, Tripwire, Footprints, Walkie, Scope). MERC42 shed the broken `hide42_l1` floor overlay until the asset is fixed; floor UI stays hidden when the arena has no floors.
+
 ### 2026-12-28 — Invite links, web sign-in, and app banner
 
 Opening an invite link with the iPhone app installed opens the app and fills in the join code. Without the app, the link opens the browser client and fills in the code there. On either client, a signed-out player's code is remembered and filled in after sign-in. Browser sign-in is Sign in with Apple only for now. Scott said the web client could instead be paused or left unverified if that proved too complicated. He also asked for an "install app or open app" banner in the browser. Setup steps are in `web/README.md`.
 
 ## Not settled
 
-Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** shipped approach is manual pick from the arena floor list (lobby + live). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred; they are not required for MERC42.
+Product rename of “Incognito” (string-only later). Human park playtest of UWB pulse on two phones. **Floor ID:** engine and models remain; MERC42 sample no longer ships floors/overlays (see `docs/local/wip.md`). Altimeter-assisted or beacon-based absolute floor detection and Apple IMDF indoor maps stay deferred.

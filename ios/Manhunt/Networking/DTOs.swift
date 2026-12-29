@@ -213,6 +213,8 @@ struct PlayerViewDTO: Codable {
     var blindLobby: Bool? = nil
     /// `teams`, `ffa`, or `assigned_targets`. Role labels are hidden unless `teams`.
     var huntStructure: String? = nil
+    /// Incognito only: `periodic` or `dark`.
+    var mapMode: String? = nil
     /// Bumps on every random role shuffle; clients announce a change while in the lobby.
     var rolesShuffleSeq: Int? = nil
 
@@ -237,6 +239,7 @@ struct PlayerViewDTO: Codable {
         case playerCount = "player_count"
         case blindLobby = "blind_lobby"
         case huntStructure = "hunt_structure"
+        case mapMode = "map_mode"
         case rolesShuffleSeq = "roles_shuffle_seq"
     }
 }
@@ -268,6 +271,7 @@ struct DemoDTO: Codable, Equatable {
     var seekerLock: String
     var controlsEnabled: Bool
     var virtualLocation: DemoPointDTO?
+    var botsFrozen: Bool? = nil
     var bots: [DemoBotDTO]
 
     enum CodingKeys: String, CodingKey {
@@ -276,6 +280,7 @@ struct DemoDTO: Codable, Equatable {
         case seekerLock = "seeker_lock"
         case controlsEnabled = "controls_enabled"
         case virtualLocation = "virtual_location"
+        case botsFrozen = "bots_frozen"
         case bots
     }
 }
@@ -306,6 +311,12 @@ struct YouDTO: Codable {
     var proximityWarning: Bool? = nil
     /// Assigned Targets ring: who this player must pulse-tag. Nil when not in that structure.
     var currentTargetId: UUID? = nil
+    /// Incognito Listen kit: count of opposite-role players in the listening band.
+    var listenNearby: Int? = nil
+    /// Incognito Tripwire: anonymous alert while someone crossed your wire.
+    var tripwireAlert: TripwireAlertDTO? = nil
+    /// Incognito Footprints: breadcrumb trail for the active purchase.
+    var footprints: FootprintsDTO? = nil
 
     enum CodingKeys: String, CodingKey {
         case playerId = "player_id"
@@ -323,6 +334,9 @@ struct YouDTO: Codable {
         case tauntEnabled = "taunt_enabled"
         case proximityWarning = "proximity_warning"
         case currentTargetId = "current_target_id"
+        case listenNearby = "listen_nearby"
+        case tripwireAlert = "tripwire_alert"
+        case footprints
     }
 
     init(
@@ -385,6 +399,34 @@ struct YouDTO: Codable {
         tauntEnabled = try container.decodeIfPresent(Bool.self, forKey: .tauntEnabled)
         proximityWarning = try container.decodeIfPresent(Bool.self, forKey: .proximityWarning)
         currentTargetId = try container.decodeIfPresent(UUID.self, forKey: .currentTargetId)
+        listenNearby = try container.decodeIfPresent(Int.self, forKey: .listenNearby)
+        tripwireAlert = try container.decodeIfPresent(TripwireAlertDTO.self, forKey: .tripwireAlert)
+        footprints = try container.decodeIfPresent(FootprintsDTO.self, forKey: .footprints)
+    }
+}
+
+struct TripwireAlertDTO: Codable, Equatable {
+    var anonymous: Bool? = nil
+}
+
+struct FootprintPointDTO: Codable, Equatable {
+    var lat: Double
+    var lon: Double
+    var ageS: Int? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case lat, lon
+        case ageS = "age_s"
+    }
+}
+
+struct FootprintsDTO: Codable, Equatable {
+    var targetName: String? = nil
+    var points: [FootprintPointDTO] = []
+
+    enum CodingKeys: String, CodingKey {
+        case targetName = "target_name"
+        case points
     }
 }
 

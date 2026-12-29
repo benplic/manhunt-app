@@ -1181,17 +1181,15 @@
           "type": "enum",
           "title": "Map mode",
           "values": [
-            "dark",
-            "quiet",
-            "full"
+            "periodic",
+            "dark"
           ],
-          "default": "dark",
+          "default": "periodic",
           "labels": [
-            "Dark",
-            "Quiet classic",
-            "Full classic"
+            "Periodic reveals",
+            "Dark"
           ],
-          "help": "Dark: no periodic hunt pins (kit and blown cover only). Quiet classic: rare short pulses. Full classic: normal Classic reveals."
+          "help": "Periodic: 30 m fuzzy pins every 60 s for 10 s (hiders and seekers). Dark: no periodic pins (kit and blown cover only)."
         }
       }
     },

@@ -68,6 +68,16 @@ def apply_demo_action(
         _lobby_hold(session, demo, bool(params.get("hold", True)))
     elif action == "set_seeker_lock":
         _set_seeker_lock(session, str(params.get("mode", "")))
+    elif action == "go_to_bot":
+        _go_to_bot(session, demo, actor_id, _optional_uuid(params.get("bot_id")))
+    elif action == "freeze_bots":
+        _freeze_bots(demo, bool(params.get("frozen", True)))
+    elif action == "blow_cover":
+        _blow_cover(session, actor_id, _optional_uuid(params.get("player_id")))
+    elif action == "demo_seeker_tag":
+        _demo_seeker_tag(session, demo, actor_id)
+    elif action == "bot_walkie_answer":
+        _bot_walkie_answer(session, demo, actor_id)
     else:
         raise GameRuleError(ErrorCode.VALIDATION_FAILED, f"Unknown demo action {action}.")
 
@@ -165,13 +175,27 @@ def _force_tag(session: GameSession, actor_id: UUID, hider_id: UUID | None) -> N
     )
 
     method = str(session.module_settings("tag_policy").get("method", "qr"))
+    target.safe_zone_id = None
+    target.safe_remaining_s = None
+    target.safe_expired = False
+    seeker.pulse_ready_at_s = None
+    from app.engine.modules.effects import _clear
+
+    for effect in list(session.state.effects):
+        if effect.owner_id == target.player_id and effect.type == "shield":
+            _clear(session, effect)
+    session.state.effects = [
+        e
+        for e in session.state.effects
+        if not (e.owner_id == target.player_id and e.type == "shield")
+    ]
     if method == "uwb_pulse":
-        # Demo hosts do not run Nearby Interaction; synthetic tokens satisfy the
-        # same token_ok gate live pulse claims use after the security hardening.
         session.set_uwb_token(seeker.player_id, "demo-seeker-uwb-token-01")
         session.set_uwb_token(target.player_id, "demo-hider-uwb-token-01")
         peer = distance_m(near_pt, hider_pt)
-        session.claim_pulse(seeker.player_id, [(target.player_id, peer)])
+        session.claim_tag(
+            TagClaim(seeker.player_id, target.player_id, peer_range_m=peer)
+        )
     else:
         token = make_qr_token(
             game_id=session.state.game_id,
@@ -199,6 +223,20 @@ def _switch_team(session: GameSession, actor_id: UUID, role: str | None) -> None
         next_role = role
 
     session.set_role(actor_id, next_role)
+    demo = session.demo
+    active_seekers = [
+        p
+        for p in session.state.players.values()
+        if p.role == "seeker" and p.status == "active"
+    ]
+    if not active_seekers and demo is not None:
+        candidate = _prefer_bot(
+            [p for p in session.state.players.values() if p.player_id != actor_id],
+            demo,
+        )
+        session.set_role(candidate.player_id, "seeker")
+        candidate.status = "active"
+        candidate.converted_from_hider = False
     player.status = "active"
     player.converted_from_hider = False
     player.safe_zone_id = None
@@ -258,10 +296,17 @@ def _end_phase(session: GameSession) -> None:
 def _force_reveal(session: GameSession) -> None:
     if session.state.phase not in {"head_start", "active"}:
         raise GameRuleError(ErrorCode.WRONG_PHASE, "Reveal requires a live hunt.")
+    if session.state.phase == "head_start":
+        raise GameRuleError(
+            ErrorCode.WRONG_PHASE,
+            "Force reveal is not available during head start.",
+        )
     reveal_mod = next((m for m in session.modules if isinstance(m, RevealFuzzyModule)), None)
     if reveal_mod is None:
         raise GameRuleError(ErrorCode.WRONG_PHASE, "Fuzzy reveals are disabled.")
     mode = str(reveal_mod.settings.get("location_mode", "fuzzy"))
+    if mode == "off":
+        raise GameRuleError(ErrorCode.WRONG_PHASE, "Reveals are off on a dark map.")
     if mode == "hot_cold":
         raise GameRuleError(ErrorCode.WRONG_PHASE, "Hot/cold mode has no pins.")
     interval = max(1, int(reveal_mod.settings.get("interval", 60)))
@@ -424,6 +469,132 @@ def _lobby_hold(session: GameSession, demo: DemoState, hold: bool) -> None:
     if session.state.phase != "lobby":
         raise GameRuleError(ErrorCode.WRONG_PHASE, "Lobby hold only applies in the lobby.")
     demo.lobby_hold = hold
+
+
+def _go_to_bot(
+    session: GameSession,
+    demo: DemoState,
+    actor_id: UUID,
+    bot_id: UUID | None,
+) -> None:
+    chosen = _pick_bot(
+        session,
+        demo,
+        bot_id,
+        predicate=lambda _bid, p: p.status == "active",
+    )
+    bot = session.state.players[chosen]
+    center = bot.location.point if bot.location is not None else _arena_center(session.state.arena)
+    near = offset_m(center, north_m=0.0, east_m=1.0)
+    session.set_synthetic_location(
+        actor_id,
+        LocationReading(
+            lat=near.lat, lon=near.lon, accuracy_m=5.0, recorded_at=session.clock.now()
+        ),
+    )
+    demo.human_targets.pop(actor_id, None)
+
+
+def _freeze_bots(demo: DemoState, frozen: bool) -> None:
+    demo.bots_frozen = frozen
+
+
+def _blow_cover(session: GameSession, actor_id: UUID, player_id: UUID | None) -> None:
+    from app.engine.modules.blown_cover import _apply_blown_cover
+
+    if session.state.phase != "active":
+        raise GameRuleError(ErrorCode.WRONG_PHASE, "Blown cover requires the active hunt phase.")
+    demo = session.demo
+    if player_id is not None:
+        if demo is not None and not demo.is_bot(player_id):
+            if player_id != actor_id:
+                raise GameRuleError(ErrorCode.VALIDATION_FAILED, "player_id must be you or a bot.")
+        target = session.state.players.get(player_id)
+    else:
+        target = session.state.players.get(actor_id)
+    if target is None or target.role != "hider" or target.status != "active":
+        raise GameRuleError(ErrorCode.TARGET_NOT_ACTIVE, "No active hider for blown cover.")
+    pin_s = int(session.module_settings("blown_cover").get("pin_s", 15))
+    _apply_blown_cover(session, target, pin_s)
+
+
+def _demo_seeker_tag(session: GameSession, demo: DemoState, actor_id: UUID) -> None:
+    if session.state.phase != "active":
+        raise GameRuleError(ErrorCode.WRONG_PHASE, "Tagging requires the active hunt phase.")
+    seeker = session.state.players.get(actor_id)
+    if seeker is None or seeker.role != "seeker" or seeker.status != "active":
+        raise GameRuleError(ErrorCode.VALIDATION_FAILED, "Only an active seeker can tag.")
+    seeker.pulse_ready_at_s = None
+    center = _arena_center(session.state.arena)
+    seeker_pt = seeker.location.point if seeker.location is not None else center
+    hiders = [
+        p
+        for p in session.state.players.values()
+        if p.role == "hider" and p.status == "active" and p.location is not None
+    ]
+    if not hiders:
+        raise GameRuleError(ErrorCode.TARGET_NOT_ACTIVE, "No hider in range.")
+    method = str(session.module_settings("tag_policy").get("method", "qr"))
+    radius = float(session.module_settings("tag_policy").get("radius_m", 3))
+    if method == "uwb_pulse":
+        nearest = min(
+            hiders,
+            key=lambda h: distance_m(seeker_pt, h.location.point),  # type: ignore[union-attr]
+        )
+        peer = distance_m(seeker_pt, nearest.location.point)  # type: ignore[union-attr]
+        session.set_uwb_token(seeker.player_id, f"demo-seeker-{seeker.player_id.hex[:12]}")
+        session.set_uwb_token(nearest.player_id, f"demo-hider-{nearest.player_id.hex[:12]}")
+        session.claim_tag(
+            TagClaim(seeker.player_id, nearest.player_id, peer_range_m=peer)
+        )
+    else:
+        in_range = [
+            h
+            for h in hiders
+            if distance_m(seeker_pt, h.location.point) <= max(radius, 8.0)  # type: ignore[union-attr]
+        ]
+        if not in_range:
+            raise GameRuleError(ErrorCode.NOT_IN_RANGE, "No hider within tag range.")
+        target = min(
+            in_range,
+            key=lambda h: distance_m(seeker_pt, h.location.point),  # type: ignore[union-attr]
+        )
+        token = make_qr_token(
+            game_id=session.state.game_id,
+            hider_id=target.player_id,
+            expires_at=session.clock.now() + token_ttl(),
+            key=session.qr_signing_key,
+        )
+        session.claim_tag(TagClaim(seeker.player_id, target.player_id, qr_token=token))
+    demo.last_bot_tag_s = session.state.game_elapsed_s
+
+
+def _bot_walkie_answer(session: GameSession, demo: DemoState, actor_id: UUID) -> None:
+    caller = session.state.players.get(actor_id)
+    if caller is None or caller.status != "active":
+        raise GameRuleError(ErrorCode.NOT_A_MEMBER)
+    teammates = [
+        p
+        for p in session.state.players.values()
+        if p.player_id != actor_id
+        and p.role == caller.role
+        and p.role != "unassigned"
+        and p.status == "active"
+        and demo.is_bot(p.player_id)
+    ]
+    if not teammates:
+        raise GameRuleError(ErrorCode.TARGET_NOT_ACTIVE, "No bot teammate to answer.")
+    arena = session.state.arena
+    center = caller.location.point if caller.location is not None else _arena_center(arena)
+    teammate = min(
+        teammates,
+        key=lambda p: distance_m(
+            center,
+            (p.location.point if p.location is not None else center),
+        ),
+    )
+    caller.walkie_linked.add(teammate.player_id)
+    teammate.walkie_linked.add(actor_id)
 
 
 def _set_seeker_lock(session: GameSession, mode: str) -> None:

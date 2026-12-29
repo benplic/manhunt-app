@@ -1,4 +1,4 @@
-"""Incognito pack map_mode is dark-only."""
+"""Incognito pack map_mode periodic vs dark."""
 
 import pytest
 
@@ -6,7 +6,7 @@ from app.engine.clock import FakeClock
 from app.engine.session import GameSession
 from app.engine.views import build_view
 from app.errors import ApiError
-from app.presets.incognito import INCOGNITO_MODULES, apply_dark_map, incognito_preset
+from app.presets.incognito import INCOGNITO_MODULES, apply_map_mode, incognito_preset
 from app.schemas.modules import SCHEMAS
 from tests.engine.helpers import meters, reading, run_for, square
 
@@ -28,24 +28,31 @@ def _session(preset: dict) -> tuple[GameSession, FakeClock]:
     return session, clock
 
 
-def test_map_mode_schema_is_dark_only() -> None:
+def test_map_mode_schema_periodic_and_dark() -> None:
     field = SCHEMAS["map_mode"]["fields"]["mode"]
     assert field["type"] == "enum"
-    assert field["values"] == ["dark"]
-    assert field["default"] == "dark"
+    assert field["values"] == ["periodic", "dark"]
+    assert field["default"] == "periodic"
 
 
-def test_incognito_preset_default_map_mode_is_dark() -> None:
-    assert INCOGNITO_MODULES["map_mode"]["mode"] == "dark"
+def test_incognito_preset_default_map_mode_is_periodic() -> None:
+    assert INCOGNITO_MODULES["map_mode"]["mode"] == "periodic"
     preset = incognito_preset()
-    assert preset["modules"]["map_mode"]["mode"] == "dark"
-    assert preset["modules"]["reveal_fuzzy"]["location_mode"] == "off"
+    assert preset["modules"]["map_mode"]["mode"] == "periodic"
+    assert preset["modules"]["reveal_fuzzy"]["location_mode"] == "fuzzy"
+    assert preset["modules"]["reveal_seekers"]["location_mode"] == "fuzzy"
     assert preset["modules"]["hot_cold"]["enabled"] is False
 
 
-def test_incognito_rejects_non_dark_map_mode() -> None:
+def test_incognito_rejects_unknown_map_mode() -> None:
     with pytest.raises(ApiError):
         incognito_preset({"map_mode": {"mode": "quiet"}}, validate=True)
+
+
+def test_incognito_dark_mode_turns_reveals_off() -> None:
+    preset = incognito_preset({"map_mode": {"mode": "dark"}}, validate=True)
+    assert preset["modules"]["reveal_fuzzy"]["location_mode"] == "off"
+    assert preset["modules"]["reveal_seekers"]["location_mode"] == "off"
 
 
 def test_incognito_preset_has_no_zone_shrink_and_no_taunt() -> None:
@@ -55,10 +62,10 @@ def test_incognito_preset_has_no_zone_shrink_and_no_taunt() -> None:
     assert modules["head_start"]["seeker_lock"] == "locked_map"
 
 
-def test_apply_dark_map_keeps_reveal_off() -> None:
+def test_apply_map_mode_dark_keeps_reveal_off() -> None:
     modules = incognito_preset()["modules"]
-    modules["reveal_fuzzy"]["location_mode"] = "fuzzy"
-    apply_dark_map(modules)
+    modules["map_mode"]["mode"] = "dark"
+    apply_map_mode(modules)
     assert modules["reveal_fuzzy"]["location_mode"] == "off"
 
 
@@ -66,6 +73,7 @@ def test_incognito_dark_map_has_no_reveal_pins_after_wait() -> None:
     session, clock = _session(
         incognito_preset(
             {
+                "map_mode": {"mode": "dark"},
                 "head_start": {"enabled": False},
                 "signal_loss": {"silence": 60},
             }

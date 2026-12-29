@@ -3,6 +3,18 @@ import XCTest
 
 @MainActor
 final class IncognitoCreateLobbyTests: XCTestCase {
+    func testClassicRulesEditorHidesIncognitoPowerUps() {
+        XCTAssertFalse(
+            IncognitoRulesEditor.showsPowerUpRow("listen_enabled", incognitoPackRulesOnly: false)
+        )
+        XCTAssertFalse(
+            IncognitoRulesEditor.showsPowerUpRow("tripwire_enabled", incognitoPackRulesOnly: false)
+        )
+        XCTAssertTrue(
+            IncognitoRulesEditor.showsPowerUpRow("radar_enabled", incognitoPackRulesOnly: false)
+        )
+    }
+
     func testIncognitoRulesEditorHidesClassicPowerUps() {
         XCTAssertFalse(
             IncognitoRulesEditor.showsPowerUpRow("radar_enabled", incognitoPackRulesOnly: true)
@@ -41,7 +53,7 @@ final class IncognitoCreateLobbyTests: XCTestCase {
         XCTAssertEqual(store.screen, .createGame)
         IncognitoPackChrome.setHuntStructure("ffa", modules: &store.modules)
         XCTAssertEqual(IncognitoPackChrome.huntStructure(in: store.modules), "ffa")
-        XCTAssertEqual(IncognitoPackChrome.mapMode(in: store.modules), "dark")
+        XCTAssertEqual(IncognitoPackChrome.mapMode(in: store.modules), "periodic")
     }
 
     @MainActor
@@ -57,6 +69,6 @@ final class IncognitoCreateLobbyTests: XCTestCase {
         IncognitoPackChrome.setHuntStructure("assigned_targets", modules: &store.modules)
         store.openLobbyAsHost()
         XCTAssertEqual(fake.lastCreateOverrides?["roles"]?["hunt_structure"], .string("assigned_targets"))
-        XCTAssertNil(fake.lastCreateOverrides?["map_mode"])
+        XCTAssertEqual(fake.lastCreateOverrides?["map_mode"]?["mode"], .string("periodic"))
     }
 }

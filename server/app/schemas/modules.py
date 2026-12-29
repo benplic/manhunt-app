@@ -559,12 +559,12 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "fields": {
             "mode": _enum(
                 "Map mode",
-                ["dark"],
-                "dark",
-                ["Dark"],
+                ["periodic", "dark"],
+                "periodic",
+                ["Periodic reveals", "Dark"],
                 help_text=(
-                    "Dark: orient on the floor plan; no periodic hunt pins "
-                    "(kit and blown cover only)."
+                    "Periodic: 30 m fuzzy pins every 60 s for 10 s (hiders and seekers). "
+                    "Dark: no periodic pins (kit and blown cover only)."
                 ),
             ),
         },

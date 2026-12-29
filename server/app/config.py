@@ -78,7 +78,8 @@ class Settings(BaseSettings):
     def demo_controls_enabled(self) -> bool:
         if self.manhunt_demo_controls is not None:
             return self.manhunt_demo_controls
-        return self.manhunt_env in {"local", "test", "home"}
+        # Sample lobbies are review/playtest paths on every host; opt out explicitly.
+        return True
 
     @property
     def cors_origins(self) -> list[str]:

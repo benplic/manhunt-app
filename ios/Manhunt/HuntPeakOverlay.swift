@@ -46,6 +46,7 @@ struct HuntPeakOverlay: View {
             if let shown {
                 HuntColor.ink
                     .ignoresSafeArea()
+                    .opacity(visible ? 1 : 0)
 
                 edgeWash(for: shown)
 
@@ -70,10 +71,11 @@ struct HuntPeakOverlay: View {
                 }
                 .padding(.horizontal, 32)
                 .scaleEffect(visible || reduceMotion ? 1 : HuntMotion.entranceScale(reduceMotion: false))
+                .opacity(visible ? 1 : 0)
                 .accessibilityElement(children: .combine)
             }
         }
-        .opacity(visible ? 1 : 0)
+        .animation(reduceMotion ? nil : HuntMotion.peakExit, value: visible)
         .animation(reduceMotion ? nil : HuntMotion.peakExit, value: underlineProgress)
         .allowsHitTesting(blocksInteraction && visible)
         .sensoryFeedback(trigger: announcement?.id) { _, new in
@@ -105,11 +107,29 @@ struct HuntPeakOverlay: View {
         case .start:
             EmptyView()
         case .roleReveal, .end:
-            Rectangle()
-                .strokeBorder(peak.accent.edgeColor, lineWidth: 36)
-                .opacity(visible ? 0.38 : 0)
-                .ignoresSafeArea()
+            let tint = peak.accent.edgeColor
+            let edgeOpacity = visible ? 0.42 : 0.0
+            ZStack {
+                edgeGlow(color: tint, edgeOpacity: edgeOpacity, start: .top, end: .center)
+                edgeGlow(color: tint, edgeOpacity: edgeOpacity, start: .bottom, end: .center)
+                edgeGlow(color: tint, edgeOpacity: edgeOpacity, start: .leading, end: .center)
+                edgeGlow(color: tint, edgeOpacity: edgeOpacity, start: .trailing, end: .center)
+            }
+            .ignoresSafeArea()
         }
+    }
+
+    private func edgeGlow(
+        color: Color,
+        edgeOpacity: Double,
+        start: UnitPoint,
+        end: UnitPoint
+    ) -> some View {
+        LinearGradient(
+            colors: [color.opacity(edgeOpacity), color.opacity(0)],
+            startPoint: start,
+            endPoint: end
+        )
     }
 
     @MainActor

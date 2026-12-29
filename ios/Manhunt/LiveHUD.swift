@@ -66,6 +66,23 @@ struct LiveHUD: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
+                if let listen = snapshot?.you.listenNearby {
+                    Text("Listen: \(listen) nearby")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HuntColor.hider)
+                        .lineLimit(1)
+                }
+                if snapshot?.you.tripwireAlert != nil {
+                    Text("Tripwire!")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(HuntColor.warning)
+                }
+                if let trail = snapshot?.you.footprints, !trail.points.isEmpty {
+                    Text("Footprints: \(trail.targetName ?? "target")")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HuntColor.seeker)
+                        .lineLimit(1)
+                }
                 if let zoneLine = clock.zoneLine {
                     Text(zoneLine)
                         .font(.caption2)

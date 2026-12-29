@@ -9,14 +9,19 @@ enum IncognitoPackChrome {
     ]
 
     static let huntStructureValues = huntStructureOptions.map(\.value)
-    static let mapModeValues = ["dark"]
+    static let mapModeOptions: [(value: String, label: String)] = [
+        ("periodic", "Periodic"),
+        ("dark", "Dark"),
+    ]
+
+    static let mapModeValues = mapModeOptions.map(\.value)
 
     static func huntStructure(in modules: [VisualModule]) -> String {
         enumValue(moduleID: "roles", rowID: "hunt_structure", in: modules) ?? "teams"
     }
 
     static func mapMode(in modules: [VisualModule]) -> String {
-        enumValue(moduleID: "map_mode", rowID: "mode", in: modules) ?? "dark"
+        enumValue(moduleID: "map_mode", rowID: "mode", in: modules) ?? "periodic"
     }
 
     static func huntStructure(in merged: [String: [String: RuleValue]]) -> String {
@@ -24,7 +29,7 @@ enum IncognitoPackChrome {
     }
 
     static func mapMode(in merged: [String: [String: RuleValue]]) -> String {
-        stringValue(module: "map_mode", field: "mode", in: merged) ?? "dark"
+        stringValue(module: "map_mode", field: "mode", in: merged) ?? "periodic"
     }
 
     static func setHuntStructure(_ value: String, modules: inout [VisualModule]) {

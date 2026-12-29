@@ -24,13 +24,20 @@ from app.errors import ErrorCode, GameRuleError
 if TYPE_CHECKING:
     from app.engine.session import GameSession
 
+# Stealth-kit ids that never ship on Classic unless explicitly enabled in preset.
+_INCOGNITO_ONLY_POWER_IDS = frozenset(
+    {"scope", "listen", "tripwire", "footprints", "walkie"}
+)
+
 
 def _power_enabled_in_pack(s: GameSession, settings: dict[str, Any], power_id: str) -> bool:
     key = f"{power_id}_enabled"
     if key in settings:
         return bool(settings[key])
-    # Incognito lists only stealth-kit rows; Classic defaults missing keys to on.
+    # Incognito preset lists only stealth-kit rows; missing keys stay off.
     if str(s.module_settings("tag_policy").get("method", "qr")) == "uwb_pulse":
+        return False
+    if power_id in _INCOGNITO_ONLY_POWER_IDS:
         return False
     return True
 
@@ -536,7 +543,10 @@ def _check_tripwire_crosses(s: GameSession, mover: PlayerState, reading: Locatio
         wire.tripped_player_ids.add(mover.player_id)
         owner = s.state.players.get(wire.owner_id)
         if owner is not None:
-            owner.tripwire_alert = {"anonymous": True}
+            owner.tripwire_alert = {
+                "anonymous": True,
+                "expires_at_game_s": s.state.game_elapsed_s + 15,
+            }
 
 
 def _resolve_footprint_target(s: GameSession, seeker_id, kwargs: dict[str, Any]) -> UUID:

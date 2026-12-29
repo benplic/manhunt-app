@@ -22,13 +22,28 @@ enum IncognitoRulesEditor {
         "walkie_",
     ]
 
+    /// Rows that only appear when editing an Incognito pack, not Classic presets.
+    private static let classicHiddenPowerUpRowPrefixes = [
+        "scope_",
+        "listen_",
+        "tripwire_",
+        "footprints_",
+        "walkie_",
+    ]
+
     static func showsModule(_ moduleID: String, incognitoPackRulesOnly: Bool) -> Bool {
         guard incognitoPackRulesOnly else { return true }
         return moduleIDs.contains(moduleID)
     }
 
     static func showsPowerUpRow(_ rowID: String, incognitoPackRulesOnly: Bool) -> Bool {
-        guard incognitoPackRulesOnly else { return true }
+        if !incognitoPackRulesOnly {
+            if rowID == "shield_pulse_block" { return false }
+            if classicHiddenPowerUpRowPrefixes.contains(where: { rowID.hasPrefix($0) }) {
+                return false
+            }
+            return true
+        }
         if rowID == "enabled" { return true }
         return incognitoPowerUpRowPrefixes.contains { rowID.hasPrefix($0) }
     }
