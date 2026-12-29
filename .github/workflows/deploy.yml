@@ -65,12 +65,25 @@ jobs:
           fi
           # Longer than the server's 10-minute idle window, so a game abandoned
           # moments ago drops out of the count before this gives up.
-          for _ in $(seq 1 90); do
-            if body=$(curl -fsS --max-time 60 "https://${FQDN}/v1/readyz"); then
+          # Short curl timeout: a hung replica used to burn 60s per attempt and look stuck.
+          CURL_MAX=20
+          UNREACHABLE_SKIP=6
+          fail_streak=0
+          for attempt in $(seq 1 90); do
+            if body=$(curl -fsS --max-time "${CURL_MAX}" "https://${FQDN}/v1/readyz"); then
+              fail_streak=0
               echo "${body}"
               active=$(printf '%s' "${body}" | python3 -c "import json,sys; print(json.load(sys.stdin).get('active_games', 1))")
               if [ "${active}" = "0" ]; then
                 echo "readyz active_games=0"
+                exit 0
+              fi
+              echo "attempt ${attempt}: active_games=${active}; waiting for idle lobbies to drop off…"
+            else
+              fail_streak=$((fail_streak + 1))
+              echo "attempt ${attempt}: readyz unreachable (${fail_streak}/${UNREACHABLE_SKIP})"
+              if [ "${fail_streak}" -ge "${UNREACHABLE_SKIP}" ]; then
+                echo "::warning::readyz unreachable; no live game count to protect. Proceeding with deploy."
                 exit 0
               fi
             fi

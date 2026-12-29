@@ -26,7 +26,7 @@ Do not point the public App Store build at a home Wi‑Fi tunnel. Keep `minRepli
 ## How a deploy runs
 
 1. Checks that the required secrets exist and have the shape the server and Azure Postgres accept.
-2. Waits about 15 minutes for `/v1/readyz` to report no active games. A game or lobby with nobody connected stops counting after 10 idle minutes.
+2. Waits up to about 15 minutes for `/v1/readyz` to report no active games. A game or lobby with nobody connected stops counting after 10 idle minutes. If the app does not answer readyz six times in a row (~2 minutes), the workflow proceeds anyway so a hung replica cannot block a repair deploy.
 3. Builds and pushes the image, then checks that it can be pulled.
 4. Applies `infra/main.bicep`. The user-assigned identity gets Key Vault read access before the app is created. A failure to read secrets is retried for about 10 minutes while that access propagates.
 5. Waits for `/v1/healthz`. On prod the newest revision must be the one serving.
