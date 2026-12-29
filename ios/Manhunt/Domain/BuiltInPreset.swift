@@ -17,9 +17,9 @@ enum BuiltInPreset {
             "volume": .string("bubble"),
             "friendly_fire": .bool(false),
         ],
-        "map_mode": ["mode": .string("dark")],
-        "reveal_fuzzy": ["location_mode": .string("off")],
-        "reveal_seekers": ["location_mode": .string("off")],
+        "map_mode": ["mode": .string("periodic")],
+        "reveal_fuzzy": ["location_mode": .string("fuzzy")],
+        "reveal_seekers": ["location_mode": .string("fuzzy")],
         "hot_cold": ["enabled": .bool(false)],
         "power_ups": [
             "enabled": .bool(true),

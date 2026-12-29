@@ -28,7 +28,8 @@ class DemoState:
     last_bot_tag_s: int | None = None
     head_start_ended_at_s: int | None = None
     bot_backoff_until_s: dict[UUID, int] = field(default_factory=dict)
-    walk_speed_mps: float = 5.0
+    walk_speed_mps: float = 3.0
+    bots_frozen: bool = False
 
     @classmethod
     def initial(cls, session: GameSession, *, bot_ids: list[UUID]) -> DemoState:

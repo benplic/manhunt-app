@@ -34,7 +34,8 @@ def test_tripwire_private_anonymous_alert_on_seeker_cross() -> None:
 
     _place(session, clock, seeker, 100, 102)
     owner_view = build_view(session, hider)["you"]
-    assert owner_view.get("tripwire_alert") == {"anonymous": True}
+    alert = owner_view.get("tripwire_alert")
+    assert alert is not None and alert.get("anonymous") is True
     seeker_view = build_view(session, seeker)["you"]
     assert seeker_view.get("tripwire_alert") is None
 

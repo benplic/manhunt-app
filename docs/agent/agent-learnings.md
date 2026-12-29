@@ -193,5 +193,11 @@ Compliance scrubbing removed `display_name` / `host_name` from playtest events. 
 ### 2026-12-28 — Gold kicker on a yellow splash disappears
 The first 1179×2556 marked App Store frames drew a gold `LIVE HUNT` kicker over a yellow corner splash, so the label vanished. Keep corner splashes off the type block, and keep callout pills off the control they name. Rebuild with `swiftc -O docs/app-store-assets/mark_screenshots.swift`. `sips -g pixelWidth -g pixelHeight -g hasAlpha` should report 1179×2556 and `hasAlpha: no`.
 
+### 2026-12-28 — Demo controls were off on Azure by default
+`Settings.demo_controls_enabled` used to be false for `azure`/`prod`, so `POST /v1/games/{id}/demo` returned 404 and iOS showed only Walk. Default is now on everywhere; set `MANHUNT_DEMO_CONTROLS=false` to opt out. `move_me` still works for sample-lobby members when opt-out is on. `tests/demo/test_demo_controls.py` covers the gate.
+
+### 2026-12-28 — MERC42 floor PNG was truncated
+`server/assets/demo/hide42_l1.png` declared 64×48 but held partial PNG data; the overlay read as a gray block. `_sample_mall_arena()` no longer attaches floors until the asset is replaced. `tests/engine/test_arena_floors.py` asserts an empty floor list on the sample mall.
+
 ### 2026-12-28 — Azure deploy: soft-deleted vaults, missing assets, immortal lobbies
 After `rg-manhunt-prod` was deleted and recreated, Deploy failed with `VaultAlreadyExists` for `kv-manhunt-prod`. Tell whoever deletes the group to purge the soft-deleted vault too. A review of the rest of the path found that `server/Dockerfile` never copied `assets/`, so the demo floor plan would 404 in the image, and that an abandoned lobby kept `/v1/readyz` above zero forever, which would block every later deploy. `SessionManager.active_game_count()` now ignores idle lobbies. Key Vault access is granted to a user-assigned identity before the app is created. Coverage: `tests/test_deploy_readiness.py`.

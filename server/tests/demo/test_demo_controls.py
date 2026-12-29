@@ -373,15 +373,14 @@ def test_demo_gate_permissions_normal_game_and_prod_env(client: TestClient, tmp_
     )
     assert not_demo.status_code == 404
 
-    # Prod / Azure env disables demo controls by default
     prod_settings = Settings(
         manhunt_env="prod",
         manhunt_database_url=f"sqlite+aiosqlite:///{tmp_path / 'prod.db'}",
         manhunt_dev_auth=False,
         manhunt_tick_loop=False,
     )
-    assert prod_settings.demo_controls_enabled is False
-    assert Settings(manhunt_env="azure").demo_controls_enabled is False
+    assert prod_settings.demo_controls_enabled is True
+    assert Settings(manhunt_env="azure").demo_controls_enabled is True
 
     disabled_app = create_app(
         Settings(
@@ -403,3 +402,9 @@ def test_demo_gate_permissions_normal_game_and_prod_env(client: TestClient, tmp_
             json={"action": "skip"},
         )
         assert res.status_code == 404
+        move = disabled_client.post(
+            f"/v1/games/{gid2}/demo",
+            headers=_hdr(h2),
+            json={"action": "move_me", "lat": 40.6617, "lon": -73.9690},
+        )
+        assert move.status_code == 200

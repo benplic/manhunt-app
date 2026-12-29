@@ -265,6 +265,8 @@ class BotDriver:
 
         # Advance bots in deterministic order.
         for bot_id in demo.bot_ids:
+            if demo.bots_frozen:
+                break
             bot = session.state.players.get(bot_id)
             if bot is None or bot.status == "eliminated":
                 continue
@@ -279,9 +281,22 @@ class BotDriver:
                 if session.state.phase == "head_start":
                     BotDriver._step_incognito_head_start(session, demo, bot, current)
                 else:
-                    BotDriver._step_incognito_wander(
-                        session, demo, bot, current, speed=_INCOGNITO_BLEND_SPEED
-                    )
+                    if bot.role == "seeker" and session.state.reveals:
+                        nearest = min(
+                            session.state.reveals,
+                            key=lambda pin: distance_m(
+                                current,
+                                GeoPoint(lat=pin.lat, lon=pin.lon),
+                            ),
+                        )
+                        target_pt = GeoPoint(lat=nearest.lat, lon=nearest.lon)
+                        next_pt = _step_toward(current, target_pt, _INCOGNITO_BLEND_SPEED)
+                        demo.bot_headings[bot.player_id] = _heading_toward(current, target_pt)
+                        _bot_location(session, bot.player_id, _reading(next_pt, session))
+                    else:
+                        BotDriver._step_incognito_wander(
+                            session, demo, bot, current, speed=_INCOGNITO_BLEND_SPEED
+                        )
                     if bot.role == "seeker":
                         BotDriver._maybe_tag(session, demo, bot, current)
             elif session.state.phase == "head_start":

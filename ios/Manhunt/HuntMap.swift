@@ -7,6 +7,7 @@ struct HuntMap: View {
     var boundaryCircle: CircleBoundary? = nil
     var zones: [VisualZone]
     var reveals: [MapReveal] = []
+    var footprintTrail: [VisualPoint] = []
     var people: [VisualPlayer]
     var showHiders: Bool
     var showSeekers: Bool
@@ -182,6 +183,10 @@ struct HuntMap: View {
                 if let edge = highlightedEdge {
                     MapPolyline(coordinates: [edge.0.coordinate, edge.1.coordinate])
                         .stroke(HuntColor.paper, lineWidth: 4)
+                }
+                if footprintTrail.count >= 2 {
+                    MapPolyline(coordinates: footprintTrail.map(\.coordinate))
+                        .stroke(HuntColor.seeker.opacity(0.9), lineWidth: 3)
                 }
                 ForEach(Array(pendingVertices.enumerated()), id: \.offset) { _, point in
                     Annotation("Pending", coordinate: point.coordinate) {
@@ -375,6 +380,8 @@ struct HuntMap: View {
     }
 
     private func shouldShow(_ person: VisualPlayer) -> Bool {
+        // Server-sent pins (walkie, blown cover, OOB, …) must draw even when role is hidden.
+        if person.fixAt != nil, !person.isYou { return true }
         if person.role == .hider { return showHiders || person.isYou }
         if person.role == .seeker { return showSeekers || person.isYou }
         return person.isYou

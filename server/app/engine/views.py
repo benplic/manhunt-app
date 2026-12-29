@@ -24,6 +24,17 @@ def has_listen_effect(session: GameSession, viewer_id: UUID) -> bool:
     return has_effect(session, "listen", owner_id=viewer_id)
 
 
+def _tripwire_alert_for(session: GameSession, viewer: PlayerState) -> dict | None:
+    alert = viewer.tripwire_alert
+    if not alert:
+        return None
+    expires = alert.get("expires_at_game_s")
+    if expires is not None and session.state.game_elapsed_s >= int(expires):
+        viewer.tripwire_alert = None
+        return None
+    return alert
+
+
 def _listen_nearby_for(session: GameSession, viewer: PlayerState) -> int | None:
     if not has_listen_effect(session, viewer.player_id):
         return None
@@ -137,7 +148,7 @@ def build_view(
             "taunt_enabled": bool(session.module_settings("points").get("taunt_enabled", True)),
             "proximity_warning": _lobby_proximity_warning(session, viewer),
             "listen_nearby": _listen_nearby_for(session, viewer),
-            "tripwire_alert": viewer.tripwire_alert,
+            "tripwire_alert": _tripwire_alert_for(session, viewer),
             "footprints": _footprints_for(session, viewer),
             **_you_assigned_target(session, viewer),
         },
@@ -147,6 +158,7 @@ def build_view(
         "blind_lobby": blind_lobby_enabled(state.preset),
         # Rule config, not a secret. Clients hide role labels for ffa / assigned_targets.
         "hunt_structure": str(session.module_settings("roles").get("hunt_structure", "teams")),
+        "map_mode": str(session.module_settings("map_mode").get("mode", "periodic")),
         # Bumps on every role shuffle so every client can announce it, host and players alike.
         "roles_shuffle_seq": state.roles_shuffle_seq,
         "reveals": reveals,
@@ -453,6 +465,7 @@ def _build_demo(
         "seeker_lock": str(session.module_settings("head_start").get("seeker_lock", "locked_map")),
         "controls_enabled": bool(demo_controls_enabled and viewer.is_host),
         "virtual_location": {"lat": vloc.lat, "lon": vloc.lon} if vloc is not None else None,
+        "bots_frozen": demo.bots_frozen,
         "bots": bots,
     }
 

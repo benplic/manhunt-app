@@ -38,6 +38,7 @@ _INCOGNITO_POWER_UPS: dict[str, Any] = {
 }
 
 _REVEAL_OFF: dict[str, Any] = {
+    "enabled": True,
     "location_mode": "off",
     "persistence": "timed",
     "interval": 60,
@@ -48,22 +49,46 @@ _REVEAL_OFF: dict[str, Any] = {
     "hints_interval": 5,
 }
 
+_PERIODIC_REVEAL: dict[str, Any] = {
+    "enabled": True,
+    "location_mode": "fuzzy",
+    "persistence": "timed",
+    "interval": 60,
+    "display": 10,
+    "fuzz": 30,
+    "hints_enabled": False,
+    "hints_persistence": "persistent",
+    "hints_interval": 5,
+}
 
-def apply_dark_map(modules: dict[str, dict[str, Any]]) -> None:
-    """Incognito hunts are dark-map only — no periodic Classic pins."""
-    mode = str(modules.get("map_mode", {}).get("mode", "dark"))
-    if mode != "dark":
-        raise ApiError(
-            ErrorCode.VALIDATION_FAILED,
-            "Incognito map mode must be dark.",
-            status_code=422,
-        )
+_ALLOWED_MAP_MODES = frozenset({"periodic", "dark"})
+
+
+def apply_map_mode(modules: dict[str, dict[str, Any]]) -> None:
+    """Apply Incognito map_mode onto reveal modules (mutates ``modules`` in place)."""
+    mode = str(modules.get("map_mode", {}).get("mode", "periodic"))
     reveal = modules.setdefault("reveal_fuzzy", {})
     seeker = modules.setdefault("reveal_seekers", {})
     hot = modules.setdefault("hot_cold", {})
-    reveal.update(_REVEAL_OFF)
-    seeker.update({**_REVEAL_OFF, "location_mode": "off"})
-    hot["enabled"] = False
+    if mode == "dark":
+        reveal.update(_REVEAL_OFF)
+        seeker.update({**_REVEAL_OFF, "location_mode": "off"})
+        hot["enabled"] = False
+        return
+    if mode == "periodic":
+        reveal.update(deepcopy(_PERIODIC_REVEAL))
+        seeker.update(deepcopy(_PERIODIC_REVEAL))
+        hot["enabled"] = False
+        return
+    raise ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        f"Unknown map_mode {mode!r}.",
+        status_code=422,
+    )
+
+
+# Backward-compatible name used by lobby apply paths.
+apply_dark_map = apply_map_mode
 
 
 INCOGNITO_MODULES: dict[str, dict[str, Any]] = {
@@ -79,8 +104,8 @@ INCOGNITO_MODULES: dict[str, dict[str, Any]] = {
         "duration": 45,
         "seeker_lock": "locked_map",
     },
-    "reveal_fuzzy": dict(_REVEAL_OFF),
-    "reveal_seekers": dict(_REVEAL_OFF),
+    "reveal_fuzzy": dict(_PERIODIC_REVEAL),
+    "reveal_seekers": dict(_PERIODIC_REVEAL),
     "tag_policy": {
         "method": "uwb_pulse",
         "radius_m": 3,
@@ -136,7 +161,7 @@ INCOGNITO_MODULES: dict[str, dict[str, Any]] = {
     "power_ups": dict(_INCOGNITO_POWER_UPS),
     "effects": {},
     "blind_lobby": {"enabled": False},
-    "map_mode": {"mode": "dark"},
+    "map_mode": {"mode": "periodic"},
     "blown_cover": {
         "enabled": True,
         "preset": "run",
@@ -144,10 +169,7 @@ INCOGNITO_MODULES: dict[str, dict[str, Any]] = {
         "pin_s": 15,
     },
 }
-apply_dark_map(INCOGNITO_MODULES)
-
-# Backward-compatible name for lobby edits that still mention map_mode.
-apply_map_mode = apply_dark_map
+apply_map_mode(INCOGNITO_MODULES)
 
 
 def incognito_preset(
@@ -162,7 +184,6 @@ def incognito_preset(
             validate_incognito_rule_edits(overrides)
         if "map_mode" in overrides:
             modules.setdefault("map_mode", {}).update(overrides["map_mode"])
-            apply_dark_map(modules)
         for module_id, fields in overrides.items():
             if module_id not in modules:
                 raise ApiError(
@@ -171,7 +192,7 @@ def incognito_preset(
                     status_code=422,
                 )
             modules[module_id].update(fields)
-        apply_dark_map(modules)
+        apply_map_mode(modules)
     return {"id": INCOGNITO_ID, "name": "Incognito", "modules": modules}
 
 
@@ -198,10 +219,10 @@ def validate_incognito_rule_edits(overrides: dict[str, dict[str, Any]]) -> None:
                     status_code=422,
                     details={"field": f"{module_id}.{key}"},
                 )
-            if module_id == "map_mode" and key == "mode" and value != "dark":
+            if module_id == "map_mode" and key == "mode" and value not in _ALLOWED_MAP_MODES:
                 raise ApiError(
                     ErrorCode.VALIDATION_FAILED,
-                    "Incognito map mode must be dark.",
+                    "Incognito map mode must be periodic or dark.",
                     status_code=422,
                     details={"field": "map_mode.mode"},
                 )

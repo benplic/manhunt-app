@@ -63,7 +63,11 @@ struct LobbyRuleDraft: Equatable {
     }
 
     /// Incognito lobby editor: merge create-time overrides with built-in preset defaults.
-    static func incognitoLobby(timers: TimersDTO?, hostOverrides: [String: [String: RuleValue]]) -> LobbyRuleDraft {
+    static func incognitoLobby(
+        timers: TimersDTO?,
+        hostOverrides: [String: [String: RuleValue]],
+        mapModeFromServer: String? = nil
+    ) -> LobbyRuleDraft {
         let merged = Self.mergedIncognitoOverrides(hostOverrides)
         var draft = LobbyRuleDraft(timers: timers)
         draft.showRolesGlobally = Self.boolValue(module: "roles", field: "show_roles_globally", in: merged)
@@ -72,7 +76,7 @@ struct LobbyRuleDraft: Equatable {
         draft.pulseVolume = Self.stringValue(module: "tag_policy", field: "volume", in: merged)
         draft.blownCoverPreset = Self.stringValue(module: "blown_cover", field: "preset", in: merged)
         draft.huntStructure = IncognitoPackChrome.huntStructure(in: merged)
-        draft.mapMode = IncognitoPackChrome.mapMode(in: merged)
+        draft.mapMode = mapModeFromServer ?? IncognitoPackChrome.mapMode(in: merged)
         return draft
     }
 

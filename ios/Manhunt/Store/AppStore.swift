@@ -509,6 +509,12 @@ final class AppStore {
 
     var isHost: Bool { match?.snapshot.you.isHost ?? false }
     var isDemoGame: Bool { match?.snapshot.demo != nil }
+
+    /// Active hiders the host can pick for Force tag in sample lobbies.
+    var demoForceTagCandidates: [PlayerDTO] {
+        guard let players = match?.snapshot.players else { return [] }
+        return players.filter { $0.role == .hider && $0.status == .active }
+    }
     var demoControlsEnabled: Bool { match?.snapshot.demo?.controlsEnabled == true }
     var joinCode: String { match?.snapshot.joinCode ?? "" }
     var lobbyPlayerCount: Int { match?.snapshot.playerCount ?? players.count }
@@ -1220,15 +1226,14 @@ final class AppStore {
         var overrides = PresetOverrides.from(modules: modules, arena: arena)
         let presetFields = BuiltInPreset.moduleOverrides(presetID: presetID)
         for (moduleID, fields) in presetFields {
-            // Dark map is fixed on the Incognito preset; the server applies it from preset id.
-            if presetID == "incognito" && moduleID == "map_mode" {
-                continue
-            }
             var merged = overrides[moduleID] ?? [:]
             for (key, value) in fields {
-                // Incognito create chrome edits hunt structure only among pack fields.
                 let hostEditableIncognito =
-                    presetID == "incognito" && moduleID == "roles" && key == "hunt_structure"
+                    presetID == "incognito"
+                    && (
+                        (moduleID == "roles" && key == "hunt_structure")
+                        || (moduleID == "map_mode" && key == "mode")
+                    )
                 if hostEditableIncognito {
                     if merged[key] == nil {
                         merged[key] = value
@@ -1238,9 +1243,6 @@ final class AppStore {
                 }
             }
             overrides[moduleID] = merged
-        }
-        if presetID == "incognito" {
-            overrides.removeValue(forKey: "map_mode")
         }
         return overrides
     }
@@ -1755,7 +1757,17 @@ final class AppStore {
     func rematch() {
         clearTagAnnouncements()
         clearPeakAnnouncement()
-        guard let id = match?.snapshot.gameId else { return }
+        guard let snapshot = match?.snapshot else { return }
+        let id = snapshot.gameId
+        let sampleCodes: Set<String> = ["PARK42", "MERC42"]
+        if isDemoGame, snapshot.you.isHost, sampleCodes.contains(snapshot.joinCode) {
+            lastError = nil
+            if let err = join(code: snapshot.joinCode) {
+                lastError = err
+                note = "Could not restart the sample lobby."
+            }
+            return
+        }
         lastError = nil
         if let fake {
             do {
@@ -2787,6 +2799,36 @@ final class AppStore {
 
     func demoSetSeekerLock(_ mode: String) {
         Task { await performDemoAction("set_seeker_lock", params: ["mode": .string(mode)]) }
+    }
+
+    func demoGoToBot(botID: UUID) {
+        Task {
+            await performDemoAction(
+                "go_to_bot",
+                params: ["bot_id": .string(botID.uuidString)],
+                note: "Moved next to bot."
+            )
+        }
+    }
+
+    func demoFreezeBots(_ frozen: Bool) {
+        Task {
+            await performDemoAction(
+                "freeze_bots",
+                params: ["frozen": .bool(frozen)],
+                note: frozen ? "Bots frozen." : "Bots moving."
+            )
+        }
+    }
+
+    func demoSeekerTag() {
+        Task { await performDemoAction("demo_seeker_tag", params: [:], note: "Tag sent.") }
+    }
+
+    func demoBlowCover(playerID: UUID? = nil) {
+        var params: [String: RuleValue] = [:]
+        if let playerID { params["player_id"] = .string(playerID.uuidString) }
+        Task { await performDemoAction("blow_cover", params: params, note: "Blown cover.") }
     }
 
     func beginDemoMovePick() {

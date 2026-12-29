@@ -20,7 +20,8 @@ def test_list_presets_includes_incognito(client: TestClient) -> None:
     incognito = next(p for p in body if p["id"] == "incognito")
     assert "crowded" in incognito["blurb"].lower()
     assert incognito["modules"]["tag_policy"]["method"] == "uwb_pulse"
-    assert incognito["modules"]["reveal_fuzzy"]["location_mode"] == "off"  # Dark default
+    assert incognito["modules"]["map_mode"]["mode"] == "periodic"
+    assert incognito["modules"]["reveal_fuzzy"]["location_mode"] == "fuzzy"
 
 
 def test_create_incognito_game(client: TestClient) -> None:

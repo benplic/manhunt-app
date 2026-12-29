@@ -30,11 +30,8 @@ from app.engine.arena import (
     PLAY_CIRCLE_MIN_M,
     PLAY_CIRCLE_STEPS,
     Arena,
-    ArenaFloor,
     ArenaZone,
     CircleShape,
-    FloorOverlay,
-    Landmark,
     PolygonShape,
     ZoneKind,
     arena_from_dict,
@@ -190,56 +187,6 @@ def _sample_mall_arena() -> dict:
                 kind=ZoneKind.OUT_OF_BOUNDS,
                 shape=PolygonShape(vertices=loading_dock),
             ),
-        ],
-        default_floor_id="L1",
-        floors=[
-            ArenaFloor(
-                id="L1",
-                name="Level 1",
-                overlay=FloorOverlay(
-                    asset="hide42_l1",
-                    north_west=GeoPoint(lat=40.7356, lon=-73.8700),
-                    south_east=GeoPoint(lat=40.7340, lon=-73.8676),
-                    bearing_deg=0.0,
-                ),
-                landmarks=[
-                    Landmark(
-                        id="food_court",
-                        name="Food Court",
-                        lat=40.7350,
-                        lon=-73.8690,
-                        kind="landmark",
-                    ),
-                    Landmark(
-                        id="center_court",
-                        name="Center Court",
-                        lat=40.7348,
-                        lon=-73.8688,
-                        kind="landmark",
-                    ),
-                    Landmark(
-                        id="apple",
-                        name="Electronics store",
-                        lat=40.7346,
-                        lon=-73.8685,
-                        kind="store",
-                    ),
-                    Landmark(
-                        id="parking",
-                        name="Parking Entrance",
-                        lat=40.7343,
-                        lon=-73.8692,
-                        kind="entrance",
-                    ),
-                    Landmark(
-                        id="restroom",
-                        name="Restrooms",
-                        lat=40.7351,
-                        lon=-73.8686,
-                        kind="amenity",
-                    ),
-                ],
-            )
         ],
     )
     return arena_to_dict(arena)
@@ -1426,7 +1373,7 @@ class GameService:
                     status_code=409,
                 )
         seed = random.SystemRandom().randint(1, 2**31 - 1)
-        preset = incognito_preset({"floors": {"enforced": True}})
+        preset = incognito_preset()
         row = GameRow(
             id=uuid4(),
             join_code=INCOGNITO_SAMPLE_CODE,

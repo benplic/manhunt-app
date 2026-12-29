@@ -9,6 +9,7 @@ struct LiveGameView: View {
     @State private var showBoard = false
     @State private var showLog = false
     @State private var showDemo = false
+    @State private var showForceTagPicker = false
     @State private var confirmLeave = false
 
     var body: some View {
@@ -35,6 +36,9 @@ struct LiveGameView: View {
                 boundaryCircle: store.mapArena.boundaryCircle,
                 zones: zones,
                 reveals: store.liveReveals,
+                footprintTrail: (store.match?.snapshot.you.footprints?.points ?? []).map {
+                    VisualPoint(latitude: $0.lat, longitude: $0.lon)
+                },
                 people: store.livePeople,
                 showHiders: true,
                 // Hiders: radar effect shows seekers; server-sent OOB seeker pins
@@ -209,7 +213,18 @@ struct LiveGameView: View {
         .confirmationDialog("Host", isPresented: $showHost, titleVisibility: .visible) {
             Button(store.paused ? "Resume" : "Pause", action: store.pauseOrResume)
             Button("Undo last tag", action: store.undoLastTag)
+            if store.isDemoGame {
+                Button("Force tag…") { showForceTagPicker = true }
+            }
             Button("End game", role: .destructive, action: store.endLive)
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Force tag whom?", isPresented: $showForceTagPicker, titleVisibility: .visible) {
+            ForEach(store.demoForceTagCandidates) { player in
+                Button(player.displayName) {
+                    store.demoForceTag(hiderID: player.playerId)
+                }
+            }
             Button("Cancel", role: .cancel) {}
         }
         .alert("Leave this hunt?", isPresented: $confirmLeave) {

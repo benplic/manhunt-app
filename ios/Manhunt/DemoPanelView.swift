@@ -6,6 +6,7 @@ struct DemoPanelView: View {
     var dismiss: () -> Void
 
     private let speeds = [1, 2, 5, 10]
+    @State private var showForceTagPicker = false
 
     var body: some View {
         let snapshot = store.match?.snapshot
@@ -73,10 +74,23 @@ struct DemoPanelView: View {
                                 }
                                 .accessibilityIdentifier("demo-switch-team")
 
-                                actionPill("Force tag", systemImage: "scope", tint: HuntColor.seeker) {
-                                    store.demoForceTag()
+                                actionPill("Force tag…", systemImage: "scope", tint: HuntColor.seeker) {
+                                    showForceTagPicker = true
                                 }
                                 .accessibilityIdentifier("demo-force-tag")
+
+                                actionPill("Freeze bots", systemImage: "pause.circle", tint: HuntColor.paper) {
+                                    let frozen = store.match?.snapshot.demo?.botsFrozen != true
+                                    store.demoFreezeBots(frozen)
+                                }
+                                .accessibilityIdentifier("demo-freeze-bots")
+
+                                if store.viewingRole == .seeker {
+                                    actionPill("Tag", systemImage: "dot.radiowaves.left.and.right", tint: HuntColor.seeker) {
+                                        store.demoSeekerTag()
+                                    }
+                                    .accessibilityIdentifier("demo-self-tag")
+                                }
 
                                 actionPill("Force reveal", systemImage: "dot.radiowaves.left.and.right", tint: HuntColor.warning) {
                                     store.demoForceReveal()
@@ -130,6 +144,24 @@ struct DemoPanelView: View {
                                         ) {
                                             store.demoToggleBotOOB(botID: bot.playerId, oob: !isOOB)
                                         }
+
+                                        botCircleButton(
+                                            systemImage: "location.fill",
+                                            tint: HuntColor.safe,
+                                            label: "Go to \(bot.displayName)"
+                                        ) {
+                                            store.demoGoToBot(botID: bot.playerId)
+                                        }
+
+                                        if bot.role == .hider {
+                                            botCircleButton(
+                                                systemImage: "hare.fill",
+                                                tint: HuntColor.warning,
+                                                label: "Blow cover \(bot.displayName)"
+                                            ) {
+                                                store.demoBlowCover(playerID: bot.playerId)
+                                            }
+                                        }
                                     }
                                     .padding(.vertical, 4)
                                 }
@@ -149,6 +181,14 @@ struct DemoPanelView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .confirmationDialog("Force tag whom?", isPresented: $showForceTagPicker, titleVisibility: .visible) {
+            ForEach(store.demoForceTagCandidates) { player in
+                Button(player.displayName) {
+                    store.demoForceTag(hiderID: player.playerId)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     private func actionPill(

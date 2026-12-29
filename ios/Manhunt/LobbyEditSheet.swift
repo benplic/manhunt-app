@@ -34,6 +34,7 @@ struct LobbyEditSheet: View {
         radiusM: Double?,
         incognitoLobby: Bool,
         hostOverrides: [String: [String: RuleValue]],
+        mapModeFromServer: String? = nil,
         dismiss: @escaping () -> Void
     ) {
         self.kind = kind
@@ -42,7 +43,11 @@ struct LobbyEditSheet: View {
         initialRadiusM = radiusM
         _draft = State(
             initialValue: incognitoLobby
-                ? LobbyRuleDraft.incognitoLobby(timers: timers, hostOverrides: hostOverrides)
+                ? LobbyRuleDraft.incognitoLobby(
+                    timers: timers,
+                    hostOverrides: hostOverrides,
+                    mapModeFromServer: mapModeFromServer
+                )
                 : LobbyRuleDraft(timers: timers)
         )
         _radiusM = State(initialValue: radiusM ?? 400)
@@ -52,7 +57,8 @@ struct LobbyEditSheet: View {
         incognitoLobby
             ? LobbyRuleDraft.incognitoLobby(
                 timers: store.match?.snapshot.timers,
-                hostOverrides: store.hostLobbyOverrides
+                hostOverrides: store.hostLobbyOverrides,
+                mapModeFromServer: store.match?.snapshot.mapMode
             )
             : LobbyRuleDraft(timers: store.match?.snapshot.timers)
     }
@@ -121,9 +127,19 @@ struct LobbyEditSheet: View {
                     }
                 }
                 .accessibilityIdentifier("lobby-hunt-structure")
-                Text("Dark map: orient on the floor plan; no periodic hunt pins.")
-                    .font(.footnote)
-                    .foregroundStyle(HuntColor.muted)
+                Picker(
+                    "Map mode",
+                    selection: Binding(
+                        get: { draft.mapMode ?? "periodic" },
+                        set: { draft.mapMode = $0 }
+                    )
+                ) {
+                    ForEach(IncognitoPackChrome.mapModeOptions, id: \.value) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("lobby-map-mode")
                 Toggle(
                     "Show roles to everyone",
                     isOn: Binding(

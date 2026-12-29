@@ -12,7 +12,9 @@ final class IncognitoPackChromeTests: XCTestCase {
         IncognitoPackChrome.setHuntStructure("ffa", modules: &store.modules)
         store.createMatch(arenaID: Arena.sampleSquare().id, presetID: "incognito")
         XCTAssertEqual(fake.lastCreateOverrides?["roles"]?["hunt_structure"], .string("ffa"))
-        XCTAssertNil(fake.lastCreateOverrides?["map_mode"])
+        IncognitoPackChrome.setMapMode("dark", modules: &store.modules)
+        store.createMatch(arenaID: Arena.sampleSquare().id, presetID: "incognito")
+        XCTAssertEqual(fake.lastCreateOverrides?["map_mode"]?["mode"], .string("dark"))
     }
 
     func testLobbyDraftSendsStructureOnly() {

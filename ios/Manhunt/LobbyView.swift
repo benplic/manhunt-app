@@ -275,7 +275,12 @@ struct LobbyView: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(HuntColor.muted)
                                 HStack(spacing: 8) {
-                                    ForEach(["spawn_zone", "locked_map"], id: \.self) { mode in
+                                    ForEach(
+                                        store.match?.snapshot.joinCode == "MERC42"
+                                            ? ["locked_map"]
+                                            : ["spawn_zone", "locked_map"],
+                                        id: \.self
+                                    ) { mode in
                                         let selected = demo.seekerLock == mode
                                         Button {
                                             store.demoSetSeekerLock(mode)
@@ -358,7 +363,8 @@ struct LobbyView: View {
                 timers: store.match?.snapshot.timers,
                 radiusM: store.match?.snapshot.arena?.boundaryCircle?.radiusMeters,
                 incognitoLobby: TagChrome.usesPulseTagging(tagMethod: store.match?.snapshot.tagMethod),
-                hostOverrides: store.hostLobbyOverrides
+                hostOverrides: store.hostLobbyOverrides,
+                mapModeFromServer: store.match?.snapshot.mapMode
             ) { editing = nil }
                 .presentationDetents([.medium])
                 .huntSolidSheet()

@@ -103,6 +103,7 @@ def test_incognito_dark_map_has_no_reveal_pins_after_interval() -> None:
     session, clock = _session(
         incognito_preset(
             {
+                "map_mode": {"mode": "dark"},
                 "head_start": {"enabled": False},
                 "reveal_fuzzy": {"interval": 2, "display": 5, "fuzz": 0},
                 "signal_loss": {"silence": 60},

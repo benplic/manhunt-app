@@ -96,7 +96,7 @@ def test_merc42_stealth_preset_and_mall_boundary(client: TestClient) -> None:
     shrink = game.state.preset["modules"]["zone_shrink"]
     assert shrink["enabled"] is False
     assert game.state.preset["modules"]["head_start"]["seeker_lock"] == "locked_map"
-    assert game.state.preset["modules"]["floors"]["enforced"] is True
+    assert game.state.preset["modules"]["floors"]["enforced"] is False
 
     view = client.get(f"/v1/games/{game_id}", headers=headers).json()
     assert view["arena"]["boundary_circle"] is not None

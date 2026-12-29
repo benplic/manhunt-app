@@ -190,3 +190,22 @@ def test_roster_rows_expose_roles_but_nothing_private_to_either_team() -> None:
         assert roles == {str(hider): "hider", str(seeker): "seeker"}
         for row in view["players"]:
             assert set(row) <= allowed
+
+
+def test_classic_view_omits_incognito_only_power_ups() -> None:
+    from uuid import uuid4
+
+    from tests.engine.helpers import make_session
+
+    session, _ = make_session()
+    hid = uuid4()
+    session.add_player(hid, "Riley", True)
+    session.set_role(hid, "hider")
+    view = build_view(session, hid)
+    ids = {row["id"] for row in view["power_ups"]}
+    assert "listen" not in ids
+    assert "tripwire" not in ids
+    assert "footprints" not in ids
+    assert "walkie" not in ids
+    assert "scope" not in ids
+    assert "shield" in ids

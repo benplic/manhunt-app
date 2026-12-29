@@ -57,8 +57,8 @@ final class HomeNavigationTests: XCTestCase {
         store.openLobbyAsHost()
         XCTAssertEqual(fake.lastCreatePresetID, "incognito")
         XCTAssertEqual(
-            fake.lastCreateOverrides?["reveal_fuzzy"]?["location_mode"],
-            .string("off")
+            fake.lastCreateOverrides?["map_mode"]?["mode"],
+            .string("periodic")
         )
         XCTAssertEqual(store.match?.snapshot.tagMethod, "uwb_pulse")
     }
