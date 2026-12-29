@@ -331,11 +331,13 @@
           "type": "enum",
           "title": "Method",
           "values": [
-            "qr"
+            "qr",
+            "uwb_pulse"
           ],
           "default": "qr",
           "labels": [
-            "QR code"
+            "QR code",
+            "UWB pulse"
           ]
         },
         "radius_m": {

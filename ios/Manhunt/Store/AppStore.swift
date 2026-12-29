@@ -1256,7 +1256,13 @@ final class AppStore {
             }
             overrides[moduleID] = merged
         }
-        return PresetPackFilter.filter(overrides, presetID: presetID)
+        var filtered = PresetPackFilter.filter(overrides, presetID: presetID)
+        // Hidden tag card is not on the form. Pin the pack method so create cannot
+        // POST Classic `qr` into an Incognito lobby (or the reverse).
+        var tagPolicy = filtered["tag_policy"] ?? [:]
+        tagPolicy["method"] = .string(presetID == "incognito" ? "uwb_pulse" : "qr")
+        filtered["tag_policy"] = tagPolicy
+        return filtered
     }
 
     func savePreset() async {
@@ -1458,6 +1464,7 @@ final class AppStore {
     func join(code: String) -> AppError? {
         clearTagAnnouncements()
         lastError = nil
+        note = nil
         let normalized = JoinCode.normalize(code)
         guard JoinCode.isValid(normalized) else {
             lastError = .invalidFormat
@@ -2462,6 +2469,26 @@ final class AppStore {
         PulseTagRules.bubbleRadiusM(scopeActive: scopeEffectActive)
     }
 
+    /// Distances used for the pulse bubble. Demo bots have no Nearby Interaction
+    /// radio, so MERC42 falls back to GPS between snapshot pins.
+    private func pulseDistances() -> [UUID: Double] {
+        var distances = uwbDistance
+        guard isDemoGame, let match else { return distances }
+        guard let you = match.snapshot.players.first(where: { $0.playerId == match.snapshot.you.playerId }),
+              let youLoc = you.location
+        else { return distances }
+        let origin = GeoPoint(latitude: youLoc.lat, longitude: youLoc.lon)
+        for player in match.snapshot.players where player.playerId != you.playerId {
+            if distances[player.playerId] != nil { continue }
+            guard player.status == .active, let loc = player.location else { continue }
+            distances[player.playerId] = ArenaGeometry.meters(
+                from: origin,
+                to: GeoPoint(latitude: loc.lat, longitude: loc.lon)
+            )
+        }
+        return distances
+    }
+
     /// True when Incognito pulse has at least one hider inside the UWB bubble.
     var pulseTagEnabled: Bool {
         guard TagChrome.usesPulseTagging(tagMethod: match?.snapshot.tagMethod),
@@ -2469,14 +2496,14 @@ final class AppStore {
               match?.snapshot.phase == .active
         else { return false }
         return PulseTagRules.pulseEnabled(
-            distances: uwbDistance,
+            distances: pulseDistances(),
             radiusM: pulseBubbleRadiusM()
         )
     }
 
     func pulseCandidates() -> [(UUID, Double)] {
         PulseTagRules.inBubbleCandidates(
-            distances: uwbDistance,
+            distances: pulseDistances(),
             radiusM: pulseBubbleRadiusM()
         )
     }
@@ -2485,8 +2512,15 @@ final class AppStore {
     func pulseTag(windupS: Double? = nil) {
         tagMessage = nil
         guard let id = match?.snapshot.gameId else { return }
+        if scopeEffectActive, windupS == nil {
+            tagMessage = "Hold Pulse about a second for extended range."
+            return
+        }
         let candidates = pulseCandidates()
-        guard !candidates.isEmpty else { return }
+        guard !candidates.isEmpty else {
+            tagMessage = "No one in pulse range."
+            return
+        }
         let windup = windupS ?? (scopeEffectActive ? PulseTagRules.scopeWindupMinimumS : nil)
         Task {
             do {
@@ -2509,6 +2543,10 @@ final class AppStore {
     /// Hold-to-pulse while Scope is active. Cancels when range drops or the finger lifts early.
     func beginScopePulseHold() {
         guard scopeEffectActive, scopePulseWindupTask == nil else { return }
+        guard pulseTagEnabled else {
+            tagMessage = "No one in pulse range."
+            return
+        }
         if incognitoPulseVolume == "cone" {
             scopePulseFrozenHeading = pulseHeadingDeg ?? lastSentLocation.flatMap {
                 $0.course >= 0 ? $0.course : nil
@@ -2521,6 +2559,7 @@ final class AppStore {
             var lastHapticStep = -1
             while !Task.isCancelled {
                 if !pulseTagEnabled {
+                    tagMessage = "No one in pulse range."
                     cancelScopePulseHold()
                     return
                 }

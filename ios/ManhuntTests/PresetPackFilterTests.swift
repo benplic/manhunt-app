@@ -1,6 +1,7 @@
 import XCTest
 @testable import Manhunt
 
+@MainActor
 final class PresetPackFilterTests: XCTestCase {
     func testIncognitoCreateDropsClassicShrinkKeys() {
         let mixed: [String: [String: RuleValue]] = [
@@ -26,5 +27,24 @@ final class PresetPackFilterTests: XCTestCase {
         let filtered = PresetPackFilter.filter(mixed, presetID: "classic")
         XCTAssertNil(filtered["power_ups"]?["listen_enabled"])
         XCTAssertEqual(filtered["power_ups"]?["shrink_now_cost"], .int(25))
+    }
+
+    func testIncognitoCreateOverridesKeepUWBPulseMethod() {
+        let overrides = AppStore.createOverrides(
+            modules: ModuleForm.offlineModules(),
+            arena: Arena.sampleSquare(),
+            presetID: "incognito"
+        )
+        XCTAssertEqual(overrides["tag_policy"]?["method"], .string("uwb_pulse"))
+        XCTAssertNil(overrides["power_ups"]?["shrink_now_cost"])
+    }
+
+    func testClassicCreateOverridesDoNotShipUWBPulse() {
+        let overrides = AppStore.createOverrides(
+            modules: ModuleForm.offlineModules(),
+            arena: Arena.sampleSquare(),
+            presetID: "classic"
+        )
+        XCTAssertNotEqual(overrides["tag_policy"]?["method"], .string("uwb_pulse"))
     }
 }

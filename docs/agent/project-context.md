@@ -319,6 +319,10 @@ Sample lobbies (`PARK42`, `MERC42`) keep **full demo controls on Azure and prod*
 
 Scott reports the sign-in note **Waking the hunt server…** does not clear on the public build. As of this date, `curl` to the Release `MANHUNT_API_BASE_URL` FQDN (`ca-manhunt-prod…azurecontainerapps.io`) completes TLS but often returns **no HTTP body** for 60–90s—an Azure replica health problem, not only slow cold start. `manhunt.pivotlattice.app` is Cloudflare-only and was not a working API when checked (error 1033). Release now ignores a Debug-stored `manhunt.serverURL`; redeploy prod after server startup changes.
 
+### 2026-12-29 — Incognito create rejected uwb_pulse; pulse dock layout
+
+Scott could not create an Incognito lobby: toast `tag_policy.method has an invalid value`. The same leftover note flashed on MERC42. Pulse on the live dock grew to full screen after the Scope hold fill used an unconstrained GeometryReader; press and Scope hold gave no feedback. Demo pulse may use GPS pin distance when UWB ranges are missing (bots have no Nearby Interaction radio).
+
 ### 2026-12-29 — Playtest 2 fixes
 
 Scott playtest follow-up on branch `cursor/playtest-2-fixes-2a9d`: create/lobby must not POST the other pack’s rule keys (Classic vs Incognito); server strips cross-pack fields but still 422s on truly unknown keys. PARK42 demo hides **Blow cover** (Incognito/MERC42 only). **Create safe** drops a temporary safe circle that leaves the map after about **60 s**. Purchase toasts use power-up titles (e.g. “Create safe”), not ids. Lobby invite copy/share icons flash a **checkmark** ~1 s. Zone-shrink map ring should sit on the new `radius_m` through the next interval (clock-lead must not keep it contracted). While **Scope** is active, seekers get a heading wedge overlay at `scope_radius_m`; hold-to-pulse shows a left-to-right progress fill with ramping haptics and a strong haptic on fire.
