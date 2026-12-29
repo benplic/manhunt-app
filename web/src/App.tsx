@@ -3,9 +3,12 @@ import { apiBaseUrl } from './api/config'
 import { fetchGameView, leaveGame } from './api/games'
 import { SessionExpiredError, withAuthRetry } from './api/session'
 import type { PlayerView } from './api/types'
+import { webSignInAvailable } from './api/appInstall'
 import { GameSocket, wsUrlForGame } from './api/ws'
 import { logoutRemote } from './api/auth'
 import { clearSession, loadSession } from './auth/storage'
+import { AppBanner } from './components/AppBanner'
+import { capturePendingInvite, clearPendingInvite, loadPendingInvite, rememberPendingInvite } from './game/pendingInvite'
 import { HuntErrorBoundary } from './game/HuntErrorBoundary'
 import { TagAnnouncementOverlay } from './game/TagAnnouncementOverlay'
 import { closedGameMessage, isClosedGameError } from './game/rejoin'
@@ -36,6 +39,9 @@ function isLive(phase: string): boolean {
 
 function App() {
   const [signedIn, setSignedIn] = useState(() => loadSession() !== null)
+  // Captured on the first render so the invite outlives the sign-in screen.
+  // Idempotent, so StrictMode's double call is safe.
+  const [inviteCode, setInviteCode] = useState(capturePendingInvite)
   const [gameView, setGameView] = useState<PlayerView | null>(null)
   const [qrToken, setQrToken] = useState<string | null>(null)
   const [socketNote, setSocketNote] = useState<string | null>(null)
@@ -67,6 +73,8 @@ function App() {
 
   function applyView(next: PlayerView) {
     rememberActiveGame(next.game_id)
+    // A resumed game with another code leaves the invite waiting on Home.
+    if (loadPendingInvite() === next.join_code) forgetInvite()
     setHomeNote(null)
     // Result only needs the last view; stop the socket as soon as the hunt ends.
     if (next.phase === 'ended') {
@@ -74,6 +82,11 @@ function App() {
     }
     gameViewRef.current = next
     setGameView(next)
+  }
+
+  function forgetInvite() {
+    clearPendingInvite()
+    setInviteCode('')
   }
 
   function clearGame() {
@@ -84,7 +97,19 @@ function App() {
     setGameView(null)
   }
 
+  /** Explicit sign-out drops the invite; an expired session keeps it. */
   function signOut() {
+    forgetInvite()
+    endSession()
+  }
+
+  function reauthenticate(code: string) {
+    rememberPendingInvite(code)
+    endSession()
+  }
+
+  function endSession() {
+    setInviteCode(loadPendingInvite())
     rejoinEpochRef.current += 1
     tearDownSocket()
     clearActiveGame()
@@ -135,7 +160,7 @@ function App() {
         }
         clearActiveGame()
         if (err instanceof SessionExpiredError) {
-          signOut()
+          endSession()
           return
         }
         if (isClosedGameError(err)) {
@@ -237,7 +262,7 @@ function App() {
       await withAuthRetry((token) => leaveGame({ token, gameId }))
     } catch (err) {
       if (err instanceof SessionExpiredError) {
-        signOut()
+        endSession()
         return
       }
       // Still leave the local UI if the server already closed the seat.
@@ -246,7 +271,13 @@ function App() {
   }
 
   if (!signedIn) {
-    return <SignIn onSignedIn={() => setSignedIn(true)} />
+    return (
+      <>
+        {/* Without web sign-in the page below already offers the app. */}
+        {webSignInAvailable() ? <AppBanner inviteCode={inviteCode} /> : null}
+        <SignIn inviteCode={inviteCode} onSignedIn={() => setSignedIn(true)} />
+      </>
+    )
   }
 
   if (resuming && !gameView) {
@@ -341,12 +372,19 @@ function App() {
   }
 
   return (
-    <Home
-      onSignedOut={signOut}
-      onEnteredGame={(view) => applyView(view)}
-      bannerNote={homeNote}
-      onClearBanner={() => setHomeNote(null)}
-    />
+    <>
+      <AppBanner inviteCode={inviteCode} />
+      <Home
+        onSignedOut={signOut}
+        onReauthenticate={reauthenticate}
+        onEnteredGame={(view) => {
+          forgetInvite()
+          applyView(view)
+        }}
+        bannerNote={homeNote}
+        onClearBanner={() => setHomeNote(null)}
+      />
+    </>
   )
 }
 

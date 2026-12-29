@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
+import { clearPendingInvite, rememberPendingInvite } from '../game/pendingInvite'
 import { Home } from './Home'
 
 const createGame = vi.fn()
@@ -36,6 +37,7 @@ describe('Home screen', () => {
     refreshAccessToken.mockReset()
     clearSession.mockReset()
     vi.unstubAllGlobals()
+    clearPendingInvite()
     window.history.replaceState({}, '', '/')
   })
 
@@ -43,6 +45,25 @@ describe('Home screen', () => {
     window.history.pushState({}, '', '/join/C2TX8B')
     render(<Home onSignedOut={() => undefined} onEnteredGame={() => undefined} />)
     expect(screen.getByLabelText(/join code/i)).toHaveValue('C2TX8B')
+  })
+
+  it('restores an invite saved before sign-in and shows Join first', () => {
+    rememberPendingInvite('C2TX8B')
+    render(<Home onSignedOut={() => undefined} onEnteredGame={() => undefined} />)
+    expect(screen.getByLabelText(/join code/i)).toHaveValue('C2TX8B')
+    expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Join')
+  })
+
+  it('hands the code back for sign-in when the session expired', async () => {
+    const onReauthenticate = vi.fn()
+    joinGame.mockRejectedValue(new ApiError('TOKEN_EXPIRED', 'expired', 401))
+    refreshAccessToken.mockRejectedValue(new ApiError('TOKEN_INVALID', 'bad', 401))
+    window.history.pushState({}, '', '/join/C2TX8B')
+    render(
+      <Home onSignedOut={() => undefined} onReauthenticate={onReauthenticate} onEnteredGame={() => undefined} />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^join$/i }))
+    await waitFor(() => expect(onReauthenticate).toHaveBeenCalledWith('C2TX8B'))
   })
 
   it('lists Incognito as iPhone required without a play action', () => {

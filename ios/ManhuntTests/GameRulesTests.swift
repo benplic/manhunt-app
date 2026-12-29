@@ -503,22 +503,66 @@ final class GameRulesTests: XCTestCase {
     @MainActor
     func testUniversalLinkAndInviteQRBothJoin() {
         let store = AppStore.makePreview()
+        store.screen = .home
         let url = InviteLink.url(joinCode: "park42")
         XCTAssertEqual(url.absoluteString, "https://manhunt-app.pages.dev/join/PARK42")
         XCTAssertNil(store.open(url: url))
+        // A link fills the code; the player confirms with Join.
+        XCTAssertEqual(store.screen, .home)
+        XCTAssertEqual(store.joinDraft, "PARK42")
+        XCTAssertTrue(store.showsPendingInvite)
+        store.join()
         XCTAssertEqual(store.screen, .lobby)
         XCTAssertEqual(store.joinCode, "PARK42")
+        XCTAssertNil(store.pendingInviteCode)
+        // Reopening the invite for the game already open changes nothing.
+        XCTAssertNil(store.open(url: url))
+        XCTAssertEqual(store.screen, .lobby)
+        XCTAssertNil(store.pendingInviteCode)
         store.goHome()
         store.openInvite(url.absoluteString)
         XCTAssertEqual(store.screen, .lobby)
         XCTAssertEqual(store.joinCode, "PARK42")
         store.goHome()
+        store.screen = .createGame
         let webQuery = URL(string: "https://manhunt-app.pages.dev/?join=park42")!
         XCTAssertNil(store.open(url: webQuery))
-        XCTAssertEqual(store.joinCode, "PARK42")
-        store.goHome()
+        XCTAssertEqual(store.screen, .home)
+        XCTAssertEqual(store.joinDraft, "PARK42")
         store.openInvite("https://app.manhunt.ios/join/PARK42")
         XCTAssertEqual(store.joinCode, "PARK42")
+    }
+
+    @MainActor
+    func testInviteOpenedWhileSignedOutIsFilledAfterSignIn() async {
+        // Isolated defaults so the sign-in below does not touch shared settings.
+        let suite = "invite-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppStore(service: FakeGameService(), defaults: defaults)
+        store.displayName = "Casey"
+        store.ageYears = "24"
+        XCTAssertEqual(store.screen, .signedOut)
+        XCTAssertNil(store.open(url: URL(string: "manhunt://join/C2TX8B")!))
+        XCTAssertEqual(store.screen, .signedOut)
+        XCTAssertEqual(store.pendingInviteCode, "C2TX8B")
+        store.signIn()
+        for _ in 0..<200 where store.screen == .signedOut { await Task.yield() }
+        XCTAssertEqual(store.screen, .home)
+        XCTAssertEqual(store.joinDraft, "C2TX8B")
+        XCTAssertTrue(store.showsPendingInvite)
+        store.signOut()
+        XCTAssertNil(store.pendingInviteCode)
+        XCTAssertEqual(store.joinDraft, "")
+    }
+
+    @MainActor
+    func testOpenLinkWithoutCodeAndInvalidInvite() {
+        let store = AppStore.makePreview()
+        XCTAssertNil(store.open(url: URL(string: "manhunt://open")!))
+        XCTAssertNil(store.joinMessage)
+        XCTAssertEqual(store.open(url: URL(string: "https://manhunt-app.pages.dev/join/0")!), .invalidFormat)
+        XCTAssertNil(store.pendingInviteCode)
     }
 
     func testTagChromeUsesPulseLabelForUwbPulse() {

@@ -14,7 +14,7 @@ import { SUPPORT_EMAIL } from '../api/legal'
 import { SessionExpiredError, withAuthRetry } from '../api/session'
 import type { GameSocket, SocketHealth } from '../api/ws'
 import { SignalBars } from '../components/SignalBars'
-import { startLivePresence } from '../geo/presence'
+import { deskSeedEnabled, startLivePresence } from '../geo/presence'
 import { requestHuntWakeLock } from '../geo/wakeLock'
 import { watchVisibleLocation } from '../geo/watchVisible'
 import type { GeoFix } from '../geo/watchVisible'
@@ -841,7 +841,7 @@ export function LiveMap({
       }
     }
     const stop = startLivePresence({
-      seedFix,
+      seedFix: deskSeedEnabled() ? seedFix : null,
       watchLocation,
       onFix: (fix) => {
         setAccuracyM(fix.accuracyM)

@@ -136,7 +136,7 @@ Thin React UI over the same REST and WebSocket `PlayerView`. Live map is Leaflet
 
 Create posts a fresh 400 m circle arena and a **classic** game only (`preset_id: classic`, QR tag). Incognito (`uwb_pulse`) is listed on Home with **iPhone required** and has no web play client in P1. There is no web arena editor and no demo panel. No Sign in with Apple, push, flashlight, haptics, background GPS, or UWB pulse.
 
-Location is watched only while the tab is visible. Safari can suspend GPS when the screen locks. Desk testing heartbeats a steady fix and ignores a reading worse than ±30 m or a teleport jump.
+Location is watched only while the tab is visible. Safari can suspend GPS when the screen locks. The client heartbeats a steady fix and ignores a teleport jump. The fake arena-center position used for desk testing is off in production builds.
 
 Access and refresh tokens still live in `localStorage` so a reload can stay signed in. The party home key lives in `sessionStorage` and is gone when the tab closes. XSS can still read tokens. Do not copy the web storage choice into iOS.
 
@@ -306,6 +306,14 @@ Scott wants a three-screen App Store preview where one advertisement scene stret
 ### 2026-12-28 — Marked App Store screenshots
 
 Scott asked to take the five best in-app screenshots and add corner and side markup, color splash, and splash text that annotate features. Marked set: `docs/app-store-assets/screenshots-marked/`.
+
+### 2026-12-28 — Marked screenshots at 1179×2556
+
+Scott rejected the first marked set. He asked to pull the in-app screenshot behind the callout dots, make the type bigger with clearer typography, and make the callouts larger and easier to read. Output size is **1179 × 2556 px**.
+
+### 2026-12-28 — Invite links, web sign-in, and app banner
+
+Opening an invite link with the iPhone app installed opens the app and fills in the join code. Without the app, the link opens the browser client and fills in the code there. On either client, a signed-out player's code is remembered and filled in after sign-in. Browser sign-in is Sign in with Apple only for now. Scott said the web client could instead be paused or left unverified if that proved too complicated. He also asked for an "install app or open app" banner in the browser. Setup steps are in `web/README.md`.
 
 ## Not settled
 

@@ -10,6 +10,12 @@ const SEED_HOLD_MESSAGE =
   'No live GPS — holding the play-circle center so you do not go dark. Fine for desk tests.'
 const LAST_FIX_HOLD_MESSAGE =
   'No live GPS — holding the last steady fix so you do not go dark. Fine for desk tests.'
+const LAST_FIX_LIVE_MESSAGE = 'No live GPS right now. Others still see your last position.'
+
+/** The fake arena-center position is for desk tests and stays out of public play. */
+export function deskSeedEnabled(): boolean {
+  return import.meta.env.DEV || import.meta.env.VITE_DESK_SEED === 'true'
+}
 
 /** A fix plus whether the server should skip the speed check once. */
 export type PresenceFix = GeoFix & { reset: boolean }
@@ -156,7 +162,7 @@ export function startLivePresence(options: PresenceOptions): () => void {
     },
     onError: (message) => {
       if (lastGood) {
-        options.onError?.(LAST_FIX_HOLD_MESSAGE)
+        options.onError?.(options.seedFix ? LAST_FIX_HOLD_MESSAGE : LAST_FIX_LIVE_MESSAGE)
         options.onFix({ ...lastGood, reset: false })
         return
       }

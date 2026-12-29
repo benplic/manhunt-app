@@ -72,3 +72,42 @@
 .sign-in .footer-links a {
   color: #9ec5ff;
 }
+
+.sign-in .invite-note {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  background: #1a1a1a;
+}
+
+.sign-in .invite-code {
+  margin: 0 0 1.5rem;
+  font-size: 2.25rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+
+.sign-in .app-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.sign-in .app-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  background: #2f6fed;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sign-in .app-links a.secondary {
+  background: #2a2a2a;
+}

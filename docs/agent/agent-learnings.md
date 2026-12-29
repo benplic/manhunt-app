@@ -190,5 +190,8 @@ Deploy run `52408598858` logged in to GHCR, then failed with `docker buildx buil
 ### 2026-12-28 — Playtest JSONL drops display names; update log assertions
 Compliance scrubbing removed `display_name` / `host_name` from playtest events. `tests/test_playtest_log.py` and `tests/api/test_unicode_names.py` failed until they asserted ids only (`"display_name" not in record`). Unicode names still round-trip on API roster; do not require names in JSONL. `tests/load/test_thirty_player_stress.py::test_full_lobby_ws_stress_passes` failed once in a full `pytest -q` run and passed alone — treat as timing-sensitive if it flakes again.
 
+### 2026-12-28 — Gold kicker on a yellow splash disappears
+The first 1179×2556 marked App Store frames drew a gold `LIVE HUNT` kicker over a yellow corner splash, so the label vanished. Keep corner splashes off the type block, and keep callout pills off the control they name. Rebuild with `swiftc -O docs/app-store-assets/mark_screenshots.swift`. `sips -g pixelWidth -g pixelHeight -g hasAlpha` should report 1179×2556 and `hasAlpha: no`.
+
 ### 2026-12-28 — Azure deploy: soft-deleted vaults, missing assets, immortal lobbies
 After `rg-manhunt-prod` was deleted and recreated, Deploy failed with `VaultAlreadyExists` for `kv-manhunt-prod`. Tell whoever deletes the group to purge the soft-deleted vault too. A review of the rest of the path found that `server/Dockerfile` never copied `assets/`, so the demo floor plan would 404 in the image, and that an abandoned lobby kept `/v1/readyz` above zero forever, which would block every later deploy. `SessionManager.active_game_count()` now ignores idle lobbies. Key Vault access is granted to a user-assigned identity before the app is created. Coverage: `tests/test_deploy_readiness.py`.

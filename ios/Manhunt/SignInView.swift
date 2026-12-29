@@ -34,6 +34,13 @@ struct SignInView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 8)
 
+                    if let invite = store.pendingInviteCode {
+                        Text("Sign in to join game \(invite).")
+                            .font(.headline)
+                            .foregroundStyle(HuntColor.paper)
+                            .accessibilityIdentifier("sign-in-pending-invite")
+                    }
+
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Display name")
                             .font(.caption.weight(.bold))

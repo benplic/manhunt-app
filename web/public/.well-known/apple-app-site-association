@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["4WD39F62FH.app.tagup.ios"],
+        "components": [{ "/": "/join/*", "comment": "Invite link and invite QR" }]
+      }
+    ]
+  }
+}

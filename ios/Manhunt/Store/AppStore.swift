@@ -65,6 +65,9 @@ final class AppStore {
     /// Keep session tokens across app relaunches until the player taps Sign out.
     var rememberSignIn = true
     var joinDraft = ""
+    /// Code from an opened invite link. It lives only in memory and survives
+    /// sign-in and session restore because neither path resets `joinDraft`.
+    private(set) var pendingInviteCode: String?
     var joinMessage: String?
     var note: String?
     var seekerCount = 1
@@ -1058,6 +1061,7 @@ final class AppStore {
             screen = .signedOut
         }
         joinDraft = ""
+        pendingInviteCode = nil
         joinMessage = nil
         note = nil
         homeRoute = .shortTermSubmodes
@@ -1323,14 +1327,35 @@ final class AppStore {
         }
     }
 
+    var showsPendingInvite: Bool { pendingInviteCode != nil }
+
+    /// Invite links fill the join field and leave joining to the player.
+    /// While signed out the code waits here and shows up on Home after sign-in.
     @discardableResult
     func open(url: URL) -> AppError? {
+        // The web banner's bare "Open app" link only brings the app forward.
+        if InviteLink.isLaunchOnly(url) { return nil }
         guard let code = InviteLink.joinCode(from: url) else {
             lastError = .invalidFormat
             joinMessage = "That link is not a hunt invite."
             return .invalidFormat
         }
-        return join(code: code)
+        if code == joinCode { return nil }
+        lastError = nil
+        joinMessage = nil
+        joinDraft = code
+        pendingInviteCode = code
+        switch screen {
+        case .createGame, .preset:
+            // presetReturn can point back into a lobby mid-match; stay put then.
+            if match == nil { screen = .home }
+        case .lobby, .live:
+            presentNote("Leave this game to join \(code).")
+        case .signedOut, .home, .results, .arenaEditor:
+            // Never drop an unsaved arena or a finished match's results for a link.
+            break
+        }
+        return nil
     }
 
     func openInvite(_ payload: String) {
@@ -1439,6 +1464,7 @@ final class AppStore {
             apply(view)
             screen = .lobby
             joinMessage = nil
+            pendingInviteCode = nil
             return nil
         } catch let error as ServiceError {
             lastError = error.code == .gameNotFound ? .notFound : .service(error.code)
@@ -3129,6 +3155,7 @@ final class AppStore {
             apply(view)
             screen = .lobby
             joinMessage = nil
+            pendingInviteCode = nil
             live?.connect(gameID: view.gameId)
         } catch let error as ServiceError {
             lastError = error.code == .gameNotFound ? .notFound : .service(error.code)

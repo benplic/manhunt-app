@@ -18,7 +18,9 @@ APPLE_JWKS = "https://appleid.apple.com/auth/keys"
 JWKSClientFactory: Callable[[str], Any] = PyJWKClient
 
 
-async def verify_apple_token(identity_token: str, audience: str, nonce: str | None = None) -> str:
+async def verify_apple_token(
+    identity_token: str, audience: str | list[str], nonce: str | None = None
+) -> str:
     if not identity_token:
         raise ApiError(ErrorCode.TOKEN_INVALID, "Missing identity token.", status_code=401)
     try:
@@ -28,6 +30,7 @@ async def verify_apple_token(identity_token: str, audience: str, nonce: str | No
             identity_token,
             signing.key,
             algorithms=["RS256"],
+            # A list means any one of these client ids is accepted (iOS or web).
             audience=audience,
             issuer=APPLE_ISS,
         )

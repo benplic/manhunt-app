@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isUsablePresenceFix, startLivePresence } from './presence'
+import { deskSeedEnabled, isUsablePresenceFix, startLivePresence } from './presence'
 import type { GeoFix } from './watchVisible'
 
 afterEach(() => {
@@ -107,5 +107,20 @@ describe('startLivePresence', () => {
       expect.objectContaining({ lat: 40.20001, reset: false }),
     )
     stop()
+  })
+})
+
+describe('deskSeedEnabled', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('is off in production unless a playtest build opts in', () => {
+    expect(deskSeedEnabled()).toBe(true)
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('VITE_DESK_SEED', '')
+    expect(deskSeedEnabled()).toBe(false)
+    vi.stubEnv('VITE_DESK_SEED', 'true')
+    expect(deskSeedEnabled()).toBe(true)
   })
 })

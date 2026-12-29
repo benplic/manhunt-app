@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     manhunt_session_signing_key: str = "dev-session-signing-key-change-me"
     manhunt_qr_signing_key: str = "dev-qr-signing-key-change-me"
     manhunt_apple_audience: str = "app.tagup.ios"
+    # Apple Services ID used by the browser client. Kept apart from the iOS
+    # audience because that one is also the APNs bundle id. Empty disables it.
+    manhunt_apple_web_audience: str = ""
     manhunt_dev_auth: bool = False
     # Shared party secret for POST /v1/auth/dev. Required when that route is
     # on in the home profile, which home-server.sh publishes through a tunnel.

@@ -71,7 +71,7 @@ Use this for TestFlight and other **Release** builds. Home sideload **Debug** st
 
 Release does not show a Server URL on sign-in. The API origin is compiled in via `MANHUNT_API_BASE_URL` → `ManhuntAPIBaseURL` in `ios/Support/Info.plist`. App Store builds use **Sign in with Apple** against the public Azure Container Apps origin (set the FQDN after first deploy per [`infra/AZURE_ORIGIN.md`](infra/AZURE_ORIGIN.md); the repo ships `https://REPLACE_WITH_AZURE_API_ORIGIN` until you swap it). Debug keeps `http://localhost:8000`, **Play (dev)**, and the home key for tunnel hosts.
 
-Lobby QR codes open `https://manhunt-app.pages.dev/join/{code}`, the same site as the public web client. Point `VITE_API_BASE_URL` at the same API origin you baked into Release.
+Lobby QR codes and invite links use `https://manhunt-app.pages.dev/join/{code}`. On an iPhone with TagSprint installed the link opens the app; everywhere else it opens the public web client. Setup for that and for browser sign-in is in [`web/README.md`](web/README.md). Point `VITE_API_BASE_URL` at the same API origin you baked into Release.
 
 ### Home key (party secret)
 

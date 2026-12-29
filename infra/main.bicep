@@ -28,6 +28,8 @@ param apnsKey string = ''
 param apnsKeyId string = ''
 param apnsTeamId string = ''
 param appleAudience string = 'app.tagup.ios'
+// Services ID for browser Sign in with Apple. Leave empty to accept iOS only.
+param appleWebAudience string = ''
 param corsOrigins string = 'https://manhunt-app.pages.dev'
 param webOrigin string = 'https://manhunt-app.pages.dev'
 
@@ -267,6 +269,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'MANHUNT_APNS_TEAM_ID', value: apnsTeamId }
             { name: 'MANHUNT_APNS_BUNDLE_ID', value: appleAudience }
             { name: 'MANHUNT_APPLE_AUDIENCE', value: appleAudience }
+            { name: 'MANHUNT_APPLE_WEB_AUDIENCE', value: appleWebAudience }
             { name: 'MANHUNT_CORS_ORIGINS', value: corsOrigins }
             { name: 'MANHUNT_WEB_ORIGIN', value: webOrigin }
             { name: 'MANHUNT_NAME_SIGN_IN', value: 'false' }

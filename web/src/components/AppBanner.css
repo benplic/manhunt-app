@@ -1,0 +1,54 @@
+.app-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.25rem;
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  background: #1a1a1a;
+  border-bottom: 1px solid #3a3a3a;
+  color: #f2f0ea;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+.app-banner__close {
+  flex: none;
+  width: 36px;
+  height: 44px;
+  border: none;
+  background: none;
+  color: #b7b3a8;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.app-banner__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.app-banner__text span {
+  color: #b7b3a8;
+  font-size: 0.85rem;
+}
+
+.app-banner__action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  background: #2f6fed;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-banner__action--secondary {
+  background: #2f2f2f;
+  color: #9ec5ff;
+}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { createGame, DEFAULT_ARENA_RADIUS_M, joinGame } from '../api/games'
-import { parseJoinPayload, sanitizeJoinCode } from '../api/joinCode'
+import { sanitizeJoinCode } from '../api/joinCode'
 import { SessionExpiredError, withAuthRetry } from '../api/session'
 import type { PlayerView } from '../api/types'
 import { clearSession, loadSession } from '../auth/storage'
@@ -15,6 +15,7 @@ import {
   INCOGNITO_TITLE,
   SHORT_TERM_TITLE,
 } from '../game/homeCopy'
+import { capturePendingInvite, inviteFromLocation, loadPendingInvite } from '../game/pendingInvite'
 import { Account } from './Account'
 import { JoinScan } from './JoinScan'
 import './Home.css'
@@ -25,6 +26,8 @@ type Props = {
   /** Shown after a failed or cancelled rejoin (closed hunt, etc.). */
   bannerNote?: string | null
   onClearBanner?: () => void
+  /** Sign out and keep this code for after sign-in. Falls back to `onSignedOut`. */
+  onReauthenticate?: (joinCode: string) => void
 }
 
 function readGps(): Promise<{ lat: number; lon: number }> {
@@ -46,17 +49,10 @@ function readGps(): Promise<{ lat: number; lon: number }> {
   })
 }
 
-function joinFromLocation(): string {
-  try {
-    return parseJoinPayload(window.location.href)
-  } catch {
-    return ''
-  }
-}
-
-export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBanner }: Props) {
+export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBanner, onReauthenticate }: Props) {
   const session = loadSession()
-  const [joinCode, setJoinCode] = useState(() => joinFromLocation())
+  const [invite] = useState(() => inviteFromLocation() || loadPendingInvite())
+  const [joinCode, setJoinCode] = useState(invite)
   const [radiusM, setRadiusM] = useState(DEFAULT_ARENA_RADIUS_M)
   const radiusError = arenaRadiusError(radiusM)
   const [error, setError] = useState<string | null>(null)
@@ -66,29 +62,20 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
   const alert = error ?? bannerNote
 
   useEffect(() => {
-    const fromUrl = joinFromLocation()
-    if (fromUrl) {
-      setJoinCode(fromUrl)
-      // Drop the invite from the address bar so a refresh does not look like a new join.
-      const url = new URL(window.location.href)
-      let changed = false
-      if (url.searchParams.has('join')) {
-        url.searchParams.delete('join')
-        changed = true
-      }
-      if (/^\/join\/[^/]+\/?$/i.test(url.pathname)) {
-        url.pathname = '/'
-        changed = true
-      }
-      if (changed) {
-        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
-      }
-    }
+    capturePendingInvite()
   }, [])
 
-  function handleAuthFailure(err: unknown): boolean {
-    if (err instanceof SessionExpiredError) {
+  function leaveForSignIn(retryCode: string) {
+    if (onReauthenticate && retryCode.length === 6) {
+      onReauthenticate(retryCode)
+    } else {
       onSignedOut()
+    }
+  }
+
+  function handleAuthFailure(err: unknown, retryCode = ''): boolean {
+    if (err instanceof SessionExpiredError) {
+      leaveForSignIn(retryCode)
       return true
     }
     return false
@@ -119,11 +106,11 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
 
   async function joinWithCode(codeRaw: string) {
     setError(null)
+    const code = sanitizeJoinCode(codeRaw)
     if (!session) {
-      onSignedOut()
+      leaveForSignIn(code)
       return
     }
-    const code = sanitizeJoinCode(codeRaw)
     if (code.length !== 6) {
       setError('Join codes are 6 characters.')
       return
@@ -133,7 +120,7 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
       const view = await withAuthRetry((token) => joinGame({ token, joinCode: code }))
       onEnteredGame(view)
     } catch (err) {
-      if (handleAuthFailure(err)) {
+      if (handleAuthFailure(err, code)) {
         return
       }
       setError(err instanceof ApiError ? err.message : (err as Error).message)
@@ -171,6 +158,47 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
     )
   }
 
+  const joinAndAlert = (
+    <>
+      <section>
+        <h2>Join</h2>
+        <form onSubmit={(e) => void onJoin(e)}>
+          <label>
+            Join code
+            <input
+              name="joinCode"
+              value={joinCode}
+              onChange={(e) => setJoinCode(sanitizeJoinCode(e.target.value))}
+              autoCapitalize="characters"
+              maxLength={6}
+              required
+            />
+          </label>
+          <button type="submit" disabled={busy}>
+            Join
+          </button>
+        </form>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setScanning(true)}>
+          Scan join QR
+        </button>
+      </section>
+
+      {alert ? (
+        <p className="error" role="alert">
+          {alert}
+          {bannerNote && !error && onClearBanner ? (
+            <>
+              {' '}
+              <button type="button" className="linkish" onClick={onClearBanner}>
+                Dismiss
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+    </>
+  )
+
   return (
     <main className="home">
       <header>
@@ -182,6 +210,9 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
           </button>
         </div>
       </header>
+
+      {/* An opened invite puts the filled join form, and its errors, first. */}
+      {invite ? joinAndAlert : null}
 
       <section>
         <h2>Create</h2>
@@ -229,42 +260,7 @@ export function Home({ onSignedOut, onEnteredGame, bannerNote = null, onClearBan
         </article>
       </section>
 
-      <section>
-        <h2>Join</h2>
-        <form onSubmit={(e) => void onJoin(e)}>
-          <label>
-            Join code
-            <input
-              name="joinCode"
-              value={joinCode}
-              onChange={(e) => setJoinCode(sanitizeJoinCode(e.target.value))}
-              autoCapitalize="characters"
-              maxLength={6}
-              required
-            />
-          </label>
-          <button type="submit" disabled={busy}>
-            Join
-          </button>
-        </form>
-        <button type="button" className="secondary" disabled={busy} onClick={() => setScanning(true)}>
-          Scan join QR
-        </button>
-      </section>
-
-      {alert ? (
-        <p className="error" role="alert">
-          {alert}
-          {bannerNote && !error && onClearBanner ? (
-            <>
-              {' '}
-              <button type="button" className="linkish" onClick={onClearBanner}>
-                Dismiss
-              </button>
-            </>
-          ) : null}
-        </p>
-      ) : null}
+      {invite ? null : joinAndAlert}
 
       <button type="button" className="linkish" onClick={signOut}>
         Sign out

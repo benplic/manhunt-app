@@ -2,3 +2,6 @@
   Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; connect-src 'self' https://manhunt.pivotlattice.app wss://manhunt.pivotlattice.app https://*.azurecontainerapps.io wss://*.azurecontainerapps.io https://appleid.apple.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://appleid.cdn-apple.com; worker-src 'self' blob:; media-src 'self' blob:
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
+
+/.well-known/apple-app-site-association
+  Content-Type: application/json

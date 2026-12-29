@@ -302,7 +302,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MANHUNT_API_BASE_URL = "https://REPLACE_WITH_AZURE_API_ORIGIN";
+				MANHUNT_API_BASE_URL = "https://ca-manhunt-prod.ambitiouswave-0ac2b7a7.canadacentral.azurecontainerapps.io";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.tagup.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";

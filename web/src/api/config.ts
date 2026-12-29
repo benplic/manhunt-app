@@ -4,5 +4,5 @@ export function apiBaseUrl(): string {
   if (fromEnv && fromEnv.trim()) {
     return fromEnv.replace(/\/$/, '')
   }
-  return 'https://manhunt.pivotlattice.app'
+  return 'https://ca-manhunt-prod.ambitiouswave-0ac2b7a7.canadacentral.azurecontainerapps.io'
 }

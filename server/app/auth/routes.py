@@ -182,9 +182,11 @@ def bind_auth_routes(get_session, get_settings, current_user):
         body: AppleAuthIn, session: AsyncSession = Depends(get_session)
     ) -> AuthOut:
         settings = get_settings()
-        sub = await verify_apple_token(
-            body.identity_token, settings.manhunt_apple_audience, nonce=body.nonce
-        )
+        # The browser's Services ID must be grouped under the iOS App ID at Apple,
+        # so both audiences carry the same `sub` and reach the same account.
+        configured = (settings.manhunt_apple_audience, settings.manhunt_apple_web_audience)
+        audiences = [aud.strip() for aud in configured if aud.strip()]
+        sub = await verify_apple_token(body.identity_token, audiences, nonce=body.nonce)
         if body.age is not None and body.age < 13:
             raise ApiError(
                 ErrorCode.TOO_YOUNG,

@@ -30,40 +30,13 @@ struct HomeView: View {
                         .foregroundStyle(HuntColor.muted)
                 }
 
+                // An opened invite link puts the filled join card first.
+                if store.showsPendingInvite { joinCard }
+
                 // Mode select is the first action after sign-in (Short-term / Long-term).
                 homePlaySection
 
-                Card {
-                    VStack(alignment: .leading, spacing: HuntSpacing.sm) {
-                        Text("Or join with a code")
-                            .font(.headline)
-                            .foregroundStyle(HuntColor.paper)
-                        JoinCodeEntryField(text: $store.joinDraft)
-                            .onChange(of: store.joinDraft) { _, newValue in
-                                let cleaned = String(newValue.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(6))
-                                if cleaned != newValue { store.joinDraft = cleaned }
-                            }
-                        if let joinMessage = store.joinMessage {
-                            Text(joinMessage)
-                                .font(.footnote)
-                                .foregroundStyle(HuntColor.warning)
-                        }
-                        HuntButton(title: "Join", tint: HuntColor.paper, action: store.join)
-                            .accessibilityIdentifier("join-game")
-                        HuntButton(
-                            title: "Scan invite QR",
-                            systemImage: "qrcode.viewfinder",
-                            tint: HuntColor.paper,
-                            haptic: .light
-                        ) {
-                            scanningInvite = true
-                        }
-                        .accessibilityIdentifier("scan-invite")
-                        Text("Try PARK42 to open the sample lobby.")
-                            .font(.footnote)
-                            .foregroundStyle(HuntColor.muted)
-                    }
-                }
+                if !store.showsPendingInvite { joinCard }
 
                 if let note = store.note {
                     Text(note)
@@ -161,7 +134,42 @@ struct HomeView: View {
         }
     }
 
-    @ViewBuilder
+        private var joinCard: some View {
+        @Bindable var store = store
+        return Card {
+            VStack(alignment: .leading, spacing: HuntSpacing.sm) {
+                Text(store.showsPendingInvite ? "Join with your invite" : "Or join with a code")
+                    .font(.headline)
+                    .foregroundStyle(HuntColor.paper)
+                JoinCodeEntryField(text: $store.joinDraft)
+                    .onChange(of: store.joinDraft) { _, newValue in
+                        let cleaned = String(newValue.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(6))
+                        if cleaned != newValue { store.joinDraft = cleaned }
+                    }
+                if let joinMessage = store.joinMessage {
+                    Text(joinMessage)
+                        .font(.footnote)
+                        .foregroundStyle(HuntColor.warning)
+                }
+                HuntButton(title: "Join", tint: HuntColor.paper, action: store.join)
+                    .accessibilityIdentifier("join-game")
+                HuntButton(
+                    title: "Scan invite QR",
+                    systemImage: "qrcode.viewfinder",
+                    tint: HuntColor.paper,
+                    haptic: .light
+                ) {
+                    scanningInvite = true
+                }
+                .accessibilityIdentifier("scan-invite")
+                Text("Try PARK42 to open the sample lobby.")
+                    .font(.footnote)
+                    .foregroundStyle(HuntColor.muted)
+            }
+        }
+    }
+
+@ViewBuilder
     private var homePlaySection: some View {
         VStack(alignment: .leading, spacing: HuntSpacing.sm) {
             Text(HomeCopy.chooseGameTitle)

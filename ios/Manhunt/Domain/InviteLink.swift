@@ -1,6 +1,9 @@
 import Foundation
 
-/// Invite URLs open the public web client. A QR code carries the same URL.
+/// Invite URLs are universal links: iOS opens the installed app, otherwise the
+/// public web client. `web/public/.well-known/apple-app-site-association` claims
+/// `/join/*` (keep it in step with the associated-domains entitlement).
+/// A QR code carries the same URL.
 /// `app.manhunt.ios` is still accepted so an older lobby QR joins inside the app.
 enum InviteLink {
     /// Host that actually serves the browser client. Not the Sign in with Apple audience.
@@ -9,6 +12,15 @@ enum InviteLink {
     static func url(joinCode: String) -> URL {
         let code = JoinCode.normalize(joinCode)
         return URL(string: "\(webOrigin)/join/\(code)")!
+    }
+
+    /// `manhunt://open` and the Smart App Banner's plain web origin carry no code.
+    static func isLaunchOnly(_ url: URL) -> Bool {
+        if url.scheme == "manhunt" { return url.host == "open" }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.host == URL(string: webOrigin)?.host,
+              components.path.isEmpty || components.path == "/" else { return false }
+        return !(components.queryItems ?? []).contains { $0.name == "join" }
     }
 
     static func joinCode(from url: URL) -> String? {
