@@ -63,7 +63,9 @@ struct LiveGameView: View {
                     set: { store.setReportedFloorId($0) }
                 )
             )
-            .ignoresSafeArea()
+            // No `.ignoresSafeArea()` here. MapKit already draws edge to edge, and it
+            // places the Apple Maps logo and Legal link inside the safe area. Ignoring
+            // it pinned them in the screen corner. Apple's license forbids obscuring them.
 
             if chrome == .fullMap {
                 HuntColor.ink.opacity(0.55).ignoresSafeArea()
@@ -172,7 +174,8 @@ struct LiveGameView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 12)
+            // Leaves the row above the dock free for the Maps logo and Legal link.
+            .padding(.bottom, HuntMap.attributionClearance)
             .animation(.snappy, value: store.situation)
             .animation(.snappy, value: store.decoyPicking || store.demoPicking)
         }
