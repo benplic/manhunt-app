@@ -3,6 +3,10 @@ import SwiftUI
 
 /// Shared map chrome for the live game and the arena editor.
 struct HuntMap: View {
+    /// Bottom inset for controls floating over the map, so they sit above the
+    /// Apple Maps logo and Legal link that MapKit draws in the bottom-leading corner.
+    static let attributionClearance: CGFloat = 36
+
     var boundary: [VisualPoint]
     var boundaryCircle: CircleBoundary? = nil
     var zones: [VisualZone]
@@ -321,7 +325,7 @@ struct HuntMap: View {
                         }
                         .buttonStyle(.huntPress(.medium))
                     }
-                    .padding(.bottom, 12)
+                    .padding(.bottom, Self.attributionClearance)
                 }
             }
             .overlay(alignment: .top) {
